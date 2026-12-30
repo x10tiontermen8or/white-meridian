@@ -17,17 +17,20 @@ export interface VerletScarfNode {
 export class VerletScarf {
   public readonly mesh: THREE.Mesh;
   private nodes: VerletScarfNode[] = [];
-  private segCount = 6;
-  private segLen = 0.19;
+  private segCount = 8;
+  private segLen = 0.15;
   private geo: THREE.PlaneGeometry;
   private mat: THREE.MeshStandardMaterial;
+  private flutterTime = 0;
 
   constructor(colorHex: number) {
-    this.geo = new THREE.PlaneGeometry(0.28, this.segLen * (this.segCount - 1), 1, this.segCount - 1);
+    this.geo = new THREE.PlaneGeometry(0.32, this.segLen * (this.segCount - 1), 1, this.segCount - 1);
     this.mat = new THREE.MeshStandardMaterial({
       color: colorHex,
-      roughness: 0.72,
-      metalness: 0.08,
+      roughness: 0.64,
+      metalness: 0.12,
+      emissive: colorHex,
+      emissiveIntensity: 0.08,
       side: THREE.DoubleSide,
     });
     this.mesh = new THREE.Mesh(this.geo, this.mat);
@@ -58,6 +61,7 @@ export class VerletScarf {
     dt: number
   ): void {
     const step = Math.min(0.033, Math.max(0.004, dt));
+    this.flutterTime += step;
     const n0 = this.nodes[0];
     n0.x = anchorX;
     n0.y = anchorY;
@@ -68,19 +72,20 @@ export class VerletScarf {
 
     for (let i = 1; i < this.segCount; i++) {
       const n = this.nodes[i];
-      const vx = (n.x - n.px) * 0.85;
-      const vy = (n.y - n.py) * 0.85;
-      const vz = (n.z - n.pz) * 0.85;
+      const vx = (n.x - n.px) * 0.87;
+      const vy = (n.y - n.py) * 0.86;
+      const vz = (n.z - n.pz) * 0.87;
       n.px = n.x;
       n.py = n.y;
       n.pz = n.z;
-      n.x += vx + windX * step * 1.15;
-      n.y += vy - 6.8 * step * step;
-      n.z += vz + windZ * step * 1.15;
+      const wave = Math.sin(this.flutterTime * 11.5 - i * 0.9) * (0.28 + i * 0.16);
+      n.x += vx + (windX + wave * 0.65) * step * 1.25;
+      n.y += vy - 6.2 * step * step + Math.cos(this.flutterTime * 9.0 - i) * 0.008 * i;
+      n.z += vz + (windZ + wave * 0.35) * step * 1.25;
     }
 
-    // Distance constraints (2 iterations keeps scarf silky and taut)
-    for (let iter = 0; iter < 2; iter++) {
+    // Distance constraints (3 iterations keeps the 8-node scarf silky and snag-free)
+    for (let iter = 0; iter < 3; iter++) {
       for (let i = 0; i < this.segCount - 1; i++) {
         const a = this.nodes[i];
         const b = this.nodes[i + 1];
@@ -107,9 +112,16 @@ export class VerletScarf {
     const pos = this.geo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < this.segCount; i++) {
       const n = this.nodes[i];
-      const halfW = 0.11 * (1 - i * 0.1);
-      pos.setXYZ(i * 2, n.x - halfW, n.y, n.z);
-      pos.setXYZ(i * 2 + 1, n.x + halfW, n.y, n.z);
+      const next = this.nodes[Math.min(this.segCount - 1, i + 1)];
+      const prev = this.nodes[Math.max(0, i - 1)];
+      const tx = next.x - prev.x;
+      const tz = next.z - prev.z;
+      const tl = Math.hypot(tx, tz) || 1;
+      const px = -tz / tl;
+      const pz = tx / tl;
+      const halfW = 0.145 * (1 - i * 0.082);
+      pos.setXYZ(i * 2, n.x - px * halfW, n.y, n.z - pz * halfW);
+      pos.setXYZ(i * 2 + 1, n.x + px * halfW, n.y, n.z + pz * halfW);
     }
     pos.needsUpdate = true;
     this.geo.computeVertexNormals();

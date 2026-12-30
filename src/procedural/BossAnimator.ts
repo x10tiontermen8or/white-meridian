@@ -89,6 +89,9 @@ export function animateBossRig(
     rig.body.rotation.z = (boss.state === 'telegraph' ? -0.14 : Math.sin(time * 2.0) * 0.045) + wobble;
     if (rig.halo) {
       rig.halo.rotation.x += dt * (staggered ? 0.35 : 1.25 * phaseBoost);
+      if (rig.halo.children[0]) {
+        rig.halo.children[0].rotation.z -= dt * (staggered ? 0.5 : 2.1 * phaseBoost);
+      }
       const hScale = boss.state === 'telegraph' ? 1.24 : boss.state === 'attack' ? 1.12 : 1.0;
       rig.halo.scale.setScalar(hScale + Math.sin(time * 3.8 * phaseBoost) * 0.07);
     }

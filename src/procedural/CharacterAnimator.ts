@@ -12,6 +12,7 @@ export interface SweeperAnimRig {
   vanePivot: THREE.Group;
   vaneBevelMat: THREE.MeshStandardMaterial;
   visorMat: THREE.MeshBasicMaterial;
+  phaseCoreMat?: THREE.MeshBasicMaterial;
   headlampMat?: THREE.ShaderMaterial;
 }
 
@@ -173,13 +174,17 @@ export function updateSweeperAnimation(
     0.72
   );
 
-  // Visor color reflects Bleed/Low-HP tension!
+  // Visor & chest phase-seal core reflect Bleed / Perfect-Window / Overclock tension!
   if (inp.bleedStacks > 0) {
-    rig.visorMat.color.setHex(Math.sin(time * 12) > 0 ? 0xf87171 : 0xf97316);
+    const alertHex = Math.sin(time * 12) > 0 ? 0xf87171 : 0xf97316;
+    rig.visorMat.color.setHex(alertHex);
+    rig.phaseCoreMat?.color.setHex(alertHex);
   } else if (inp.perfectWindow) {
     rig.visorMat.color.setHex(0xfef08a);
+    rig.phaseCoreMat?.color.setHex(0xfef08a);
   } else {
     rig.visorMat.color.setHex(inp.baseVisorColor);
+    rig.phaseCoreMat?.color.setHex(inp.baseVisorColor);
   }
 
   // Right arm & Resonance Vane 3-stage Strike / Guard Brace / Emote wave / Idle!

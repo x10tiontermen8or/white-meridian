@@ -50,15 +50,24 @@ export class EnvironmentFactory {
     groundPanel.position.y = -8;
     envScene.add(groundPanel);
 
+    // Overhead crisp specular studio strip for metallic helmets, tungsten blades & visor glass!
+    const stripMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0xffffff).multiplyScalar(theme.index >= 3 ? 1.5 : 1.18),
+    });
+    const stripPanel = new THREE.Mesh(new THREE.PlaneGeometry(18, 3.2), stripMat);
+    stripPanel.position.set(2, 16, 4);
+    stripPanel.rotation.x = Math.PI * 0.42;
+    envScene.add(stripPanel);
+
     const rimMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(theme.doorGlow).multiplyScalar(theme.index >= 3 ? 1.25 : 0.72),
+      color: new THREE.Color(theme.doorGlow).multiplyScalar(theme.index >= 3 ? 1.38 : 0.8),
     });
     const rimPanel = new THREE.Mesh(new THREE.BoxGeometry(1.4, 10, 10), rimMat);
     rimPanel.position.set(-15, 2, 12);
     rimPanel.lookAt(0, 0, 0);
     envScene.add(rimPanel);
 
-    this.currentEnv = this.pmrem.fromScene(envScene, 0.04);
+    this.currentEnv = this.pmrem.fromScene(envScene, 0.035);
 
     // Clean up temporary virtual env scene meshes
     keyPanel.geometry.dispose();
@@ -67,6 +76,8 @@ export class EnvironmentFactory {
     fillMat.dispose();
     groundPanel.geometry.dispose();
     groundMat.dispose();
+    stripPanel.geometry.dispose();
+    stripMat.dispose();
     rimPanel.geometry.dispose();
     rimMat.dispose();
 

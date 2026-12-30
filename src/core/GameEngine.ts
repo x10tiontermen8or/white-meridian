@@ -1904,8 +1904,12 @@ export class GameEngine {
       this.bot.hoverPhase += realDt * 3.2;
       this.bot.x = Math.cos(this.titleTime * 0.9) * 2.1;
       this.bot.z = this.players[0].z - 0.6 + Math.sin(this.titleTime * 0.9) * 1.2;
-      this.botRig.root.position.set(this.bot.x, Math.sin(this.bot.hoverPhase) * 0.16, this.bot.z);
+      this.botRig.root.position.set(this.bot.x, 0, this.bot.z);
+      this.botRig.cube.position.y = 1.45 + Math.sin(this.bot.hoverPhase) * 0.16;
       this.botRig.cube.rotation.y = this.titleTime * 0.8;
+      if (this.botRig.thrusterRing) {
+        this.botRig.thrusterRing.scale.setScalar(0.92 + Math.sin(this.titleTime * 10) * 0.1);
+      }
     }
 
     // Subtle title/gameplay drifting snow/spore ambient particles + gentle chimney smoke from cabins
@@ -4653,10 +4657,14 @@ export class GameEngine {
 
   private syncBotVisual(realDt: number): void {
     if (!this.bot || !this.botRig) return;
-    this.botRig.root.position.set(this.bot.x, Math.sin(this.bot.hoverPhase) * 0.16, this.bot.z);
+    this.botRig.root.position.set(this.bot.x, 0, this.bot.z);
+    this.botRig.cube.position.y = 1.45 + Math.sin(this.bot.hoverPhase) * 0.16;
     this.botRig.cube.rotation.y = -this.bot.aimAngle;
     this.botRig.cube.rotation.z = clamp(this.bot.vx * -0.032, -0.25, 0.25);
     this.botRig.cube.rotation.x = clamp(this.bot.vz * 0.032, -0.25, 0.25);
+    if (this.botRig.thrusterRing) {
+      this.botRig.thrusterRing.scale.setScalar(0.9 + Math.sin(this.elapsedSeconds * 14) * 0.12);
+    }
     const botColor =
       this.bot.state === 'disabled'
         ? 0x64748b

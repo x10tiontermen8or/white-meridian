@@ -40,10 +40,12 @@ const SLASH_FRAG = /* glsl */ `
     float mask = smoothstep(0.0, 0.08, head - sweep) * exp(-trail * 3.1);
     float fade = 1.0 - smoothstep(0.55, 1.0, uProgress);
 
-    vec3 col = mix(uColorEdge, uColorCore, exp(-trail * 6.0));
-    float alpha = ring * mask * fade * 0.92;
+    float leading = exp(-trail * 18.0) * smoothstep(0.0, 0.05, head - sweep);
+    vec3 col = mix(uColorEdge, uColorCore, exp(-trail * 5.2));
+    col = mix(col, vec3(1.0, 0.99, 0.94), leading * 0.72);
+    float alpha = ring * mask * fade * 0.94;
     if (alpha < 0.01) discard;
-    gl_FragColor = vec4(col * 1.55, alpha);
+    gl_FragColor = vec4(col * 1.65, alpha);
   }
 `;
 

@@ -108,6 +108,17 @@ export const DioramaPostShader = {
       }
 
       // Cinema split-tone color grading (cool shadows / warm apricot-gold highlights!)
+      // Subtle focus-band micro-unsharp keeps characters & Resonance Vane razor-sharp in the tilt-shift sweet spot!
+      float focusMask = (1.0 - tiltAmt) * (1.0 - uMotionBlurStrength);
+      if (focusMask > 0.2) {
+        vec2 px = 1.0 / max(uResolution, vec2(1.0));
+        vec3 nSum = texture2D(tDiffuse, vUv + vec2( px.x,  0.0)).rgb
+                  + texture2D(tDiffuse, vUv + vec2(-px.x,  0.0)).rgb
+                  + texture2D(tDiffuse, vUv + vec2( 0.0,  px.y)).rgb
+                  + texture2D(tDiffuse, vUv + vec2( 0.0, -px.y)).rgb;
+        col = col + (col - nSum * 0.25) * (0.28 * focusMask);
+      }
+
       float luma = dot(col, vec3(0.299, 0.587, 0.114));
       vec3 shadowTone = mix(vec3(0.95, 0.98, 1.04), vec3(0.88, 0.94, 1.07), uIsDark);
       vec3 highTone = mix(vec3(1.03, 1.0, 0.95), vec3(1.06, 0.98, 0.89), uIsDark);

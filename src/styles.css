@@ -117,14 +117,15 @@ body {
   gap: 8px;
   padding: 7px 14px;
   border-radius: 999px;
+  border: 1px solid rgba(22, 33, 47, 0.08);
   background: var(--glass-light);
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(12px) saturate(1.2);
   color: var(--ink-dark);
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  box-shadow: 0 4px 16px rgba(18, 32, 52, 0.12);
+  box-shadow: 0 4px 16px rgba(18, 32, 52, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.78);
 }
 
 .best-pill svg {
@@ -139,19 +140,24 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(22, 33, 47, 0.12);
+  border: 1px solid rgba(22, 33, 47, 0.11);
   border-radius: 12px;
   background: var(--glass-light);
   color: var(--ink-dark);
   cursor: pointer;
-  backdrop-filter: blur(8px);
-  box-shadow: 0 4px 14px rgba(16, 26, 40, 0.12);
-  transition: transform 0.12s ease, background 0.15s ease;
+  backdrop-filter: blur(12px) saturate(1.2);
+  box-shadow: 0 4px 14px rgba(16, 26, 40, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background 0.15s ease, box-shadow 0.15s ease;
 }
 
 .icon-btn:hover {
-  transform: translateY(-1px);
-  background: #ffffff;
+  transform: translateY(-1.5px);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 8px 20px rgba(16, 26, 40, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.icon-btn:active {
+  transform: scale(0.95);
 }
 
 .icon-btn.sm {
@@ -184,14 +190,15 @@ body {
   margin: 0;
   font-size: clamp(46px, 8vw, 88px);
   font-weight: 900;
-  line-height: 0.9;
-  letter-spacing: -0.03em;
-  color: #102032;
-  text-shadow: 0 6px 28px rgba(255, 255, 255, 0.85), 0 1px 2px rgba(255, 255, 255, 0.9);
+  line-height: 0.89;
+  letter-spacing: -0.036em;
+  color: #0e1e30;
+  text-shadow: 0 12px 32px rgba(16, 32, 50, 0.14), 0 4px 20px rgba(255, 255, 255, 0.88), 0 1px 0 rgba(255, 255, 255, 0.92);
 }
 
 .title-wordmark span {
   color: var(--accent-orange);
+  text-shadow: 0 12px 30px rgba(234, 106, 52, 0.22), 0 4px 18px rgba(255, 255, 255, 0.82);
 }
 
 .title-dock {
@@ -208,9 +215,9 @@ body {
   gap: 4px;
   border-radius: 12px;
   background: var(--glass-light);
-  border: 1px solid rgba(22, 33, 47, 0.1);
-  backdrop-filter: blur(8px);
-  box-shadow: 0 6px 20px rgba(15, 28, 46, 0.12);
+  border: 1px solid rgba(22, 33, 47, 0.09);
+  backdrop-filter: blur(12px) saturate(1.2);
+  box-shadow: 0 6px 22px rgba(15, 28, 46, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 
 .pill-btn {
@@ -224,12 +231,22 @@ body {
   padding: 8px 12px;
   border-radius: 8px;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+.pill-btn:hover:not(.selected):not(:disabled) {
+  background: rgba(22, 33, 47, 0.06);
+  color: var(--ink-dark);
+}
+
+.pill-btn:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 .pill-btn.selected {
   background: var(--ink-dark);
   color: #f8fafc;
+  box-shadow: 0 2px 8px rgba(16, 32, 50, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
 .deploy-btn {
@@ -237,22 +254,27 @@ body {
   align-items: center;
   gap: 10px;
   padding: 13px 28px;
-  border: none;
+  border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 12px;
-  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%);
   color: #ffffff;
   font-family: var(--font-mono);
   font-size: 14px;
   font-weight: 800;
   letter-spacing: 0.14em;
   cursor: pointer;
-  box-shadow: 0 10px 26px rgba(37, 99, 235, 0.36);
-  transition: transform 0.12s ease, box-shadow 0.15s ease;
+  box-shadow: 0 10px 26px rgba(37, 99, 235, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.36);
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.15s ease, filter 0.15s ease;
 }
 
 .deploy-btn:hover {
   transform: translateY(-2px);
-  box-shadow: 0 14px 30px rgba(37, 99, 235, 0.44);
+  filter: brightness(1.06);
+  box-shadow: 0 16px 34px rgba(37, 99, 235, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.48);
+}
+
+.deploy-btn:active {
+  transform: translateY(0) scale(0.97);
 }
 
 .deploy-btn svg {
