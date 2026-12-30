@@ -233,6 +233,8 @@ export class GameEngine {
   private shrineVisual: { group: THREE.Group; fill: THREE.Mesh; crystal: THREE.Mesh; ringMat: THREE.MeshBasicMaterial } | null = null;
   private coopTetherLine: THREE.Line | null = null;
   private lowStamWarnCooldown = [0, 0];
+  private overclockTimers = [0, 0];
+  private pendingBarrelBlasts: Array<{ barrel: BarrelEntity; timer: number }> = [];
   private flashTint = 'rgba(255, 255, 255, 0.85)';
   private fpsEma = 60;
   private fpsUiTimer = 0;
@@ -883,6 +885,8 @@ export class GameEngine {
     this.peakCombo = 1;
     this.sectorSplits = [];
     this.splitBadges = [];
+    this.lowStamWarnCooldown = [0, 0];
+    this.overclockTimers = [0, 0];
     this.lastBossPhase = 1;
     this.lastBarkTime = -10;
     this.animStates = [createSweeperAnimState(), createSweeperAnimState()];
@@ -994,6 +998,7 @@ export class GameEngine {
     }
     this.surfacePools.length = 0;
     this.crateRecoils.length = 0;
+    this.pendingBarrelBlasts.length = 0;
     for (const pl of this.practicalLights) {
       this.sectorGroup.remove(pl);
     }
@@ -2503,6 +2508,8 @@ export class GameEngine {
 
     // Update active movement physics
     p.chilledTimer = Math.max(0, (p.chilledTimer ?? 0) - realDt);
+    this.overclockTimers[p.id] = Math.max(0, (this.overclockTimers[p.id] ?? 0) - realDt);
+    const overSpeed = (this.overclockTimers[p.id] ?? 0) > 0 ? 1.18 : 1.0;
     if (p.dashActiveTimer > 0) {
       p.dashActiveTimer -= realDt;
       const chillMult = (p.chilledTimer ?? 0) > 0 ? 0.78 : 1.0;
@@ -2516,7 +2523,7 @@ export class GameEngine {
         this.spawnParticles(p.x, 0.2, p.z, kickCol, 2, 'smoke');
       }
     } else {
-      const topSpeed = (p.guarding ? 3.8 : 7.4) * ((p.chilledTimer ?? 0) > 0 ? 0.8 : 1.0);
+      const topSpeed = (p.guarding ? 3.8 : 7.4) * overSpeed * ((p.chilledTimer ?? 0) > 0 ? 0.8 : 1.0);
       const targetVx = worldMove.x * topSpeed;
       const targetVz = worldMove.z * topSpeed;
       const accel = moveLen > 0.08 ? 22 : 18;
@@ -2638,6 +2645,7 @@ export class GameEngine {
       (isFollowup ? 20 : 28) *
       vane.strikeDamageMult *
       this.mods.strikeDamageMult *
+      ((this.overclockTimers[p.id] ?? 0) > 0 ? 1.2 : 1.0) *
       (isFinisher ? 1.35 : 1.0);
     const shove = 11.8 * this.mods.strikeShoveMult * (isFinisher ? 1.32 : 1.0);
 
@@ -2815,6 +2823,14 @@ export class GameEngine {
           }
         }
         if (p.deflectChain > this.maxDeflectChain) this.maxDeflectChain = p.deflectChain;
+        if (p.deflectChain >= 3) {
+          const wasActive = (this.overclockTimers[p.id] ?? 0) > 0;
+          this.overclockTimers[p.id] = 2.6;
+          if (!wasActive) {
+            this.spawnShockwave(p.x, p.z, 3.8, 0xfef08a, 0.4);
+            this.spawnFloatingLabel(p.x, 2.75, p.z, 'OVERCLOCK!', '#fef08a');
+          }
+        }
         if (this.sessionMode === 'TRAINING' && (p.deflectChain === 3 || p.deflectChain === 5 || p.deflectChain === 10)) {
           this.spawnFloatingLabel(p.x, 2.9, p.z, `CHAIN ×${p.deflectChain}!`, '#fef08a');
           this.spawnParticles(p.x, 1.0, p.z, 0xfef08a, 18, 'spark');
@@ -3931,9 +3947,26 @@ export class GameEngine {
         this.damageCrate(obs, 60);
       }
     }
+    // Staggered Hollywood chain explosions when nearby barrels catch the blast!
+    for (const b2 of this.barrels) {
+      if (b2 === b || b2.exploded || b2.roomIndex !== b.roomIndex) continue;
+      if (Math.hypot(b2.x - b.x, b2.z - b.z) <= radius + b2.radius + 0.65) {
+        if (!this.pendingBarrelBlasts.some((p) => p.barrel === b2)) {
+          this.pendingBarrelBlasts.push({ barrel: b2, timer: 0.14 });
+        }
+      }
+    }
   }
 
   private updateSurfacePools(dt: number): void {
+    for (let i = this.pendingBarrelBlasts.length - 1; i >= 0; i--) {
+      const pb = this.pendingBarrelBlasts[i];
+      pb.timer -= dt;
+      if (pb.timer <= 0) {
+        this.pendingBarrelBlasts.splice(i, 1);
+        if (!pb.barrel.exploded) this.detonateBarrel(pb.barrel);
+      }
+    }
     for (let i = this.crateRecoils.length - 1; i >= 0; i--) {
       const cr = this.crateRecoils[i];
       cr.timer -= dt;

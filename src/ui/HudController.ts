@@ -7,6 +7,7 @@ import { getComboStyleRank } from '../gameplay/CharacterLore';
 import { getUpgradeIcon, UI_ICONS } from './SvgIcons';
 import { buildDescentMapHtml } from './DioramaDescentView';
 import { copyChallengeLink, copyEmojiShareGrid, exportRunCardPng } from './RunCardExporter';
+import { buildContextualRunTip } from '../gameplay/RunTips';
 
 export interface HudCallbacks {
   onPauseToggle: () => void;
@@ -600,10 +601,10 @@ export class HudController {
                 .join('')}</div>`
             : ''
         }
-        ${stats.victory ? `<div class="modal-log">“Vera Lindholm confirmed silence on Ridge 04. First Broadcast terminated — standing by for extract.”</div>` : ''}
+        <div class="modal-log">${buildContextualRunTip(stats)}</div>
         ${synHtml}
         ${unlockHtml}
-        ${board.length > 0 ? `<div class="lb-list">${boardRows}</div>` : ''}
+        ${board.length > 0 ? `<div class="modal-eyebrow" style="margin-top:8px">${stats.runMode === 'PURE_SKILL' ? 'PURE SKILL LEADERBOARD' : 'STANDARD LEADERBOARD'}</div><div class="lb-list">${boardRows}</div>` : ''}
         <div class="modal-actions">
           <button type="button" class="primary-btn" id="btn-retry">${stats.victory ? 'PLAY AGAIN' : 'RETRY [R]'}</button>
           <button type="button" class="ghost-btn" id="btn-png-card">SAVE CARD</button>

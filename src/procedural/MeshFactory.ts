@@ -1335,6 +1335,11 @@ export class MeshFactory {
       ring.rotation.x = Math.PI * 0.5;
       ring.position.y = 0.9;
       body.add(ring);
+      const crossA = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.95, 0.08, 0.08)), eyeMat);
+      crossA.position.y = 1.48;
+      const crossB = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.08, 0.08, 0.95)), eyeMat);
+      crossB.position.y = 1.48;
+      body.add(crossA, crossB);
       const auraGeo = this.g(new THREE.RingGeometry(1.1, 1.25, 24));
       auraGeo.rotateX(-Math.PI / 2);
       const aura = new THREE.Mesh(
@@ -1353,6 +1358,10 @@ export class MeshFactory {
       head.position.y = 1.1;
       head.castShadow = true;
       body.add(head);
+      const collar = new THREE.Mesh(this.g(new THREE.TorusGeometry(0.38, 0.06, 6, 16)), eyeMat);
+      collar.rotation.x = Math.PI * 0.5;
+      collar.position.y = 1.02;
+      body.add(collar);
       const tube = new THREE.Mesh(
         this.g(new THREE.CylinderGeometry(0.14, 0.16, 0.95, 10)),
         this.m(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.6 }))
@@ -1389,6 +1398,9 @@ export class MeshFactory {
         const gun = new THREE.Mesh(gunGeo, gunMat);
         gun.position.set(0.45, 0.72, 0.26);
         body.add(gun);
+        const optic = new THREE.Mesh(this.g(new THREE.SphereGeometry(0.09, 8, 8)), eyeMat);
+        optic.position.set(0.62, 0.84, 0.26);
+        body.add(optic);
       }
 
       if (archetype === 'breacher') {
