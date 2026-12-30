@@ -6,7 +6,7 @@ import type { LeaderboardEntry } from '../gameplay/Persistence';
 import { getComboStyleRank } from '../gameplay/CharacterLore';
 import { getUpgradeIcon, UI_ICONS } from './SvgIcons';
 import { buildDescentMapHtml } from './DioramaDescentView';
-import { copyChallengeLink, exportRunCardPng } from './RunCardExporter';
+import { copyChallengeLink, copyEmojiShareGrid, exportRunCardPng } from './RunCardExporter';
 
 export interface HudCallbacks {
   onPauseToggle: () => void;
@@ -565,10 +565,15 @@ export class HudController {
       )
       .join('');
 
+    const isNewBest =
+      stats.score > 0 && board.length > 0 && Math.round(stats.score) >= board[0].score;
+    const newBestHtml = isNewBest ? `<div class="new-best-pill">★ NEW BEST SCORE</div>` : '';
+
     this.modalLayer.innerHTML = `
       <div class="modal-card wide ui-interactive">
         <div class="modal-eyebrow">${stats.runMode === 'PURE_SKILL' ? 'PURE SKILL' : 'STANDARD'} · SEED ${stats.seedCode}</div>
         <h2 class="modal-title ${stats.victory ? 'victory-tint' : ''}">${stats.victory ? 'BROADCAST TERMINATED' : 'SIGNAL LOST'}</h2>
+        ${newBestHtml}
         <div class="stats-grid">
           <div class="stat"><span>SCORE</span><strong>${Math.round(stats.score).toLocaleString()}</strong></div>
           <div class="stat"><span>SECTOR</span><strong>0${stats.sectorReached}/05</strong></div>
@@ -602,6 +607,7 @@ export class HudController {
         <div class="modal-actions">
           <button type="button" class="primary-btn" id="btn-retry">${stats.victory ? 'PLAY AGAIN' : 'RETRY [R]'}</button>
           <button type="button" class="ghost-btn" id="btn-png-card">SAVE CARD</button>
+          <button type="button" class="ghost-btn" id="btn-share-grid">SHARE GRID</button>
           <button type="button" class="ghost-btn" id="btn-copy-link">COPY SEED</button>
           <button type="button" class="ghost-btn" id="btn-end-title">TITLE</button>
         </div>
@@ -609,6 +615,11 @@ export class HudController {
     `;
     this.modalLayer.querySelector('#btn-retry')?.addEventListener('click', () => this.cb.onRestart());
     this.modalLayer.querySelector('#btn-png-card')?.addEventListener('click', () => exportRunCardPng(stats));
+    this.modalLayer.querySelector('#btn-share-grid')?.addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget as HTMLButtonElement;
+      const ok = await copyEmojiShareGrid(stats);
+      btn.textContent = ok ? 'COPIED!' : 'SHARE GRID';
+    });
     this.modalLayer.querySelector('#btn-copy-link')?.addEventListener('click', async (ev) => {
       const btn = ev.currentTarget as HTMLButtonElement;
       const ok = await copyChallengeLink(stats);

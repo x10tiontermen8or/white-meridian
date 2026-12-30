@@ -232,6 +232,8 @@ export class GameEngine {
   private signalShrine: SignalShrineState | null = null;
   private shrineVisual: { group: THREE.Group; fill: THREE.Mesh; crystal: THREE.Mesh; ringMat: THREE.MeshBasicMaterial } | null = null;
   private coopTetherLine: THREE.Line | null = null;
+  private lowStamWarnCooldown = [0, 0];
+  private flashTint = 'rgba(255, 255, 255, 0.85)';
   private fpsEma = 60;
   private fpsUiTimer = 0;
   private tetherLines = new Map<string, THREE.Line>();
@@ -1870,6 +1872,7 @@ export class GameEngine {
     this.bleedEl.style.opacity = '0';
     this.canvas.style.filter = 'none';
     this.flashAlpha = Math.max(0, this.flashAlpha - realDt * 4.2);
+    this.flashEl.style.background = this.flashTint;
     this.flashEl.style.opacity = (this.flashAlpha * 0.45).toFixed(2);
 
     // Update GPU aim reticle at mouse world point (or in front of P1 when keyboard-only)
@@ -2098,7 +2101,12 @@ export class GameEngine {
           this.shake(0.32, -nx, -nz);
           this.cameraRig.addZoomPunch(0.35);
         },
-        onTelegraphTick: () => this.audio.playTelegraphTick(),
+        onTelegraphTick: () => {
+          this.audio.playTelegraphTick();
+          if (e.archetype === 'sniper') {
+            this.spawnFloatingLabel(e.x, 2.55, e.z, 'LOCK', '#f43f5e');
+          }
+        },
         onFireSfx: (kind) => this.audio.playSpatialEnemyFire(kind, e.x, this.cameraRig.focus.x),
         onSpawnHazard: (opts) => this.spawnHazard(opts),
         onAlerted: (en) => {
@@ -2424,6 +2432,11 @@ export class GameEngine {
 
     // Deflect / Guard state (Resonance Vane mirror-face!)
     const wasGuarding = p.guarding;
+    this.lowStamWarnCooldown[p.id] = Math.max(0, (this.lowStamWarnCooldown[p.id] ?? 0) - realDt);
+    if (p.guarding && p.stamina < 22 && this.lowStamWarnCooldown[p.id] <= 0) {
+      this.lowStamWarnCooldown[p.id] = 1.6;
+      this.spawnFloatingLabel(p.x, 2.15, p.z, 'LOW STAMINA', '#fbbf24');
+    }
     p.guarding =
       p.guardBreakTimer <= 0 &&
       p.dashActiveTimer <= 0 &&
@@ -2484,6 +2497,9 @@ export class GameEngine {
       p.vz = p.dashDirZ * dashSpeed;
       if (Math.random() < 0.72) {
         this.spawnDashGhost(p);
+        const kickCol =
+          this.theme.index === 0 ? 0xf1f5f9 : this.theme.index === 1 ? 0xa7f3d0 : this.theme.index === 2 ? 0x94a3b8 : this.theme.index === 3 ? 0x7dd3fc : 0xf97316;
+        this.spawnParticles(p.x, 0.2, p.z, kickCol, 2, 'smoke');
       }
     } else {
       const topSpeed = (p.guarding ? 3.8 : 7.4) * ((p.chilledTimer ?? 0) > 0 ? 0.8 : 1.0);
@@ -2791,7 +2807,8 @@ export class GameEngine {
         }
         this.addScore(150 * p.deflectChain);
         this.hitstopTimer = 0.055;
-        this.flashAlpha = 0.38;
+        this.flashTint = 'radial-gradient(circle, rgba(254, 240, 138, 0.72), rgba(245, 158, 11, 0.25))';
+        this.flashAlpha = 0.42;
         this.aberrationPulse = 0.85;
         this.flareWash = 0.62;
         this.attachShockConeIfRail(proj);
@@ -3129,6 +3146,7 @@ export class GameEngine {
     this.audio.playBossDefeatChord();
     this.audio.playExplosion();
     this.hitstopTimer = 0.08;
+    this.flashTint = 'rgba(255, 255, 255, 0.85)';
     this.flashAlpha = 0.6;
     this.shake(0.95);
     this.spawnShockwave(this.boss.x, this.boss.z, 8.5, 0xfbbf24, 0.72);

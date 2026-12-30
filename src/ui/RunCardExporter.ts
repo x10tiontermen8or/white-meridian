@@ -82,6 +82,34 @@ export function exportRunCardPng(stats: RunStats): void {
   a.click();
 }
 
+export function formatEmojiRunGrid(stats: RunStats): string {
+  const blocks = [1, 2, 3, 4, 5]
+    .map((n) => (n < stats.sectorReached || stats.victory ? '🟩' : n === stats.sectorReached ? '🟨' : '⬛'))
+    .join('');
+  const outcome = stats.victory ? 'CLEAR' : `S0${stats.sectorReached}`;
+  const mins = Math.floor(stats.elapsedSeconds / 60);
+  const secs = String(stats.elapsedSeconds % 60).padStart(2, '0');
+  const mode = stats.runMode === 'PURE_SKILL' ? 'PURE' : 'STD';
+  return [
+    `WHITE MERIDIAN · ${outcome} · ${Math.round(stats.score).toLocaleString()} (${mode})`,
+    `${blocks} ${stats.peakStyleRank ?? 'D'} · ${stats.perfectDeflects} PARRIES · ${mins}:${secs}`,
+    `SEED ${stats.seedCode}`,
+  ].join('\n');
+}
+
+export async function copyEmojiShareGrid(stats: RunStats): Promise<boolean> {
+  const text = formatEmojiRunGrid(stats);
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback cleanly
+  }
+  return false;
+}
+
 export async function copyChallengeLink(stats: RunStats): Promise<boolean> {
   const url = buildChallengeUrl(stats.seedCode, stats.runMode);
   try {
