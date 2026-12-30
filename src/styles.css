@@ -1773,6 +1773,43 @@ body {
   color: #0f172a;
 }
 
+.title-overlay.dark-preview .pill-group {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.title-overlay.dark-preview .pill-btn {
+  color: #cbd5e1;
+}
+
+.title-overlay.dark-preview .pill-btn:hover {
+  color: #f8fafc;
+}
+
+.title-overlay.dark-preview .pill-btn.selected {
+  background: #f5b942;
+  color: #0f172a;
+}
+
+.title-overlay.dark-preview .deploy-btn {
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  box-shadow: 0 10px 26px rgba(245, 158, 11, 0.35);
+}
+
+.boss-bar.phase-2 .boss-fill {
+  background: linear-gradient(90deg, #f97316, #fde047);
+}
+
+.boss-bar.phase-3 .boss-fill {
+  background: linear-gradient(90deg, #e11d48, #fb7185, #fde047);
+  animation: bossP3Pulse 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes bossP3Pulse {
+  from { filter: brightness(1); }
+  to { filter: brightness(1.32); }
+}
+
 .ach-toast {
   position: absolute;
   top: 66px;

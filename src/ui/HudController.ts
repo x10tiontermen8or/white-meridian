@@ -297,6 +297,8 @@ export class HudController {
 
     if (opts.state === 'PLAYING' && opts.boss?.active) {
       this.bossBarWrap.classList.remove('hidden');
+      this.bossBarWrap.classList.toggle('phase-2', opts.boss.phase === 2);
+      this.bossBarWrap.classList.toggle('phase-3', opts.boss.phase >= 3);
       this.bossNameEl.textContent = `${opts.boss.name}${opts.boss.phase > 1 ? ` · P${opts.boss.phase}` : ''}`;
       this.bossSubEl.textContent = opts.boss.subtitle;
       const ratio = Math.max(0, Math.min(1, opts.boss.hpRatio));

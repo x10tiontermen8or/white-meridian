@@ -39,6 +39,7 @@ export class TitleOverlay {
     const tgt = e.target as HTMLElement | null;
     if (tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA')) return;
     if (this.root.classList.contains('hidden')) return;
+    if (document.querySelector('.dossier-backdrop:not(.hidden)')) return;
     if (this.loadoutOpen) {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -58,6 +59,14 @@ export class TitleOverlay {
     } else if (e.key === 'Enter' && !e.repeat && document.activeElement?.tagName !== 'BUTTON') {
       e.preventDefault();
       this.cb.onDeploy('CAMPAIGN');
+    } else if ((e.key === 'l' || e.key === 'L') && !e.repeat) {
+      e.preventDefault();
+      this.loadoutOpen = true;
+      this.renderLoadout();
+      this.loadoutBackdrop.classList.remove('hidden');
+    } else if ((e.key === 'd' || e.key === 'D') && !e.repeat) {
+      e.preventDefault();
+      this.cb.onOpenDossier();
     }
   };
 

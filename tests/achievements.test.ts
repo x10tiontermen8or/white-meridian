@@ -9,9 +9,9 @@ function makeStore(): StorageLike {
 }
 
 describe('Achievements / Medals System', () => {
-  it('defines 12 unique medals and unlocks matching feats cleanly without duplicates', () => {
-    assert.equal(ACHIEVEMENTS.length, 12);
-    assert.equal(new Set(ACHIEVEMENTS.map((a) => a.id)).size, 12);
+  it('defines 15 unique medals and unlocks matching feats cleanly without duplicates', () => {
+    assert.equal(ACHIEVEMENTS.length, 15);
+    assert.equal(new Set(ACHIEVEMENTS.map((a) => a.id)).size, 15);
 
     const earned = evaluateAchievements(
       {
@@ -28,6 +28,7 @@ describe('Achievements / Medals System', () => {
         overdriveJustNow: true,
         empJustNow: true,
         bossRushBest: 240,
+        endlessBestWave: 6,
         stats: {
           seedCode: 'TST123',
           seedNumber: 1,
@@ -43,6 +44,8 @@ describe('Achievements / Medals System', () => {
           runMode: 'PURE_SKILL',
           elitesSlain: 2,
           empOverrides: 1,
+          ascension: 1,
+          pactMultiplier: 1.75,
           victory: true,
         },
       },
@@ -61,6 +64,9 @@ describe('Achievements / Medals System', () => {
     assert.ok(ids.includes('pure_clear'));
     assert.ok(ids.includes('victory'));
     assert.ok(ids.includes('boss_rush'));
+    assert.ok(ids.includes('endless_5'));
+    assert.ok(ids.includes('ascension_clear'));
+    assert.ok(ids.includes('pact_run'));
   });
 
   it('persists unlocked achievements safely with deduplication', () => {

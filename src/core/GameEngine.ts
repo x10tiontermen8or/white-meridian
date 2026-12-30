@@ -792,6 +792,7 @@ export class GameEngine {
         career: this.persistence.state.career,
         logsCount: this.persistence.state.collectedLogs.length,
         bossRushBest: this.persistence.state.bossRushBest,
+        endlessBestWave: this.persistence.state.endlessBestWave,
         ...extra,
       },
       new Set(this.persistence.state.achievements)

@@ -22,6 +22,9 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'pure_clear', code: 'M10', title: 'PURE ASCETIC', desc: 'Clear Sector 5 in Pure-Skill Mode', accent: '#f43f5e' },
   { id: 'victory', code: 'M11', title: 'WHITE SILENCE', desc: 'Terminate the First Broadcast', accent: '#34d399' },
   { id: 'boss_rush', code: 'M12', title: 'GAUNTLET ACE', desc: 'Complete Boss Rush mode', accent: '#fb7185' },
+  { id: 'endless_5', code: 'M13', title: 'ENDURANCE V', desc: 'Survive to Wave 5 in Endless Arena', accent: '#38bdf8' },
+  { id: 'ascension_clear', code: 'M14', title: 'ASCENDANT', desc: 'Clear Sector 5 on Threat Ascension A1+', accent: '#f59e0b' },
+  { id: 'pact_run', code: 'M15', title: 'OATHKEEPER', desc: 'Finish a run with ×1.50+ multiplier', accent: '#c084fc' },
 ];
 
 export interface AchievementContext {
@@ -32,6 +35,7 @@ export interface AchievementContext {
   overdriveJustNow?: boolean;
   empJustNow?: boolean;
   bossRushBest?: number;
+  endlessBestWave?: number;
 }
 
 export function evaluateAchievements(
@@ -57,6 +61,9 @@ export function evaluateAchievements(
   check('pure_clear', Boolean(ctx.stats?.victory && ctx.stats.runMode === 'PURE_SKILL'));
   check('victory', Boolean(ctx.stats?.victory) || ctx.career.victories >= 1);
   check('boss_rush', Boolean(ctx.bossRushBest && ctx.bossRushBest > 0));
+  check('endless_5', (ctx.endlessBestWave ?? 0) >= 5);
+  check('ascension_clear', Boolean(ctx.stats?.victory && (ctx.stats.ascension ?? 0) >= 1));
+  check('pact_run', Boolean(ctx.stats && (ctx.stats.pactMultiplier ?? 1) >= 1.5));
 
   return newly;
 }
