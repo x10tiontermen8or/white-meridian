@@ -249,9 +249,15 @@ export class DioramaPropsEnhancer {
         lamp.position.set(post.position.x, 3.0, post.position.z);
         this.group.add(post, lamp);
       }
-      // Rotating north-wall radar dish beacon silhouette over the Silo Ring!
+      // Grounded north-wall radar mast + rotating dish bar over the Silo Ring!
+      const mastMat = this.tm(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.62, metalness: 0.45 }));
+      const siloMast = new THREE.Mesh(this.tg(new THREE.CylinderGeometry(0.18, 0.34, 3.8, 8)), mastMat);
+      siloMast.position.set(bossRoom.centerX, 1.9, bossRoom.centerZ - bossRoom.depth * 0.5 - 1.2);
+      siloMast.castShadow = true;
+      const siloCollar = new THREE.Mesh(this.tg(new THREE.CylinderGeometry(0.32, 0.32, 0.24, 8)), mastMat);
+      siloCollar.position.set(bossRoom.centerX, 3.68, bossRoom.centerZ - bossRoom.depth * 0.5 - 1.2);
       const siloDish = new THREE.Group();
-      siloDish.position.set(bossRoom.centerX, 3.8, bossRoom.centerZ - bossRoom.depth * 0.5 - 1.2);
+      siloDish.position.set(bossRoom.centerX, 3.88, bossRoom.centerZ - bossRoom.depth * 0.5 - 1.2);
       const sBar = new THREE.Mesh(
         this.tg(new THREE.BoxGeometry(2.6, 0.22, 0.22)),
         this.tm(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.5, metalness: 0.5 }))
@@ -259,7 +265,7 @@ export class DioramaPropsEnhancer {
       const sTip = new THREE.Mesh(this.tg(new THREE.BoxGeometry(0.28, 0.65, 0.12)), beaconMat);
       sTip.position.set(1.28, 0.18, 0);
       siloDish.add(sBar, sTip);
-      this.group.add(siloDish);
+      this.group.add(siloMast, siloCollar, siloDish);
       this.spinners.push({ obj: siloDish, speed: 0.95, axis: 'y' });
     } else if (theme.index === 3) {
       // Sector 4: Sub-glacial glowing blue ice crystals ringing outer pit + rising steam rings

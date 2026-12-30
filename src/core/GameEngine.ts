@@ -977,7 +977,11 @@ export class GameEngine {
       this.cameraRig.triggerSectorIntro();
       this.hud.showRadioLog(
         this.theme.code,
-        this.activeMutator ? `${this.theme.name} · ${this.activeMutator.toUpperCase().replace('_', ' ')}` : this.theme.name,
+        this.activeMutators.size > 1
+          ? `${this.theme.name} · ${this.activeMutators.size} PACTS`
+          : this.activeMutator
+            ? `${this.theme.name} · ${this.activeMutator.toUpperCase().replace('_', ' ')}`
+            : this.theme.name,
         this.theme.radioLog
       );
     }

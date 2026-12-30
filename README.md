@@ -10,7 +10,7 @@ A 2.5D tilt-shift tactical roguelite survival diorama built with **Vite + TypeSc
 
 ## Modes & Replayability
 
-- **`CAMPAIGN`:** 5 escalating sectors (*Alpine Radio Village* → *Prefab Conservatory* → *Listening Silo Ring* → *Geothermal Bore-Shafts* → *The Signal Vault*) with 5 multi-phase bosses and fair cross-phase bullet clearing.
+- **`CAMPAIGN`:** 5 escalating sectors (*Alpine Radio Village* → *Prefab Conservatory* → *Listening Silo Ring* → *Geothermal Bore-Shafts* → *The Signal Vault*) with 5 multi-phase bosses, fair cross-phase bullet clearing, and stackable **Challenge Pacts** (`×1.00 .. ×2.80` score multiplier with live `DEPLOY ×mult` indicator).
 - **`ENDLESS`:** Circular Bore-Shaft survival arena with escalating squads, elites from Wave 3+, fresh cryo/fuel barrel drops and Signal Salvage upgrades every 2 waves, mini-bosses every 5 waves, and persisted `endlessBestWave` / `endlessBestScore`.
 - **`DAILY`:** UTC-seeded daily run with **6 rotating mutators** (*Zero Vents*, *High-Rail Drill*, *Perma-Dusk*, *Glass Cannon*, *Hyper Ballistics*, *White-Out Fog*) + **3 Daily Contracts** granting permanent Mastery XP.
 - **`BOSS RUSH`:** Back-to-back 5-boss gauntlet with PB timer tracking.
@@ -53,5 +53,5 @@ Touch devices automatically display a virtual joystick and action cluster (inclu
 npm install
 npm run dev       # Start dev server (http://localhost:5173)
 npm run build     # Typecheck and build vendor-split production bundle
-npm test          # Run unit tests (61 tests, incl. 500-layout stress suite)
+npm test          # Run unit tests (66 tests, incl. 500-layout & Endless stress suites)
 ```

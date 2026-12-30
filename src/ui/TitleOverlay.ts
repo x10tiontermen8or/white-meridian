@@ -38,6 +38,7 @@ export class TitleOverlay {
         e.preventDefault();
         this.loadoutOpen = false;
         this.loadoutBackdrop.classList.add('hidden');
+        this.render();
       }
       return;
     }
@@ -67,6 +68,7 @@ export class TitleOverlay {
       if (e.target === this.loadoutBackdrop) {
         this.loadoutOpen = false;
         this.loadoutBackdrop.classList.add('hidden');
+        this.render();
       }
     };
     this.loadoutPanel = document.createElement('div');
@@ -280,6 +282,7 @@ export class TitleOverlay {
     closeBtn.onclick = () => {
       this.loadoutOpen = false;
       this.loadoutBackdrop.classList.add('hidden');
+      this.render();
     };
     header.appendChild(closeBtn);
     this.loadoutPanel.appendChild(header);
@@ -344,6 +347,9 @@ export class TitleOverlay {
       b.textContent = `${m.label} +${Math.round(PACT_BONUS[m.id] * 100)}%`;
       b.onclick = () => {
         this.persistence.setCustomMutators(togglePactMutator(this.persistence.state.customMutators ?? [], m.id));
+        const dMult = computePactScoreMultiplier(this.persistence.state.customMutators ?? []);
+        const span = this.root.querySelector('.deploy-btn span');
+        if (span) span.textContent = dMult > 1 ? `DEPLOY ×${dMult.toFixed(2)}` : 'DEPLOY';
         this.renderLoadout();
       };
       pactRow.appendChild(b);
