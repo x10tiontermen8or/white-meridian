@@ -946,10 +946,7 @@ export class GameEngine {
     if (sessionMode === 'BOSS_RUSH') {
       const br = this.layout.rooms[this.layout.bossArenaIndex];
       this.currentRoomIndex = this.layout.bossArenaIndex;
-      if (this.players[0]) {
-        this.players[0].x = br.centerX;
-        this.players[0].z = br.centerZ + 6.2;
-      }
+      this.placeSquadInArena(br, 6.2);
       this.cameraRig.snap(br.centerX, br.centerZ - 0.5, 12.8);
     } else if (sessionMode === 'ENDLESS') {
       const br = this.layout.rooms[this.layout.bossArenaIndex];
@@ -964,10 +961,7 @@ export class GameEngine {
           this.enemies.splice(i, 1);
         }
       }
-      if (this.players[0]) {
-        this.players[0].x = br.centerX;
-        this.players[0].z = br.centerZ + 3.2;
-      }
+      this.placeSquadInArena(br, 3.2);
       if (this.boss) {
         this.boss.defeated = true;
         this.boss.active = false;
@@ -3319,12 +3313,17 @@ export class GameEngine {
           this.loadSector(this.sectorIndex + 1, this.runSeed, false);
           const br = this.layout.rooms[this.layout.bossArenaIndex];
           this.currentRoomIndex = this.layout.bossArenaIndex;
-          if (this.players[0]) {
-            this.players[0].x = br.centerX;
-            this.players[0].z = br.centerZ + 6.2;
-          }
+          this.placeSquadInArena(br, 6.2);
           this.cameraRig.snap(br.centerX, br.centerZ - 0.5, 12.8);
           this.sm.force('PLAYING');
+          this.touchControls.setVisible(true);
+          this.hud.showRadioLog(this.theme.code, `BOSS RUSH · ${this.theme.bossName}`, this.theme.bossSubtitle);
+          this.motionGraphics.triggerSectorStinger(
+            this.sectorIndex,
+            'BOSS RUSH',
+            this.theme.bossName,
+            this.theme.accentHex
+          );
         }
         return;
       }
@@ -3384,6 +3383,29 @@ export class GameEngine {
     if (unlockedNow.length > 0) {
       const syn = unlockedNow[0];
       this.hud.showRadioLog('SYNERGY', syn.name, syn.tagline);
+    }
+  }
+
+  private placeSquadInArena(br: RoomDef, zOffset: number): void {
+    const offsets = this.players.length > 1 ? [-1.1, 1.1] : [0];
+    for (let i = 0; i < this.players.length; i++) {
+      const pl = this.players[i];
+      pl.x = br.centerX + (offsets[i] ?? 0);
+      pl.z = br.centerZ + zOffset;
+      pl.vx = 0;
+      pl.vz = 0;
+      if (pl.downed) {
+        pl.downed = false;
+        pl.hp = Math.round(pl.maxHp * 0.45);
+        pl.bleedStacks = 0;
+        pl.reviveProgress = 0;
+      }
+    }
+    if (this.bot) {
+      this.bot.x = br.centerX + 1.4;
+      this.bot.z = br.centerZ + zOffset + 0.9;
+      this.bot.vx = 0;
+      this.bot.vz = 0;
     }
   }
 
