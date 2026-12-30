@@ -111,6 +111,7 @@ export class InputManager {
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
     this.fireGesture();
     const code = e.code;
+    if ((e.ctrlKey && code !== 'ControlRight') || e.altKey || e.metaKey) return;
 
     if (
       code === 'Space' ||
@@ -234,6 +235,7 @@ export class InputManager {
     this.p2DeflectBuf = 0;
     this.pauseRequested = false;
     this.restartRequested = false;
+    this.mapToggleRequested = false;
     this.touch.moveX = 0;
     this.touch.moveZ = 0;
     this.touch.strikeHeld = false;
@@ -241,6 +243,7 @@ export class InputManager {
     this.touch.dashBuffered = 0;
     this.touch.strikeBuffered = 0;
     this.touch.deflectBuffered = 0;
+    this.touch.overdriveBuffered = 0;
   }
 
   get mouseNdc(): { x: number; y: number; active: boolean } {
