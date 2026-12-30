@@ -67,6 +67,17 @@ export class TitleOverlay {
     } else if ((e.key === 'd' || e.key === 'D') && !e.repeat) {
       e.preventDefault();
       this.cb.onOpenDossier();
+    } else if ((e.key === 's' || e.key === 'S') && !e.repeat) {
+      e.preventDefault();
+      const next: RunMode = this.persistence.state.runMode === 'STANDARD' ? 'PURE_SKILL' : 'STANDARD';
+      this.cb.onRunModeChange(next);
+      this.render();
+    } else if ((e.key === 'c' || e.key === 'C') && !e.repeat) {
+      e.preventDefault();
+      const order: CoopMode[] = ['1P_BOT', '1P_SOLO', '2P_COOP'];
+      const idx = (order.indexOf(this.persistence.state.coopMode) + 1) % order.length;
+      this.cb.onCoopChange(order[idx]);
+      this.render();
     }
   };
 

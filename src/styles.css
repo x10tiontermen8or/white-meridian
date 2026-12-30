@@ -2116,6 +2116,17 @@ body {
   border-radius: inherit;
 }
 
+.hud-rank.fever {
+  box-shadow: 0 0 12px rgba(254, 240, 138, 0.75);
+  border: 1px solid rgba(254, 240, 138, 0.85);
+  animation: feverPulse 0.55s ease-in-out infinite alternate;
+}
+
+@keyframes feverPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.12); }
+}
+
 .pact-pill {
   background: rgba(245, 158, 11, 0.16);
   border: 1px solid rgba(251, 191, 36, 0.65);

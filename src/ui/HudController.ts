@@ -229,6 +229,7 @@ export class HudController {
     const rk = getComboStyleRank(opts.combo);
     this.rankText.textContent = rk.label;
     this.rankText.style.color = rk.color;
+    this.rankText.classList.toggle('fever', opts.combo >= 8);
     if (!opts.botStatus || opts.botStatus === 'offline') {
       this.kestrelDot.style.display = 'none';
     } else {

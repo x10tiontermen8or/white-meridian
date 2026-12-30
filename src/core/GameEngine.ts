@@ -2695,6 +2695,8 @@ export class GameEngine {
         // Action-hero Dash-Bash: smash straight through destructible timber crates!
         if (obs.destructible && !obs.destroyed && p.dashActiveTimer > 0) {
           this.damageCrate(obs, 120);
+          this.audio.playCrateSmash();
+          this.spawnParticles(obs.x, 0.72, obs.z, this.theme.coverColor, 10, 'shard');
           this.hitstopTimer = Math.max(this.hitstopTimer, 0.028);
           this.shake(0.28, p.dashDirX, p.dashDirZ);
           this.spawnFloatingLabel(obs.x, 2.0, obs.z, 'SMASH!', '#fbbf24');
