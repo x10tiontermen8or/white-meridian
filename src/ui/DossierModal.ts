@@ -142,7 +142,7 @@ export class DossierModal {
           <div class="dos-meta" style="line-height:1.55">
             P1: WASD Move · Mouse Aim · LMB/J Strike · RMB/K Deflect · Space Dash · Q/E Pulse · C Ping · Tab Map · M Mute<br/>
             P2: Arrows Move · Enter// Strike · ./RShift Deflect · RCtrl/M Dash · Gamepad: Sticks + RT/X + LT/B + A + Start<br/>
-            Title: 1–5 Preview · L Loadout & Pacts · D Dossier · Enter Deploy · Pause: Esc/P · Photo: H · Augments: 1–3
+            Title: 1–5 Preview · C Crew · S Mode · L Loadout · D Dossier · Enter Deploy · Pause: Esc/P · Photo: H · Augments: 1–3
           </div>
         </div>
         <div class="dos-save-row">

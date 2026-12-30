@@ -4762,7 +4762,11 @@ export class GameEngine {
 
     rig.paintReticle.visible = e.paintedTimer > 0;
     rig.visionMat.uniforms.uTime.value = this.elapsedSeconds;
-    rig.visionMat.uniforms.uOpacity.value = e.alerted ? 0 : 0.22;
+    rig.visionMat.uniforms.uOpacity.value = e.alerted
+      ? 0
+      : e.archetype === 'sniper' || e.archetype === 'turret'
+        ? 0.34
+        : 0.22;
 
     if (e.hp < e.maxHp) {
       rig.hpBarGroup.visible = true;
