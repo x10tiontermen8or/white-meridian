@@ -1711,6 +1711,22 @@ export class MeshFactory {
     slashMesh.position.y = 0.76;
     body.add(slashMesh);
 
+    // Batch rigid decorative sub-meshes inside torso & articulated limb groups (keeps live hit-flash/visor mats!)
+    const rigPreserveMats = new Set<THREE.Material>([coatMat, phaseCoreMat, visorMat, vaneBevelMat]);
+    batchStaticGroup(body, {
+      excludeObjects: new Set<THREE.Object3D>([head, armL, armR, bootL, bootR, antenna, vanePivot, shieldArcMesh, slashMesh]),
+      preserveMaterials: rigPreserveMats,
+      outGeos: this.geometries,
+      outMats: this.materials,
+    });
+    for (const part of [head, armL, armR, bootL, bootR, antenna, vanePivot]) {
+      batchStaticGroup(part, {
+        preserveMaterials: rigPreserveMats,
+        outGeos: this.geometries,
+        outMats: this.materials,
+      });
+    }
+
     return {
       root,
       body,
@@ -2067,6 +2083,14 @@ export class MeshFactory {
         body.add(flankArc);
       }
     }
+
+    // Batch rigid enemy sub-meshes into ~2–3 draw calls (keeps primaryMat hit-flash & shieldMesh untouched!)
+    batchStaticGroup(body, {
+      excludeObjects: shieldMesh ? new Set<THREE.Object3D>([shieldMesh]) : undefined,
+      preserveMaterials: new Set<THREE.Material>([primaryMat]),
+      outGeos: this.geometries,
+      outMats: this.materials,
+    });
 
     // Animated GLSL laser telegraph sightline!
     const lineLen = archetype === 'sniper' ? 22 : archetype === 'dasher' ? 5.5 : 9.2;

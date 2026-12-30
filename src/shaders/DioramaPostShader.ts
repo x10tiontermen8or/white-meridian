@@ -53,11 +53,18 @@ export const DioramaPostShader = {
       float distFromCenter = length(centered);
 
       vec3 col;
-      if (uMotionBlurStrength > 0.05) {
-        vec2 vel = uMotionBlurDir * uMotionBlurStrength * 0.011;
-        col = texture2D(tDiffuse, vUv).rgb * 0.44
-            + texture2D(tDiffuse, clamp(vUv + vel, 0.001, 0.999)).rgb * 0.28
-            + texture2D(tDiffuse, clamp(vUv - vel, 0.001, 0.999)).rgb * 0.28;
+      if (uMotionBlurStrength > 0.04) {
+        // Smooth 7-tap Gaussian directional blur with tight spacing + radial edge falloff
+        // (zero stepped double/triple-vision banding; keeps center hero crisp!)
+        float edgeMask = mix(0.32, 1.0, smoothstep(0.12, 0.65, distFromCenter));
+        vec2 span = uMotionBlurDir * (uMotionBlurStrength * 0.0044 * edgeMask);
+        col = texture2D(tDiffuse, clamp(vUv - span, 0.001, 0.999)).rgb * 0.06
+            + texture2D(tDiffuse, clamp(vUv - span * 0.667, 0.001, 0.999)).rgb * 0.12
+            + texture2D(tDiffuse, clamp(vUv - span * 0.333, 0.001, 0.999)).rgb * 0.20
+            + texture2D(tDiffuse, vUv).rgb * 0.24
+            + texture2D(tDiffuse, clamp(vUv + span * 0.333, 0.001, 0.999)).rgb * 0.20
+            + texture2D(tDiffuse, clamp(vUv + span * 0.667, 0.001, 0.999)).rgb * 0.12
+            + texture2D(tDiffuse, clamp(vUv + span, 0.001, 0.999)).rgb * 0.06;
       } else if (uAberration > 0.02) {
         vec2 dir = normalize(centered + vec2(0.0001)) * uAberration * 0.0055;
         col = vec3(

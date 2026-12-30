@@ -1766,7 +1766,7 @@ export class GameEngine {
     const rm = this.persistence.state.settings.reducedMotion;
     const mb = this.cameraRig.getMotionBlurVector();
     const dashActive = this.players.some((pl) => pl.dashActiveTimer > 0);
-    const motionStrength = rm ? 0 : dashActive ? Math.max(0.55, mb.mag) : mb.mag * 0.85;
+    const motionStrength = rm ? 0 : dashActive ? Math.min(0.72, mb.mag * 0.68) : mb.mag * 0.42;
     this.postPipeline.render(this.scene, this.cameraRig.camera, {
       time: uTimeVal,
       slowFactor,

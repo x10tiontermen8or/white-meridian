@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 export interface BatchOptions {
   excludeObjects?: Set<THREE.Object3D>;
   excludeMaterials?: Set<THREE.Material>;
+  preserveMaterials?: Set<THREE.Material>;
   keepSeparateGroups?: Set<THREE.Object3D>;
   outGeos: THREE.BufferGeometry[];
   outMats: THREE.Material[];
@@ -87,7 +88,7 @@ function normalizeForSharedMaterial(
  * drastically reducing draw calls (~500–900 -> ~25–60) with zero visual loss.
  * Animated objects, dynamic destructible sub-groups, and shader/transparent overlays remain intact.
  */
-export function batchStaticGroup(root: THREE.Group, opts: BatchOptions): number {
+export function batchStaticGroup(root: THREE.Object3D, opts: BatchOptions): number {
   root.updateMatrixWorld(true);
   const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
   const buckets = new Map<string, BucketEntry>();
@@ -95,6 +96,7 @@ export function batchStaticGroup(root: THREE.Group, opts: BatchOptions): number 
 
   const excludeObjects = opts.excludeObjects;
   const excludeMaterials = opts.excludeMaterials;
+  const preserveMaterials = opts.preserveMaterials;
   const keepSeparateGroups = opts.keepSeparateGroups;
 
   const visit = (node: THREE.Object3D): void => {
@@ -146,6 +148,7 @@ export function batchStaticGroup(root: THREE.Group, opts: BatchOptions): number 
       const rs = node.receiveShadow ? 1 : 0;
 
       if (
+        !preserveMaterials?.has(mat) &&
         mat instanceof THREE.MeshStandardMaterial &&
         !mat.map &&
         !mat.normalMap &&
@@ -181,6 +184,7 @@ export function batchStaticGroup(root: THREE.Group, opts: BatchOptions): number 
       }
 
       if (
+        !preserveMaterials?.has(mat) &&
         mat instanceof THREE.MeshBasicMaterial &&
         !mat.map &&
         !mat.alphaMap &&
@@ -319,6 +323,7 @@ export function batchStaticGroup(root: THREE.Group, opts: BatchOptions): number 
     mergedCount += batchStaticGroup(sub, {
       excludeObjects,
       excludeMaterials,
+      preserveMaterials,
       outGeos: opts.outGeos,
       outMats: opts.outMats,
     });
