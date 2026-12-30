@@ -2526,6 +2526,21 @@ body {
   color: #1e293b;
 }
 
+.dos-bio-btn .dos-head {
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.dos-bio-btn .dos-head strong {
+  white-space: nowrap;
+}
+
+.dos-bio-btn .dos-head span {
+  text-align: right;
+  font-size: 8.5px;
+  line-height: 1.25;
+}
+
 .ending-chips {
   display: flex;
   flex-wrap: wrap;
