@@ -3010,8 +3010,9 @@ export class GameEngine {
             this.spawnFloatingLabel(p.x, 2.75, p.z, 'OVERCLOCK!', '#fef08a');
           }
         }
-        if (this.sessionMode === 'TRAINING' && (p.deflectChain === 3 || p.deflectChain === 5 || p.deflectChain === 10)) {
-          this.spawnFloatingLabel(p.x, 2.9, p.z, `CHAIN ×${p.deflectChain}!`, '#fef08a');
+        if (p.deflectChain === 3 || p.deflectChain === 5 || p.deflectChain === 8 || p.deflectChain === 10) {
+          this.audio.playChainMilestone(p.deflectChain);
+          this.spawnFloatingLabel(p.x, 3.05, p.z, `CHAIN ×${p.deflectChain}!`, '#fef08a');
           this.spawnParticles(p.x, 1.0, p.z, 0xfef08a, 18, 'spark');
         }
         this.addScore(150 * p.deflectChain);

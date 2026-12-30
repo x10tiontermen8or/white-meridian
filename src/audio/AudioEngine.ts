@@ -992,4 +992,24 @@ export class AudioEngine {
     sub.start(now);
     sub.stop(now + 1.2);
   }
+
+  playChainMilestone(chain: number): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const boost = Math.min(1.5, 1 + (chain - 3) * 0.06);
+    [440, 554.37, 659.25, 880].forEach((f, i) => {
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = 'sine';
+      const t = now + i * 0.032;
+      osc.frequency.setValueAtTime(f * boost, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.055, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.48);
+      osc.connect(g);
+      g.connect(this.sfxGain!);
+      osc.start(t);
+      osc.stop(t + 0.52);
+    });
+  }
 }

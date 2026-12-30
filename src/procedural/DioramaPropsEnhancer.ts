@@ -200,6 +200,13 @@ export class DioramaPropsEnhancer {
         this.group.add(grp);
         this.flags.push({ mesh: flag, phase: fx * 0.35 + fz * 0.21 });
       }
+      // Subtle warm blush-sunrise meridian arc hovering gently high behind the alpine ridge
+      const sunArc = new THREE.Mesh(
+        this.tg(new THREE.TorusGeometry(26, 0.14, 6, 48, Math.PI)),
+        this.tm(new THREE.MeshBasicMaterial({ color: 0xfed7aa, transparent: true, opacity: 0.28, depthWrite: false }))
+      );
+      sunArc.position.set(r0.centerX, 2.5, r0.centerZ - 42);
+      this.group.add(sunArc);
     } else if (theme.index === 1) {
       // Sector 2: Conservatory potted bioluminescent fern planters flanking boss room edges
       const potMat = this.tm(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.65 }));
@@ -314,6 +321,15 @@ export class DioramaPropsEnhancer {
       siloDish.add(sBar, sTip);
       this.group.add(siloMast, siloCollar, siloDish);
       this.spinners.push({ obj: siloDish, speed: 0.95, axis: 'y' });
+      // Concrete retaining dam buttresses backing the Silo Ring north flank!
+      const damMat = this.tm(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85, flatShading: true }));
+      for (const bx of [-9.0, -4.5, 4.5, 9.0]) {
+        const buttress = new THREE.Mesh(this.tg(new THREE.BoxGeometry(2.1, 4.2, 3.2)), damMat);
+        buttress.position.set(bossRoom.centerX + bx, 1.4, bossRoom.centerZ - bossRoom.depth * 0.5 - 2.3);
+        buttress.rotation.x = 0.22;
+        buttress.castShadow = true;
+        this.group.add(buttress);
+      }
       // Rotating translucent dusk searchlight cone sweeping gently across the concrete silo deck!
       const sweepPivot = new THREE.Group();
       sweepPivot.position.set(bossRoom.centerX, 0.04, bossRoom.centerZ);
