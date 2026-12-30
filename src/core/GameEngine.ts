@@ -23,6 +23,7 @@ import { CompassRing, type CompassBlip } from '../ui/CompassRing';
 import { HitDirectionRing } from '../ui/HitDirectionRing';
 import { DossierModal } from '../ui/DossierModal';
 import { AchievementToast } from '../ui/AchievementToast';
+import { MiniMapOverlay } from '../ui/MiniMapOverlay';
 import { evaluateAchievements, type AchievementContext } from '../gameplay/Achievements';
 import {
   computeMasteryRank,
@@ -201,6 +202,7 @@ export class GameEngine {
   private hitDirRing: HitDirectionRing;
   private dossierModal: DossierModal;
   private achToast: AchievementToast;
+  private miniMap: MiniMapOverlay;
   private destructibles: DestructibleSystem;
   private signage: EnvironmentalSignage;
   private dioramaProps: DioramaPropsEnhancer;
@@ -293,6 +295,9 @@ export class GameEngine {
   private projLines = new Map<string, THREE.Line>();
   private hazards: HazardRingEntity[] = [];
   private hazardMeshes = new Map<string, { mesh: THREE.Mesh; mat: THREE.ShaderMaterial }>();
+  private mortarShells = new Map<string, THREE.Mesh>();
+  private surfacePools: Array<{ x: number; z: number; radius: number; kind: 'burn' | 'frost'; life: number; mesh: THREE.Mesh }> = [];
+  private crateRecoils: Array<{ obs: ObstacleBox; mesh: THREE.Object3D; timer: number }> = [];
   private vents: ThermalVentEntity[] = [];
   private ventMeshes = new Map<string, { glow: THREE.Mesh; mat: THREE.ShaderMaterial; fill: THREE.Mesh }>();
   private barrels: BarrelEntity[] = [];
@@ -525,6 +530,7 @@ export class GameEngine {
     this.compassRing = new CompassRing(this.uiLayer);
     this.hitDirRing = new HitDirectionRing(this.uiLayer);
     this.achToast = new AchievementToast(this.uiLayer);
+    this.miniMap = new MiniMapOverlay(this.uiLayer);
 
     window.addEventListener('resize', this.handleResize);
 
@@ -639,6 +645,7 @@ export class GameEngine {
     this.compassRing.dispose();
     this.hitDirRing.dispose();
     this.achToast.dispose();
+    this.miniMap.dispose();
     this.dossierModal.dispose();
     this.destructibles.dispose();
     this.signage.clear();
@@ -888,6 +895,18 @@ export class GameEngine {
       hm.mat.dispose();
     }
     this.hazardMeshes.clear();
+    for (const [, ms] of this.mortarShells) {
+      this.fxGroup.remove(ms);
+      (ms.material as THREE.Material).dispose();
+    }
+    this.mortarShells.clear();
+    for (const sp of this.surfacePools) {
+      this.fxGroup.remove(sp.mesh);
+      sp.mesh.geometry.dispose();
+      (sp.mesh.material as THREE.Material).dispose();
+    }
+    this.surfacePools.length = 0;
+    this.crateRecoils.length = 0;
     for (const pl of this.practicalLights) {
       this.sectorGroup.remove(pl);
     }
@@ -1456,9 +1475,53 @@ export class GameEngine {
             subtitle: this.boss.subtitle,
             hpRatio: this.boss.hp / this.boss.maxHp,
             phase: this.boss.phase,
+            isVolkov: this.boss.id === 'director_volkov',
           }
         : undefined,
     });
+    if (this.touchControls.isTouchActive) {
+      this.touchControls.setPulseReady((this.players[0]?.resonanceCharge ?? 0) >= 100);
+    }
+    const p0m = this.players[0];
+    const roomM = this.layout.rooms[this.currentRoomIndex];
+    this.miniMap.render(
+      p0m && roomM
+        ? {
+            room: roomM,
+            playerX: p0m.x,
+            playerZ: p0m.z,
+            p2X: this.players[1]?.x,
+            p2Z: this.players[1]?.z,
+            enemies: [
+              ...this.enemies
+                .filter((en) => en.roomIndex === this.currentRoomIndex && en.hp > 0)
+                .map((en) => ({
+                  x: en.x,
+                  z: en.z,
+                  kind: (en.archetype === 'shield_beacon'
+                    ? 'beacon'
+                    : en.elite
+                      ? 'elite'
+                      : 'normal') as 'normal' | 'elite' | 'beacon' | 'boss',
+                })),
+              ...(this.boss?.active && !this.boss.defeated && this.currentRoomIndex === this.layout.bossArenaIndex
+                ? [{ x: this.boss.x, z: this.boss.z, kind: 'boss' as const }]
+                : []),
+            ],
+            vents: this.vents
+              .filter((v) => v.roomIndex === this.currentRoomIndex)
+              .map((v) => ({ x: v.x, z: v.z, ready: v.cooldown <= 0 })),
+            logs: this.loreTerminals
+              .filter((l) => !l.collected && l.roomIndex === this.currentRoomIndex)
+              .map((l) => ({ x: l.x, z: l.z })),
+            emps: this.empConsoles
+              .filter((ec) => !ec.used && ec.roomIndex === this.currentRoomIndex)
+              .map((ec) => ({ x: ec.x, z: ec.z })),
+            doorOpen: this.doors.some((d) => d.def.fromRoom === this.currentRoomIndex && d.open),
+          }
+        : null,
+      this.sm.state === 'PLAYING'
+    );
     this.tutorialCues.update(
       this.tutorialStatus,
       this.sectorIndex,
@@ -1470,6 +1533,10 @@ export class GameEngine {
   };
 
   private handleGlobalKeys(): void {
+    if (this.input.consumeMapToggle() && this.sm.state === 'PLAYING') {
+      this.miniMap.toggle();
+      this.audio.playUiClick();
+    }
     if (this.input.consumePause()) {
       if (this.sm.state === 'PLAYING' || this.sm.state === 'PAUSED') {
         this.togglePause();
@@ -1911,6 +1978,7 @@ export class GameEngine {
     // Update projectiles, hazards, thermal vents, barrels, radar dishes
     this.updateProjectiles(dt, activeObstacles);
     this.updateHazards(dt);
+    this.updateSurfacePools(dt);
     this.updateThermalVents(dt, realDt);
     this.updateParticlesAndFx(realDt);
     this.updateAmbientParticles(0);
@@ -3356,6 +3424,16 @@ export class GameEngine {
 
     this.fxGroup.add(mesh);
     this.hazardMeshes.set(id, { mesh, mat });
+
+    // True 3D parabolic arcing mortar shell descending into target ring!
+    if (opts.kind === 'mortar' || opts.kind === 'cryo') {
+      const sMat = new THREE.MeshBasicMaterial({ color: opts.kind === 'cryo' ? 0x7dd3fc : 0xfbbf24 });
+      const shell = new THREE.Mesh(this.projSphereGeo, sMat);
+      shell.scale.setScalar(1.35);
+      shell.position.set(opts.x, 8.5, opts.z);
+      this.fxGroup.add(shell);
+      this.mortarShells.set(id, shell);
+    }
   }
 
   private updateHazards(dt: number): void {
@@ -3367,6 +3445,11 @@ export class GameEngine {
       if (vis) {
         vis.mat.uniforms.uTime.value = this.elapsedSeconds;
         vis.mat.uniforms.uProgress.value = progress;
+      }
+      const shell = this.mortarShells.get(h.id);
+      if (shell) {
+        shell.position.set(h.x, (1 - progress * progress) * 8.5 + 0.35, h.z);
+        shell.rotation.x += dt * 8;
       }
 
       if (h.timer <= 0) {
@@ -3388,6 +3471,12 @@ export class GameEngine {
           vis.mesh.geometry.dispose();
           vis.mat.dispose();
           this.hazardMeshes.delete(h.id);
+        }
+        const sh = this.mortarShells.get(h.id);
+        if (sh) {
+          this.fxGroup.remove(sh);
+          (sh.material as THREE.Material).dispose();
+          this.mortarShells.delete(h.id);
         }
         this.hazards.splice(i, 1);
       }
@@ -3411,6 +3500,20 @@ export class GameEngine {
     this.spawnShockwave(b.x, b.z, radius, color, 0.38);
     this.spawnParticles(b.x, 0.7, b.z, color, 24, 'shard');
     this.spawnDecal(b.x, b.z, 1.85, b.kind === 'cryo' ? 'frost' : 'scorch', 0);
+    // Persistent interactive cryo-frost or fuel-burn pool rewarding positional combat!
+    const poolKind = b.kind === 'cryo' ? 'frost' : 'burn';
+    const poolGeo = new THREE.CircleGeometry(radius * 0.72, 24);
+    poolGeo.rotateX(-Math.PI / 2);
+    const poolMat = new THREE.MeshBasicMaterial({
+      color: poolKind === 'frost' ? 0x38bdf8 : 0xf97316,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    });
+    const poolMesh = new THREE.Mesh(poolGeo, poolMat);
+    poolMesh.position.set(b.x, 0.055, b.z);
+    this.fxGroup.add(poolMesh);
+    this.surfacePools.push({ x: b.x, z: b.z, radius: radius * 0.72, kind: poolKind, life: 4.5, mesh: poolMesh });
 
     for (const e of [...this.enemies]) {
       if (e.roomIndex !== b.roomIndex || e.hp <= 0) continue;
@@ -3428,6 +3531,49 @@ export class GameEngine {
     for (const obs of brObs) {
       if (obs.destructible && !obs.destroyed && Math.hypot(obs.x - b.x, obs.z - b.z) <= radius + 1.2) {
         this.damageCrate(obs, 60);
+      }
+    }
+  }
+
+  private updateSurfacePools(dt: number): void {
+    for (let i = this.crateRecoils.length - 1; i >= 0; i--) {
+      const cr = this.crateRecoils[i];
+      cr.timer -= dt;
+      if (cr.timer <= 0 || cr.obs.destroyed) {
+        if (!cr.obs.destroyed) cr.mesh.scale.setScalar(1);
+        this.crateRecoils.splice(i, 1);
+      } else {
+        const s = 1 - 0.08 * (cr.timer / 0.1);
+        cr.mesh.scale.setScalar(s);
+      }
+    }
+    for (let i = this.surfacePools.length - 1; i >= 0; i--) {
+      const sp = this.surfacePools[i];
+      sp.life -= dt;
+      if (sp.life <= 0) {
+        this.fxGroup.remove(sp.mesh);
+        sp.mesh.geometry.dispose();
+        (sp.mesh.material as THREE.Material).dispose();
+        this.surfacePools.splice(i, 1);
+        continue;
+      }
+      (sp.mesh.material as THREE.MeshBasicMaterial).opacity = Math.min(0.28, sp.life * 0.12);
+      for (const e of [...this.enemies]) {
+        if (e.roomIndex !== this.currentRoomIndex || e.hp <= 0 || e.elevated) continue;
+        if (Math.hypot(e.x - sp.x, e.z - sp.z) <= sp.radius + e.radius) {
+          if (sp.kind === 'burn') {
+            e.hp -= 12 * dt;
+            if (e.flashTimer <= 0) e.flashTimer = 0.06;
+            if (e.hp <= 0) {
+              const idx = this.enemies.indexOf(e);
+              if (idx >= 0) this.killEnemy(e, idx, this.players[0], false);
+            }
+          } else {
+            e.chilledTimer = 0.45;
+            e.vx *= Math.exp(-4.2 * dt);
+            e.vz *= Math.exp(-4.2 * dt);
+          }
+        }
       }
     }
   }
@@ -3917,9 +4063,12 @@ export class GameEngine {
           }
         });
       }
-      window.setTimeout(() => {
-        if (!obs.destroyed) mesh.scale.setScalar(1);
-      }, 90);
+      const existing = this.crateRecoils.find((c) => c.obs === obs);
+      if (existing) {
+        existing.timer = 0.1;
+      } else {
+        this.crateRecoils.push({ obs, mesh, timer: 0.1 });
+      }
     }
   }
 

@@ -247,6 +247,16 @@ export function animateEnemyBody(
     body.rotation.z = Math.sin(phase) * 0.22;
     return;
   }
+  if (archetype === 'shield_beacon') {
+    body.position.y = 0.22 + Math.sin(time * 3.4 + idHash) * 0.14;
+    body.rotation.y += 0.02;
+    return;
+  }
+  if (archetype === 'mortar_trooper') {
+    body.position.y = state === 'telegraph' ? -0.1 : Math.sin(time * 2.5 + idHash) * 0.025;
+    body.rotation.z = state === 'recover' ? 0.22 : state === 'telegraph' ? -0.14 : 0;
+    return;
+  }
   if (archetype === 'turret') {
     body.position.y = state === 'telegraph' ? -0.05 : 0;
     body.rotation.z = state === 'recover' ? 0.18 : 0;

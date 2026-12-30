@@ -124,7 +124,13 @@ function findNearestLivingPlayer(enemy: EnemyEntity, players: readonly PlayerEnt
 }
 
 export function updateEnemy(enemy: EnemyEntity, ctx: EnemyAIContext): void {
-  const { dt, obstacles, room } = ctx;
+  const rawDt = ctx.dt;
+  if (enemy.chilledTimer && enemy.chilledTimer > 0) {
+    enemy.chilledTimer = Math.max(0, enemy.chilledTimer - rawDt);
+  }
+  const dt = enemy.chilledTimer && enemy.chilledTimer > 0 ? rawDt * 0.52 : rawDt;
+  const { obstacles, room } = ctx;
+  ctx = dt === rawDt ? ctx : { ...ctx, dt };
   enemy.flashTimer = Math.max(0, enemy.flashTimer - dt);
   enemy.wallSlamCooldown = Math.max(0, enemy.wallSlamCooldown - dt);
   enemy.paintedTimer = Math.max(0, enemy.paintedTimer - dt);

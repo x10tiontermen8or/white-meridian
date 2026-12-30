@@ -119,6 +119,7 @@ export interface EnemyEntity {
   dashDirZ: number;
   wallSlamCooldown: number;
   paintedTimer: number;
+  chilledTimer?: number;
 }
 
 export interface BossCloneEntity {

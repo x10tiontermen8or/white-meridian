@@ -1,0 +1,142 @@
+import type { RoomDef } from '../core/types';
+
+export interface MiniMapSnapshot {
+  room: RoomDef;
+  playerX: number;
+  playerZ: number;
+  p2X?: number;
+  p2Z?: number;
+  enemies: Array<{ x: number; z: number; kind: 'normal' | 'elite' | 'beacon' | 'boss' }>;
+  vents: Array<{ x: number; z: number; ready: boolean }>;
+  logs: Array<{ x: number; z: number }>;
+  emps: Array<{ x: number; z: number }>;
+  doorOpen: boolean;
+}
+
+/**
+ * Minimalist blueprint tactical minimap toggleable with Tab (zero visual clutter when hidden).
+ */
+export class MiniMapOverlay {
+  private wrap: HTMLDivElement;
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D | null;
+  private visible = false;
+
+  constructor(parent: HTMLElement) {
+    this.wrap = document.createElement('div');
+    this.wrap.className = 'minimap-card hidden';
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = 116;
+    this.canvas.height = 116;
+    this.ctx = this.canvas.getContext('2d');
+    const lbl = document.createElement('div');
+    lbl.className = 'minimap-lbl';
+    lbl.textContent = 'MAP [TAB]';
+    this.wrap.append(this.canvas, lbl);
+    parent.appendChild(this.wrap);
+  }
+
+  toggle(): boolean {
+    this.visible = !this.visible;
+    this.wrap.classList.toggle('hidden', !this.visible);
+    return this.visible;
+  }
+
+  setVisible(v: boolean): void {
+    this.visible = v;
+    this.wrap.classList.toggle('hidden', !v);
+  }
+
+  render(snap: MiniMapSnapshot | null, isPlaying: boolean): void {
+    this.wrap.classList.toggle('hidden', !(this.visible && isPlaying && snap));
+    if (!this.visible || !isPlaying || !snap || !this.ctx) return;
+
+    const ctx = this.ctx;
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    const r = snap.room;
+    const scale = Math.min((W - 16) / Math.max(12, r.width), (H - 16) / Math.max(12, r.depth));
+    const tx = (wx: number) => W * 0.5 + (wx - r.centerX) * scale;
+    const tz = (wz: number) => H * 0.5 + (wz - r.centerZ) * scale;
+
+    // Room frame
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+    ctx.lineWidth = 1.5;
+    if (r.shape === 'circle' && r.radius) {
+      ctx.beginPath();
+      ctx.arc(W * 0.5, H * 0.5, r.radius * scale, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.strokeRect(
+        W * 0.5 - r.width * 0.5 * scale,
+        H * 0.5 - r.depth * 0.5 * scale,
+        r.width * scale,
+        r.depth * scale
+      );
+    }
+
+    // Open north door indicator
+    if (snap.doorOpen && r.kind !== 'boss') {
+      ctx.fillStyle = '#34d399';
+      ctx.fillRect(W * 0.5 - 10, H * 0.5 - r.depth * 0.5 * scale - 2, 20, 4);
+    }
+
+    // Solid cover blocks
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+    for (const o of r.obstacles) {
+      if (o.kind === 'wall' || o.destroyed) continue;
+      ctx.fillRect(tx(o.x) - (o.w * scale) * 0.5, tz(o.z) - (o.d * scale) * 0.5, o.w * scale, o.d * scale);
+    }
+
+    // Thermal vents
+    for (const v of snap.vents) {
+      ctx.strokeStyle = v.ready ? '#34d399' : 'rgba(148,163,184,0.35)';
+      ctx.beginPath();
+      ctx.arc(tx(v.x), tz(v.z), 3.6, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Field logs & EMP consoles
+    ctx.fillStyle = '#fef08a';
+    for (const l of snap.logs) {
+      ctx.fillRect(tx(l.x) - 2.5, tz(l.z) - 2.5, 5, 5);
+    }
+    ctx.fillStyle = '#38bdf8';
+    for (const e of snap.emps) {
+      ctx.fillRect(tx(e.x) - 3, tz(e.z) - 3, 6, 6);
+    }
+
+    // Enemies
+    for (const e of snap.enemies) {
+      ctx.fillStyle =
+        e.kind === 'boss'
+          ? '#f59e0b'
+          : e.kind === 'beacon'
+            ? '#2dd4bf'
+            : e.kind === 'elite'
+              ? '#fbbf24'
+              : '#f43f5e';
+      ctx.beginPath();
+      ctx.arc(tx(e.x), tz(e.z), e.kind === 'boss' ? 4.8 : 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Players
+    ctx.fillStyle = '#60a5fa';
+    ctx.beginPath();
+    ctx.arc(tx(snap.playerX), tz(snap.playerZ), 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    if (snap.p2X !== undefined && snap.p2Z !== undefined) {
+      ctx.fillStyle = '#fb7185';
+      ctx.beginPath();
+      ctx.arc(tx(snap.p2X), tz(snap.p2Z), 3.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  dispose(): void {
+    this.wrap.remove();
+  }
+}

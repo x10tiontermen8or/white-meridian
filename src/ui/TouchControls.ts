@@ -9,6 +9,7 @@ export class TouchControls {
   private root: HTMLDivElement;
   private knob: HTMLDivElement;
   private joyZone: HTMLDivElement;
+  private pulseBtn: HTMLButtonElement;
   private state: TouchInputState;
   private joyTouchId: number | null = null;
   private originX = 0;
@@ -35,8 +36,9 @@ export class TouchControls {
     const deflectBtn = this.makeBtn('touch-btn deflect', UI_ICONS.shield, 'DEFLECT');
     const strikeBtn = this.makeBtn('touch-btn strike', UI_ICONS.strike, 'STRIKE');
     const dashBtn = this.makeBtn('touch-btn dash', UI_ICONS.dash, 'DASH');
+    this.pulseBtn = this.makeBtn('touch-btn pulse hidden', UI_ICONS.trophy, 'PULSE');
 
-    cluster.append(deflectBtn, dashBtn, strikeBtn);
+    cluster.append(this.pulseBtn, deflectBtn, dashBtn, strikeBtn);
     this.root.append(this.joyZone, cluster);
     parent.appendChild(this.root);
 
@@ -94,6 +96,10 @@ export class TouchControls {
     }, () => {
       this.state.deflectHeld = false;
     });
+    this.bindActionBtn(this.pulseBtn, () => {
+      onGesture();
+      this.state.overdriveBuffered = WORLD_CONSTANTS.INPUT_BUFFER_SECONDS;
+    }, () => {});
 
     const isCoarse =
       typeof window !== 'undefined' &&
@@ -119,6 +125,10 @@ export class TouchControls {
 
   setVisible(playing: boolean): void {
     this.root.classList.toggle('hidden', !(this.enabled && playing));
+  }
+
+  setPulseReady(ready: boolean): void {
+    this.pulseBtn.classList.toggle('hidden', !ready);
   }
 
   private updateKnob(clientX: number, clientY: number): void {

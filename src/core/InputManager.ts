@@ -25,6 +25,7 @@ export interface TouchInputState {
   strikeHeld: boolean;
   deflectBuffered: number;
   deflectHeld: boolean;
+  overdriveBuffered?: number;
 }
 
 export class InputManager {
@@ -47,6 +48,7 @@ export class InputManager {
 
   private pauseRequested = false;
   private restartRequested = false;
+  private mapToggleRequested = false;
 
   private padPrevButtons: Map<number, boolean[]> = new Map();
   private canvas: HTMLCanvasElement;
@@ -128,6 +130,9 @@ export class InputManager {
     const buf = WORLD_CONSTANTS.INPUT_BUFFER_SECONDS;
     if (code === 'Escape' || code === 'KeyP') {
       this.pauseRequested = true;
+    } else if (code === 'Tab') {
+      e.preventDefault();
+      this.mapToggleRequested = true;
     } else if (code === 'KeyR') {
       this.restartRequested = true;
     } else if (code === 'Space' || code === 'ShiftLeft') {
@@ -259,8 +264,17 @@ export class InputManager {
   }
 
   consumeOverdrive(): boolean {
-    if (this.p1OverdriveBuf > 0) {
+    if (this.p1OverdriveBuf > 0 || (this.touch.overdriveBuffered ?? 0) > 0) {
       this.p1OverdriveBuf = 0;
+      this.touch.overdriveBuffered = 0;
+      return true;
+    }
+    return false;
+  }
+
+  consumeMapToggle(): boolean {
+    if (this.mapToggleRequested) {
+      this.mapToggleRequested = false;
       return true;
     }
     return false;
@@ -290,6 +304,7 @@ export class InputManager {
     this.touch.dashBuffered = Math.max(0, this.touch.dashBuffered - realDt);
     this.touch.strikeBuffered = Math.max(0, this.touch.strikeBuffered - realDt);
     this.touch.deflectBuffered = Math.max(0, this.touch.deflectBuffered - realDt);
+    this.touch.overdriveBuffered = Math.max(0, (this.touch.overdriveBuffered ?? 0) - realDt);
     this.pollGamepads(isCoop);
   }
 

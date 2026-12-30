@@ -38,6 +38,9 @@ export class HudController {
   private bossNameEl: HTMLDivElement;
   private bossSubEl: HTMLDivElement;
   private bossFillEl: HTMLDivElement;
+  private bossLagEl: HTMLDivElement;
+  private bossLagRatio = 1;
+  private bossTicksEl: HTMLDivElement;
 
   private radioToast: HTMLDivElement;
   private radioTimer = 0;
@@ -122,7 +125,11 @@ export class HudController {
     track.className = 'boss-track';
     this.bossFillEl = document.createElement('div');
     this.bossFillEl.className = 'boss-fill';
-    track.appendChild(this.bossFillEl);
+    this.bossLagEl = document.createElement('div');
+    this.bossLagEl.className = 'boss-lag';
+    this.bossTicksEl = document.createElement('div');
+    this.bossTicksEl.className = 'boss-ticks';
+    track.append(this.bossLagEl, this.bossFillEl, this.bossTicksEl);
     this.bossBarWrap.append(this.bossNameEl, track, this.bossSubEl);
 
     // Concise 1-line radio log toast
@@ -162,7 +169,7 @@ export class HudController {
       resonanceCharge?: number;
       isP2: boolean;
     }>;
-    boss?: { active: boolean; name: string; subtitle: string; hpRatio: number; phase: number };
+    boss?: { active: boolean; name: string; subtitle: string; hpRatio: number; phase: number; isVolkov?: boolean };
   }): void {
     const showTop = opts.state !== 'TITLE';
     this.topHud.classList.toggle('hidden', !showTop);
@@ -236,8 +243,19 @@ export class HudController {
       this.bossBarWrap.classList.remove('hidden');
       this.bossNameEl.textContent = `${opts.boss.name}${opts.boss.phase > 1 ? ` · P${opts.boss.phase}` : ''}`;
       this.bossSubEl.textContent = opts.boss.subtitle;
-      this.bossFillEl.style.width = `${Math.max(0, Math.min(100, opts.boss.hpRatio * 100)).toFixed(1)}%`;
+      const ratio = Math.max(0, Math.min(1, opts.boss.hpRatio));
+      if (ratio >= this.bossLagRatio || Math.abs(this.bossLagRatio - ratio) > 0.45 && ratio > 0.95) {
+        this.bossLagRatio = ratio;
+      } else {
+        this.bossLagRatio = Math.max(ratio, this.bossLagRatio - opts.realDt * 0.28);
+      }
+      this.bossFillEl.style.width = `${(ratio * 100).toFixed(1)}%`;
+      this.bossLagEl.style.width = `${(this.bossLagRatio * 100).toFixed(1)}%`;
+      this.bossTicksEl.innerHTML = opts.boss.isVolkov
+        ? `<span class="b-tick" style="left:36%"></span><span class="b-tick" style="left:68%"></span>`
+        : `<span class="b-tick" style="left:50%"></span>`;
     } else {
+      this.bossLagRatio = 1;
       this.bossBarWrap.classList.add('hidden');
     }
 
@@ -297,7 +315,7 @@ export class HudController {
           <button type="button" class="pill-btn ${settings.reducedMotion ? 'selected' : ''}" id="opt-motion">REDUCED FX</button>
           <button type="button" class="pill-btn ${settings.colorblindMode ? 'selected' : ''}" id="opt-cb">HI-CONTRAST</button>
         </div>
-        <div class="pause-keys">WASD Move · LMB/J Strike · RMB/K Deflect · Space Dash · Q/E Pulse · C Ping</div>
+        <div class="pause-keys">WASD Move · LMB/J Strike · RMB/K Deflect · Space Dash · Q/E Pulse · C Ping · Tab Map</div>
         <div class="modal-actions">
           <button type="button" class="primary-btn" id="btn-resume">RESUME</button>
           <button type="button" class="ghost-btn" id="btn-dos-p">DOSSIER</button>
