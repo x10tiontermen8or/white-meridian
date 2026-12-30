@@ -9,6 +9,7 @@ export interface MiniMapSnapshot {
   p2Z?: number;
   enemies: Array<{ x: number; z: number; kind: 'normal' | 'elite' | 'beacon' | 'boss' }>;
   vents: Array<{ x: number; z: number; ready: boolean }>;
+  barrels?: Array<{ x: number; z: number; kind: 'fuel' | 'cryo' }>;
   logs: Array<{ x: number; z: number }>;
   emps: Array<{ x: number; z: number }>;
   doorOpen: boolean;
@@ -97,6 +98,14 @@ export class MiniMapOverlay {
       ctx.beginPath();
       ctx.arc(tx(v.x), tz(v.z), 3.6, 0, Math.PI * 2);
       ctx.stroke();
+    }
+
+    // Hazard barrels
+    for (const b of snap.barrels ?? []) {
+      ctx.fillStyle = b.kind === 'cryo' ? '#38bdf8' : '#fb923c';
+      ctx.beginPath();
+      ctx.arc(tx(b.x), tz(b.z), 2.1, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // Field logs & EMP consoles

@@ -28,7 +28,15 @@ export class TitleOverlay {
   private loadoutOpen = false;
   private previewSector = 0;
   private handleKey = (e: KeyboardEvent): void => {
-    if (this.root.classList.contains('hidden') || this.loadoutOpen) return;
+    if (this.root.classList.contains('hidden')) return;
+    if (this.loadoutOpen) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        this.loadoutOpen = false;
+        this.loadoutBackdrop.classList.add('hidden');
+      }
+      return;
+    }
     if (e.key >= '1' && e.key <= '5') {
       const idx = parseInt(e.key, 10) - 1;
       if (idx !== this.previewSector) {
@@ -36,6 +44,9 @@ export class TitleOverlay {
         this.cb.onPreviewSector?.(idx);
         this.render();
       }
+    } else if (e.key === 'Enter' && !e.repeat && document.activeElement?.tagName !== 'BUTTON') {
+      e.preventDefault();
+      this.cb.onDeploy('CAMPAIGN');
     }
   };
 

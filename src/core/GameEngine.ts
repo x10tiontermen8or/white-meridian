@@ -1532,6 +1532,9 @@ export class GameEngine {
             vents: this.vents
               .filter((v) => v.roomIndex === this.currentRoomIndex)
               .map((v) => ({ x: v.x, z: v.z, ready: v.cooldown <= 0 })),
+            barrels: this.barrels
+              .filter((b) => !b.exploded && b.roomIndex === this.currentRoomIndex)
+              .map((b) => ({ x: b.x, z: b.z, kind: b.kind })),
             logs: this.loreTerminals
               .filter((l) => !l.collected && l.roomIndex === this.currentRoomIndex)
               .map((l) => ({ x: l.x, z: l.z })),
