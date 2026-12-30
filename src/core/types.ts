@@ -82,6 +82,8 @@ export interface ObstacleBox {
   blocksMovement: boolean;
   destructible?: boolean;
   hp?: number;
+  maxHp?: number;
+  destroyed?: boolean;
   dynamicY?: number;
   targetY?: number;
 }
@@ -111,6 +113,7 @@ export interface EnemySpawnDef {
   facing: number;
   roomIndex: number;
   elevated?: boolean;
+  elite?: 'overcharged' | 'cryo';
   patrolA?: Vec2;
   patrolB?: Vec2;
 }
@@ -184,6 +187,9 @@ export interface RunStats {
   coopMode: CoopMode;
   runMode: RunMode;
   sessionMode?: SessionMode;
+  logsCollected?: number;
+  rankCode?: string;
+  cratesBroken?: number;
   victory: boolean;
   mutator?: DailyMutatorId;
 }

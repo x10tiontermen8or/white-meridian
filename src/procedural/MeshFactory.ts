@@ -29,6 +29,7 @@ import {
   createVisionConeMaterial,
 } from '../shaders/ReflectionAndFxShaders';
 import { buildVariantVaneExtras, VerletScarf } from './CharacterRigEnhancer';
+import type { SuitSkinDef } from '../gameplay/CharacterLore';
 import type { VaneVariantId } from '../core/types';
 
 function createRoundedRectShape(w: number, d: number, r: number): THREE.Shape {
@@ -76,8 +77,16 @@ export function makeChamferedBoxGeometry(
 export interface PlayerRig {
   root: THREE.Group;
   body: THREE.Group;
+  head: THREE.Group;
   bootL: THREE.Mesh;
   bootR: THREE.Mesh;
+  armL: THREE.Group;
+  armR: THREE.Group;
+  antenna: THREE.Object3D;
+  visorMat: THREE.MeshBasicMaterial;
+  baseVisorColor: number;
+  headlampMesh: THREE.Mesh;
+  headlampMat: THREE.ShaderMaterial;
   scarf: VerletScarf;
   vanePivot: THREE.Group;
   vaneBladeMat: THREE.MeshStandardMaterial;
@@ -110,6 +119,7 @@ export interface EnemyRig {
   visionCone: THREE.Mesh;
   visionMat: THREE.ShaderMaterial;
   shieldMesh?: THREE.Mesh;
+  eliteRing?: THREE.Mesh;
   paintReticle: THREE.Mesh;
   primaryMat: THREE.MeshStandardMaterial;
   hpBarFill: THREE.Mesh;
@@ -877,10 +887,18 @@ export class MeshFactory {
     return g;
   }
 
-  buildPlayerRig(playerIndex: 0 | 1, vaneColor: number, vaneVariant: VaneVariantId = 'standard'): PlayerRig {
+  buildPlayerRig(
+    playerIndex: 0 | 1,
+    vaneColor: number,
+    vaneVariant: VaneVariantId = 'standard',
+    skin?: SuitSkinDef,
+    darkSector = false
+  ): PlayerRig {
     const root = new THREE.Group();
-    const trimColor = playerIndex === 0 ? 0x2563eb : 0xf4685b; // Cobalt P1 / Coral P2
-    const coatColor = playerIndex === 0 ? 0xf1f5f9 : 0xfff1ee;
+    const trimColor = playerIndex === 0 ? (skin?.trimHex ?? 0x2563eb) : 0xf4685b;
+    const coatColor = playerIndex === 0 ? (skin?.coatHex ?? 0xf1f5f9) : 0xfff1ee;
+    const baseVisorColor = playerIndex === 0 ? (skin?.visorHex ?? 0x7dd3fc) : 0xfda4af;
+    const scarfColor = playerIndex === 0 ? (skin?.scarfHex ?? trimColor) : 0xf4685b;
 
     root.add(this.createContactShadow(0.56, 0.56));
 
@@ -960,27 +978,108 @@ export class MeshFactory {
     collar.castShadow = true;
     body.add(collar);
 
-    // Radio backpack
+    // Radio backpack + flexible whip antenna
     const packGeo = this.g(makeChamferedBoxGeometry(0.24, 0.5, 0.44, 0.04, 0.06));
     const pack = new THREE.Mesh(packGeo, trimMat);
     pack.position.set(-0.34, 0.46, 0);
     pack.castShadow = true;
     body.add(pack);
 
-    // Helmet & visor pointing along +X
-    const headGeo = this.g(makeChamferedBoxGeometry(0.46, 0.44, 0.46, 0.09, 0.12));
-    const head = new THREE.Mesh(headGeo, headMat);
+    const antenna = new THREE.Group();
+    antenna.position.set(-0.38, 0.94, -0.14);
+    const antPole = new THREE.Mesh(
+      this.g(new THREE.CylinderGeometry(0.015, 0.024, 0.58, 6)),
+      darkMat
+    );
+    antPole.position.y = 0.29;
+    const antTip = new THREE.Mesh(
+      this.g(new THREE.SphereGeometry(0.036, 8, 8)),
+      this.m(new THREE.MeshBasicMaterial({ color: baseVisorColor }))
+    );
+    antTip.position.y = 0.6;
+    antenna.add(antPole, antTip);
+    body.add(antenna);
+
+    // Articulated Arms (left free shoulder pivot, right vane shoulder pivot)
+    const armGeo = this.g(makeChamferedBoxGeometry(0.22, 0.46, 0.2, 0.03, 0.05));
+    const armL = new THREE.Group();
+    armL.position.set(0.06, 0.84, -0.4);
+    const armLMesh = new THREE.Mesh(armGeo, coatMat);
+    armLMesh.position.y = -0.32;
+    armLMesh.castShadow = true;
+    armL.add(armLMesh);
+    body.add(armL);
+
+    const armR = new THREE.Group();
+    armR.position.set(0.06, 0.84, 0.4);
+    const armRMesh = new THREE.Mesh(armGeo, coatMat);
+    armRMesh.position.y = -0.32;
+    armRMesh.castShadow = true;
+    armR.add(armRMesh);
+    body.add(armR);
+
+    // Articulated Helmet Group + Visor + Volumetric Headlamp Beam (dark sectors!)
+    const head = new THREE.Group();
     head.position.y = 1.06;
-    head.castShadow = true;
     body.add(head);
 
+    const headGeo = this.g(makeChamferedBoxGeometry(0.46, 0.44, 0.46, 0.09, 0.12));
+    const headMesh = new THREE.Mesh(headGeo, headMat);
+    headMesh.castShadow = true;
+    head.add(headMesh);
+
     const visorGeo = this.g(new THREE.BoxGeometry(0.12, 0.14, 0.34));
-    const visorMat = this.m(
-      new THREE.MeshBasicMaterial({ color: playerIndex === 0 ? 0x7dd3fc : 0xfda4af })
-    );
+    const visorMat = this.m(new THREE.MeshBasicMaterial({ color: baseVisorColor }));
     const visor = new THREE.Mesh(visorGeo, visorMat);
-    visor.position.set(0.21, 1.27, 0);
-    body.add(visor);
+    visor.position.set(0.21, 0.21, 0);
+    head.add(visor);
+
+    const lampGeo = this.g(new THREE.ConeGeometry(2.1, 6.0, 20, 1, true));
+    lampGeo.rotateZ(Math.PI * 0.5);
+    lampGeo.translate(3.05, 0, 0);
+    const headlampMat = this.m(
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        uniforms: {
+          uOpacity: { value: darkSector ? 0.22 : 0.0 },
+          uColor: { value: new THREE.Color(0xfff1cc) },
+        },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          varying vec3 vNormalV;
+          varying vec3 vViewDir;
+          void main() {
+            vUv = uv;
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            vNormalV = normalize(normalMatrix * normal);
+            vViewDir = normalize(-mv.xyz);
+            gl_Position = projectionMatrix * mv;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform float uOpacity;
+          uniform vec3 uColor;
+          varying vec2 vUv;
+          varying vec3 vNormalV;
+          varying vec3 vViewDir;
+          void main() {
+            if (uOpacity <= 0.005) discard;
+            float along = clamp(vUv.y, 0.0, 1.0);
+            float distFade = pow(1.0 - along, 1.65) * smoothstep(0.0, 0.08, along);
+            float edgeFade = pow(abs(dot(normalize(vNormalV), normalize(vViewDir))), 1.85);
+            float alpha = distFade * edgeFade * uOpacity;
+            gl_FragColor = vec4(uColor, alpha);
+          }
+        `,
+      })
+    );
+    const headlampMesh = new THREE.Mesh(lampGeo, headlampMat);
+    headlampMesh.position.set(0.24, 0.14, 0);
+    headlampMesh.visible = darkSector;
+    head.add(headlampMesh);
 
     // THE RESONANCE VANE — chamfered tungsten riot-slab + acoustic tuning bevel!
     const vanePivot = new THREE.Group();
@@ -1022,7 +1121,7 @@ export class MeshFactory {
     vanePivot.add(vaneExtras.group);
 
     // Verlet-physics trailing field scarf!
-    const scarf = new VerletScarf(trimColor);
+    const scarf = new VerletScarf(scarfColor);
 
     // Custom GLSL Hexagonal Fresnel Resonance Vane Shield Barrier!
     const arcGeo = this.g(new THREE.CylinderGeometry(1.22, 1.22, 1.48, 28, 1, true, -0.96 + Math.PI * 0.5, 1.92));
@@ -1042,8 +1141,16 @@ export class MeshFactory {
     return {
       root,
       body,
+      head,
       bootL,
       bootR,
+      armL,
+      armR,
+      antenna,
+      visorMat,
+      baseVisorColor,
+      headlampMesh,
+      headlampMat,
       scarf,
       vanePivot,
       vaneBladeMat,
@@ -1099,7 +1206,7 @@ export class MeshFactory {
     return { root, cube, lensMat, pingRing };
   }
 
-  buildEnemyRig(archetype: EnemyArchetype): EnemyRig {
+  buildEnemyRig(archetype: EnemyArchetype, elite?: 'overcharged' | 'cryo'): EnemyRig {
     const root = new THREE.Group();
     const radius = archetype === 'breacher' ? 0.56 : archetype === 'turret' ? 0.54 : archetype === 'parasite' ? 0.34 : 0.44;
     root.add(this.createContactShadow(radius * 1.12));
@@ -1239,6 +1346,22 @@ export class MeshFactory {
     hpBarGroup.add(bg, hpBarFill);
     root.add(hpBarGroup);
 
+    let eliteRing: THREE.Mesh | undefined;
+    if (elite) {
+      const eRingGeo = this.g(new THREE.RingGeometry(radius + 0.18, radius + 0.34, 18));
+      eRingGeo.rotateX(-Math.PI / 2);
+      const eRingMat = this.m(
+        new THREE.MeshBasicMaterial({
+          color: elite === 'cryo' ? 0x38bdf8 : 0xf59e0b,
+          transparent: true,
+          opacity: 0.9,
+        })
+      );
+      eliteRing = new THREE.Mesh(eRingGeo, eRingMat);
+      eliteRing.position.y = 0.08;
+      root.add(eliteRing);
+    }
+
     return {
       root,
       body,
@@ -1249,11 +1372,44 @@ export class MeshFactory {
       visionCone,
       visionMat,
       shieldMesh,
+      eliteRing,
       paintReticle,
       primaryMat,
       hpBarFill,
       hpBarGroup,
     };
+  }
+
+  buildLoreTerminalMesh(color = 0x38bdf8): { group: THREE.Group; beacon: THREE.Mesh } {
+    const group = new THREE.Group();
+    group.add(this.createContactShadow(0.65, 0.45));
+    const base = new THREE.Mesh(
+      this.g(makeChamferedBoxGeometry(0.75, 0.72, 0.56, 0.06, 0.08)),
+      this.m(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.5 }))
+    );
+    base.castShadow = true;
+    group.add(base);
+    const screen = new THREE.Mesh(
+      this.g(new THREE.BoxGeometry(0.5, 0.28, 0.08)),
+      this.m(new THREE.MeshBasicMaterial({ color }))
+    );
+    screen.position.set(0, 0.52, 0.28);
+    group.add(screen);
+    const beacon = new THREE.Mesh(
+      this.g(new THREE.OctahedronGeometry(0.22, 0)),
+      this.m(new THREE.MeshBasicMaterial({ color: 0xfef08a }))
+    );
+    beacon.position.y = 1.32;
+    group.add(beacon);
+    return { group, beacon };
+  }
+
+  buildPickupMesh(kind: 'score' | 'stamina' | 'heal'): THREE.Mesh {
+    const color = kind === 'heal' ? 0x34d399 : kind === 'stamina' ? 0x38bdf8 : 0xfbbf24;
+    const mat = this.m(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 }));
+    const mesh = new THREE.Mesh(this.g(new THREE.OctahedronGeometry(0.22, 0)), mat);
+    mesh.position.y = 0.55;
+    return mesh;
   }
 
   buildBossRig(bossId: BossId): BossRig {

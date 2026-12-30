@@ -8,7 +8,11 @@ export type UpgradeId =
   | 'kinetic_capacitor'
   | 'acoustic_broadhead'
   | 'thermal_lattice'
-  | 'counter_pulse';
+  | 'counter_pulse'
+  | 'vanguard_brace'
+  | 'static_harpoon'
+  | 'afterburn_cells'
+  | 'broadcast_jammer';
 
 export interface UpgradeDef {
   id: UpgradeId;
@@ -84,10 +88,48 @@ export const UPGRADE_POOL: readonly UpgradeDef[] = [
     accent: '#2dd4bf',
     maxStacks: 2,
   },
+  {
+    id: 'vanguard_brace',
+    name: 'VANGUARD BRACE',
+    tagline: '-40% guard drain · wider stagger shove',
+    icon: 'vanguard_brace',
+    accent: '#818cf8',
+    maxStacks: 2,
+  },
+  {
+    id: 'static_harpoon',
+    name: 'STATIC HARPOON',
+    tagline: 'Clean kills restore +1 dash · pull orbs',
+    icon: 'static_harpoon',
+    accent: '#22d3ee',
+    maxStacks: 2,
+  },
+  {
+    id: 'afterburn_cells',
+    name: 'AFTERBURN CELLS',
+    tagline: 'Dash leaves scorching thermal wakes',
+    icon: 'afterburn_cells',
+    accent: '#fb923c',
+    maxStacks: 2,
+  },
+  {
+    id: 'broadcast_jammer',
+    name: 'BROADCAST JAMMER',
+    tagline: 'Slower enemy lock-on · crisp slow-mo',
+    icon: 'broadcast_jammer',
+    accent: '#a78bfa',
+    maxStacks: 2,
+  },
 ];
 
 export interface SynergyDef {
-  id: 'resonant_wake' | 'prism_volley' | 'absolute_zero' | 'sonic_lance';
+  id:
+    | 'resonant_wake'
+    | 'prism_volley'
+    | 'absolute_zero'
+    | 'sonic_lance'
+    | 'iron_front'
+    | 'nova_step';
   name: string;
   tagline: string;
   requires: readonly [UpgradeId, UpgradeId];
@@ -123,6 +165,20 @@ export const SYNERGY_EVOLUTIONS: readonly SynergyDef[] = [
     requires: ['acoustic_broadhead', 'kinetic_capacitor'],
     accent: '#fb7185',
   },
+  {
+    id: 'iron_front',
+    name: 'IRON FRONT',
+    tagline: 'Perfect parries restore stamina & shock foes',
+    requires: ['vanguard_brace', 'overclocked_bevel'],
+    accent: '#818cf8',
+  },
+  {
+    id: 'nova_step',
+    name: 'NOVA STEP',
+    tagline: 'Dash detonates a wide amber thermal nova',
+    requires: ['afterburn_cells', 'phase_surge'],
+    accent: '#fb923c',
+  },
 ];
 
 export function getActiveSynergies(stacks: Record<string, number>): SynergyDef[] {
@@ -146,6 +202,10 @@ export interface UpgradeModifiers {
   maxHpBonus: number;
   ventSpeedMult: number;
   counterPulseLevel: number;
+  guardDrainMult: number;
+  staticHarpoonLevel: number;
+  afterburnLevel: number;
+  jammerLevel: number;
   synergies: Set<SynergyDef['id']>;
 }
 
@@ -167,6 +227,10 @@ export function computeUpgradeModifiers(stacks: Record<string, number>): Upgrade
     maxHpBonus: get('thermal_lattice') * 25,
     ventSpeedMult: 1 + get('thermal_lattice') * 0.35,
     counterPulseLevel: get('counter_pulse'),
+    guardDrainMult: Math.pow(0.6, get('vanguard_brace')),
+    staticHarpoonLevel: get('static_harpoon'),
+    afterburnLevel: get('afterburn_cells'),
+    jammerLevel: get('broadcast_jammer'),
     synergies,
   };
 }

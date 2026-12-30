@@ -13,6 +13,7 @@ export interface TitleOverlayCallbacks {
   onCoopChange: (mode: CoopMode) => void;
   onRunModeChange: (mode: RunMode) => void;
   onLoadoutChange: (loadout: LoadoutSelection) => void;
+  onOpenDossier: () => void;
   onToggleMute: () => void;
 }
 
@@ -80,6 +81,14 @@ export class TitleOverlay {
     const topActions = document.createElement('div');
     topActions.className = 'title-top-actions';
 
+    const dossierBtn = document.createElement('button');
+    dossierBtn.type = 'button';
+    dossierBtn.className = 'icon-btn ui-interactive';
+    dossierBtn.setAttribute('aria-label', 'Open field dossier');
+    dossierBtn.title = 'Field Dossier & Suits';
+    dossierBtn.innerHTML = UI_ICONS.dossier;
+    dossierBtn.onclick = () => this.cb.onOpenDossier();
+
     const unlockBtn = document.createElement('button');
     unlockBtn.type = 'button';
     unlockBtn.className = 'icon-btn ui-interactive';
@@ -98,7 +107,7 @@ export class TitleOverlay {
       this.updateMuteIcon();
     };
 
-    topActions.append(unlockBtn, this.muteBtn);
+    topActions.append(dossierBtn, unlockBtn, this.muteBtn);
     topBar.append(bestPill, topActions);
 
     const hero = document.createElement('div');

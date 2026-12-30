@@ -39,6 +39,7 @@ export class InputManager {
   private p1StrikeBuf = 0;
   private p1DeflectBuf = 0;
   private p1OverdriveBuf = 0;
+  private p1EmoteBuf = 0;
 
   private p2DashBuf = 0;
   private p2StrikeBuf = 0;
@@ -85,6 +86,8 @@ export class InputManager {
     window.addEventListener('mouseup', this.handleMouseUp);
     window.addEventListener('contextmenu', this.handleContextMenu);
     window.addEventListener('blur', this.handleBlur);
+    window.addEventListener('pointercancel', this.handlePointerCancel);
+    window.addEventListener('touchcancel', this.handlePointerCancel);
     document.addEventListener('visibilitychange', this.handleVisibility);
   }
 
@@ -96,6 +99,8 @@ export class InputManager {
     window.removeEventListener('mouseup', this.handleMouseUp);
     window.removeEventListener('contextmenu', this.handleContextMenu);
     window.removeEventListener('blur', this.handleBlur);
+    window.removeEventListener('pointercancel', this.handlePointerCancel);
+    window.removeEventListener('touchcancel', this.handlePointerCancel);
     document.removeEventListener('visibilitychange', this.handleVisibility);
   }
 
@@ -138,6 +143,8 @@ export class InputManager {
       this.pointerActive = false;
     } else if (code === 'KeyQ' || code === 'KeyE') {
       this.p1OverdriveBuf = buf;
+    } else if (code === 'KeyC' || code === 'KeyV') {
+      this.p1EmoteBuf = buf;
     } else if (code === 'Enter' || code === 'Slash') {
       this.p2StrikeBuf = buf;
     } else if (code === 'Period' || code === 'ShiftRight') {
@@ -187,6 +194,15 @@ export class InputManager {
     e.preventDefault();
   };
 
+  private handlePointerCancel = (): void => {
+    this.mouseLeft = false;
+    this.mouseRight = false;
+    this.touch.moveX = 0;
+    this.touch.moveZ = 0;
+    this.touch.strikeHeld = false;
+    this.touch.deflectHeld = false;
+  };
+
   private handleBlur = (): void => {
     this.clearAll();
     this.onBlurPause?.();
@@ -207,6 +223,7 @@ export class InputManager {
     this.p1StrikeBuf = 0;
     this.p1DeflectBuf = 0;
     this.p1OverdriveBuf = 0;
+    this.p1EmoteBuf = 0;
     this.p2DashBuf = 0;
     this.p2StrikeBuf = 0;
     this.p2DeflectBuf = 0;
@@ -249,11 +266,24 @@ export class InputManager {
     return false;
   }
 
+  consumeEmote(): boolean {
+    if (this.p1EmoteBuf > 0) {
+      this.p1EmoteBuf = 0;
+      return true;
+    }
+    return false;
+  }
+
+  clearRestart(): void {
+    this.restartRequested = false;
+  }
+
   tickBuffers(realDt: number, isCoop = false): void {
     this.p1DashBuf = Math.max(0, this.p1DashBuf - realDt);
     this.p1StrikeBuf = Math.max(0, this.p1StrikeBuf - realDt);
     this.p1DeflectBuf = Math.max(0, this.p1DeflectBuf - realDt);
     this.p1OverdriveBuf = Math.max(0, this.p1OverdriveBuf - realDt);
+    this.p1EmoteBuf = Math.max(0, this.p1EmoteBuf - realDt);
     this.p2DashBuf = Math.max(0, this.p2DashBuf - realDt);
     this.p2StrikeBuf = Math.max(0, this.p2StrikeBuf - realDt);
     this.p2DeflectBuf = Math.max(0, this.p2DeflectBuf - realDt);

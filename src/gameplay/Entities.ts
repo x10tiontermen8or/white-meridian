@@ -53,6 +53,9 @@ export interface PlayerEntity {
   resonanceCharge: number; // 0..100 for Meridian Pulse overdrive (Q / E)
   stealthShieldTimer: number;
   thermalFootTimer: number;
+  chilledTimer?: number;
+  afterburnTimer?: number;
+  nearCover?: boolean;
 }
 
 export type BotState =
@@ -99,6 +102,7 @@ export interface EnemyEntity {
   shieldHp: number;
   shieldArc: number;
   elevated: boolean;
+  elite?: 'overcharged' | 'cryo';
   alerted: boolean;
   alertTimer: number;
   state: 'patrol' | 'chase' | 'aim' | 'telegraph' | 'attack' | 'recover' | 'stagger';
@@ -296,4 +300,22 @@ export interface DecalEvent {
   radius: number;
   kind: 'scorch' | 'skid' | 'frost' | 'crack';
   angle: number;
+}
+
+export interface PickupEntity {
+  id: string;
+  kind: 'score' | 'stamina' | 'heal';
+  x: number;
+  z: number;
+  bobPhase: number;
+  life: number;
+}
+
+export interface LoreTerminalEntity {
+  id: string;
+  logId: string;
+  roomIndex: number;
+  x: number;
+  z: number;
+  collected: boolean;
 }

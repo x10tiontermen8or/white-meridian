@@ -151,6 +151,8 @@ export function createBossEntity(
   return boss;
 }
 
+let nextCloneSeq = 0;
+
 function getTargetPlayer(boss: BossEntity, players: readonly PlayerEntity[]): PlayerEntity | null {
   let best: PlayerEntity | null = null;
   let bestDist = Infinity;
@@ -271,6 +273,11 @@ export function updateBoss(boss: BossEntity, ctx: BossAIContext): void {
       clone.attackTimer -= dt;
       clone.x += Math.cos(clone.angle) * 20 * dt;
       clone.z += Math.sin(clone.angle) * 20 * dt;
+      // Keep doppelgängers clamped safely inside the arena room!
+      const chw = room.width * 0.5 - 0.8;
+      const chd = room.depth * 0.5 - 0.8;
+      clone.x = clamp(clone.x, room.centerX - chw, room.centerX + chw);
+      clone.z = clamp(clone.z, room.centerZ - chd, room.centerZ + chd);
       if (!clone.hasHit) {
         for (const p of ctx.players) {
           if (p.downed) continue;
@@ -712,15 +719,18 @@ function updateCryoLeviathan(boss: BossEntity, target: PlayerEntity, ctx: BossAI
       boss.stateTimer = boss.telegraphDuration;
       boss.telegraphAngle = ang;
       if (boss.patternIndex === 1) {
-        // Trigger 2-3 telegraphed collapsing edge tiles
-        const solidTiles = boss.fallingTiles.filter((t) => t.state === 'solid');
-        const count = Math.min(solidTiles.length, boss.phase === 2 ? 3 : 2);
+        // Trigger 2-3 DISTINCT telegraphed collapsing edge tiles (no duplicate selection!)
+        const pool = [...boss.fallingTiles.filter((t) => t.state === 'solid')];
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = pool[i];
+          pool[i] = pool[j];
+          pool[j] = tmp;
+        }
+        const count = Math.min(pool.length, boss.phase === 2 ? 3 : 2);
         for (let i = 0; i < count; i++) {
-          const tile = solidTiles[Math.floor(Math.random() * solidTiles.length)];
-          if (tile && tile.state === 'solid') {
-            tile.state = 'warning';
-            tile.timer = 1.15;
-          }
+          pool[i].state = 'warning';
+          pool[i].timer = 1.15;
         }
         ctx.onBossSfx('mortar');
       }
@@ -895,7 +905,7 @@ function updateDirectorVolkov(boss: BossEntity, target: PlayerEntity, ctx: BossA
           const cx = clamp(target.x - Math.cos(laneAngle) * distSpawn, ctx.room.centerX - 11, ctx.room.centerX + 11);
           const cz = clamp(target.z - Math.sin(laneAngle) * distSpawn, ctx.room.centerZ - 8, ctx.room.centerZ + 8);
           boss.clones.push({
-            id: `clone_${Date.now()}_${i}`,
+            id: `clone_${++nextCloneSeq}_${i}`,
             x: cx,
             z: cz,
             angle: Math.atan2(target.z - cz, target.x - cx),

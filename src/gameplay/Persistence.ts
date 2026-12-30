@@ -1,5 +1,6 @@
 import type { CoopMode, GhostSample, LoadoutSelection, RunMode, RunStats } from '../core/types';
 import { DEFAULT_UNLOCKS } from './Unlocks';
+import { computeMasteryRank, type CareerStats, type SuitSkinId } from './CharacterLore';
 
 export interface LeaderboardEntry {
   score: number;
@@ -14,10 +15,15 @@ export interface LeaderboardEntry {
 export interface PersistedData {
   version: 1;
   muted: boolean;
+  musicVol: number;
+  sfxVol: number;
   coopMode: CoopMode;
   runMode: RunMode;
+  suitSkin: SuitSkinId;
   loadout: LoadoutSelection;
   unlocks: string[];
+  collectedLogs: string[];
+  career: CareerStats;
   standardBest: LeaderboardEntry[];
   pureSkillBest: LeaderboardEntry[];
   bossRushBest?: number;
@@ -44,14 +50,26 @@ function createDefaultData(): PersistedData {
   return {
     version: 1,
     muted: false,
+    musicVol: 0.72,
+    sfxVol: 0.9,
     coopMode: '1P_BOT',
     runMode: 'STANDARD',
+    suitSkin: 'ridge',
     loadout: {
       vane: 'standard',
       bot: 'spotter',
       perk: 'none',
     },
     unlocks: [...DEFAULT_UNLOCKS],
+    collectedLogs: [],
+    career: {
+      totalRuns: 0,
+      totalKills: 0,
+      totalPerfectDeflects: 0,
+      totalCratesBroken: 0,
+      victories: 0,
+      maxChain: 0,
+    },
     standardBest: [],
     pureSkillBest: [],
   };
@@ -118,11 +136,20 @@ export class Persistence {
         parsed.coopMode === '1P_SOLO' || parsed.coopMode === '2P_COOP' ? parsed.coopMode : '1P_BOT';
       const runMode: RunMode = parsed.runMode === 'PURE_SKILL' ? 'PURE_SKILL' : 'STANDARD';
 
+      const c = (parsed.career ?? {}) as Partial<CareerStats>;
       return {
         version: 1,
         muted: Boolean(parsed.muted),
+        musicVol: typeof parsed.musicVol === 'number' ? Math.max(0, Math.min(1, parsed.musicVol)) : 0.72,
+        sfxVol: typeof parsed.sfxVol === 'number' ? Math.max(0, Math.min(1, parsed.sfxVol)) : 0.9,
         coopMode,
         runMode,
+        suitSkin:
+          parsed.suitSkin === 'recon' ||
+          parsed.suitSkin === 'obsidian' ||
+          parsed.suitSkin === 'whiteout'
+            ? parsed.suitSkin
+            : 'ridge',
         loadout: {
           vane:
             parsed.loadout?.vane === 'bastion' || parsed.loadout?.vane === 'razor'
@@ -140,6 +167,17 @@ export class Persistence {
               : 'none',
         },
         unlocks: Array.from(unlocks),
+        collectedLogs: Array.isArray(parsed.collectedLogs)
+          ? Array.from(new Set(parsed.collectedLogs.filter((x): x is string => typeof x === 'string')))
+          : [],
+        career: {
+          totalRuns: typeof c.totalRuns === 'number' ? Math.max(0, c.totalRuns) : 0,
+          totalKills: typeof c.totalKills === 'number' ? Math.max(0, c.totalKills) : 0,
+          totalPerfectDeflects: typeof c.totalPerfectDeflects === 'number' ? Math.max(0, c.totalPerfectDeflects) : 0,
+          totalCratesBroken: typeof c.totalCratesBroken === 'number' ? Math.max(0, c.totalCratesBroken) : 0,
+          victories: typeof c.victories === 'number' ? Math.max(0, c.victories) : 0,
+          maxChain: typeof c.maxChain === 'number' ? Math.max(0, c.maxChain) : 0,
+        },
         standardBest: sanitizeEntries(parsed.standardBest),
         pureSkillBest: sanitizeEntries(parsed.pureSkillBest),
         bossRushBest: typeof parsed.bossRushBest === 'number' ? parsed.bossRushBest : undefined,
@@ -160,6 +198,49 @@ export class Persistence {
 
   setMuted(muted: boolean): void {
     this.data.muted = muted;
+    this.save();
+  }
+
+  setAudioVolumes(musicVol: number, sfxVol: number): void {
+    this.data.musicVol = Math.max(0, Math.min(1, musicVol));
+    this.data.sfxVol = Math.max(0, Math.min(1, sfxVol));
+    this.save();
+  }
+
+  setSuitSkin(skin: SuitSkinId): void {
+    this.data.suitSkin = skin;
+    this.save();
+  }
+
+  getUnlockedSkins(): SuitSkinId[] {
+    const out: SuitSkinId[] = ['ridge'];
+    if (this.data.collectedLogs.length >= 2) out.push('recon');
+    const rank = computeMasteryRank(this.data.career, this.data.collectedLogs.length);
+    if (rank.rank >= 3) out.push('obsidian');
+    if (this.data.career.victories > 0) out.push('whiteout');
+    return out;
+  }
+
+  collectLog(logId: string): boolean {
+    if (this.data.collectedLogs.includes(logId)) return false;
+    this.data.collectedLogs.push(logId);
+    this.save();
+    return true;
+  }
+
+  addCareerStats(delta: {
+    kills: number;
+    perfectDeflects: number;
+    cratesBroken: number;
+    maxChain: number;
+    victory: boolean;
+  }): void {
+    this.data.career.totalRuns += 1;
+    this.data.career.totalKills += delta.kills;
+    this.data.career.totalPerfectDeflects += delta.perfectDeflects;
+    this.data.career.totalCratesBroken += delta.cratesBroken;
+    this.data.career.maxChain = Math.max(this.data.career.maxChain, delta.maxChain);
+    if (delta.victory) this.data.career.victories += 1;
     this.save();
   }
 

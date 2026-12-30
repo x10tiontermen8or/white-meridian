@@ -31,6 +31,7 @@ export interface EnemyAIContext {
   onWallSlam?: (enemy: EnemyEntity, normalX: number, normalZ: number, impactSpeed: number) => void;
   onTelegraphTick: (x: number, z: number) => void;
   onFireSfx: (kind: 'bullet' | 'heavy' | 'rail' | 'spore') => void;
+  telegraphSlowMult?: number;
 }
 
 const ARCHETYPE_STATS: Record<
@@ -47,7 +48,8 @@ const ARCHETYPE_STATS: Record<
 
 export function createEnemyFromSpawn(spawn: EnemySpawnDef, sectorIndex: number): EnemyEntity {
   const stats = ARCHETYPE_STATS[spawn.archetype];
-  const hpScale = 1 + sectorIndex * 0.16;
+  const eliteMult = spawn.elite ? 1.55 : 1.0;
+  const hpScale = (1 + sectorIndex * 0.16) * eliteMult;
   const maxHp = Math.round(stats.hp * hpScale);
   return {
     id: spawn.id,
@@ -58,13 +60,14 @@ export function createEnemyFromSpawn(spawn: EnemySpawnDef, sectorIndex: number):
     y: spawn.elevated ? 1.05 : 0,
     vx: 0,
     vz: 0,
-    radius: stats.radius,
+    radius: stats.radius * (spawn.elite ? 1.08 : 1.0),
     facing: spawn.facing,
     hp: maxHp,
     maxHp,
     shieldHp: Math.round(stats.shieldHp * hpScale),
     shieldArc: stats.shieldArc,
     elevated: Boolean(spawn.elevated),
+    elite: spawn.elite,
     alerted: spawn.archetype === 'parasite',
     alertTimer: 0,
     state: 'patrol',
@@ -281,11 +284,12 @@ export function updateEnemy(enemy: EnemyEntity, ctx: EnemyAIContext): void {
       }
 
       case 'sniper': {
+        const jam = ctx.telegraphSlowMult ?? 1.0;
         if (enemy.state === 'telegraph') {
           enemy.stateTimer -= dt;
           // Slight tracking during first 60% of laser telegraph, locks right before firing (fair!)
           if (enemy.stateTimer > enemy.telegraphDuration * 0.35) {
-            enemy.telegraphAngle = lerpAngle(enemy.telegraphAngle, angleToTarget, 1 - Math.exp(-5 * dt));
+            enemy.telegraphAngle = lerpAngle(enemy.telegraphAngle, angleToTarget, 1 - Math.exp((-5 / jam) * dt));
             enemy.facing = enemy.telegraphAngle;
           }
           if (enemy.stateTimer <= 0) {
@@ -323,7 +327,7 @@ export function updateEnemy(enemy: EnemyEntity, ctx: EnemyAIContext): void {
           }
           if (los && dist < 19 && enemy.fireCooldown <= 0) {
             enemy.state = 'telegraph';
-            enemy.telegraphDuration = 0.72;
+            enemy.telegraphDuration = (enemy.elite === 'overcharged' ? 0.6 : 0.72) * (ctx.telegraphSlowMult ?? 1.0);
             enemy.stateTimer = enemy.telegraphDuration;
             enemy.telegraphAngle = angleToTarget;
             ctx.onTelegraphTick(enemy.x, enemy.z);
@@ -340,20 +344,32 @@ export function updateEnemy(enemy: EnemyEntity, ctx: EnemyAIContext): void {
             enemy.stateTimer = 0.28;
             enemy.dashDirX = Math.cos(enemy.telegraphAngle);
             enemy.dashDirZ = Math.sin(enemy.telegraphAngle);
-            // Also spits a spore dart behind/ahead for extra deflect opportunity
-            ctx.spawnProjectile({
-              x: enemy.x + enemy.dashDirX * 0.55,
-              z: enemy.z + enemy.dashDirZ * 0.55,
-              vx: enemy.dashDirX * 11.2,
-              vz: enemy.dashDirZ * 11.2,
-              kind: 'spore',
-              damage: 14 + ctx.sectorIndex,
-              owner: 'enemy',
-              sourceEnemyId: enemy.id,
-              bouncesLeft: 1,
-              color: 0xfb7185,
-            });
-            ctx.onFireSfx('spore');
+            // Safely check wall clearance before firing spore dart ahead
+            const spX = enemy.x + enemy.dashDirX * 0.48;
+            const spZ = enemy.z + enemy.dashDirZ * 0.48;
+            let spBlocked = false;
+            for (const obs of obstacles) {
+              if (!obs.blocksProjectiles) continue;
+              if (resolveCircleVsAABB(spX, spZ, 0.16, obs.x, obs.z, obs.w, obs.d).collided) {
+                spBlocked = true;
+                break;
+              }
+            }
+            if (!spBlocked) {
+              ctx.spawnProjectile({
+                x: spX,
+                z: spZ,
+                vx: enemy.dashDirX * (enemy.elite === 'overcharged' ? 13.4 : 11.2),
+                vz: enemy.dashDirZ * (enemy.elite === 'overcharged' ? 13.4 : 11.2),
+                kind: 'spore',
+                damage: 14 + ctx.sectorIndex,
+                owner: 'enemy',
+                sourceEnemyId: enemy.id,
+                bouncesLeft: 1,
+                color: enemy.elite === 'cryo' ? 0x38bdf8 : 0xfb7185,
+              });
+              ctx.onFireSfx('spore');
+            }
           }
         } else if (enemy.state === 'attack') {
           enemy.stateTimer -= dt;
@@ -459,6 +475,14 @@ export function updateEnemy(enemy: EnemyEntity, ctx: EnemyAIContext): void {
       if (res.collided) {
         enemy.x = res.x;
         enemy.z = res.z;
+        // Stop dashers cleanly against cover walls so they don't slide endlessly into geometry
+        if (enemy.archetype === 'dasher' && enemy.state === 'attack') {
+          enemy.state = 'recover';
+          enemy.stateTimer = 0.65;
+          enemy.vx = -res.normalX * 2.5;
+          enemy.vz = -res.normalZ * 2.5;
+          ctx.onWallSlam?.(enemy, res.normalX, res.normalZ, 10.5);
+        }
       }
     }
     clampEnemyToRoom(enemy, room);

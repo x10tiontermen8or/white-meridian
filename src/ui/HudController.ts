@@ -2,6 +2,7 @@ import type { GameState, RunMode, RunStats } from '../core/types';
 import type { UnlockEvaluation } from '../gameplay/Unlocks';
 import type { UpgradeDef } from '../gameplay/Upgrades';
 import type { LeaderboardEntry } from '../gameplay/Persistence';
+import { getComboStyleRank } from '../gameplay/CharacterLore';
 import { getUpgradeIcon, UI_ICONS } from './SvgIcons';
 import { buildDescentMapHtml } from './DioramaDescentView';
 import { copyChallengeLink, exportRunCardPng } from './RunCardExporter';
@@ -13,16 +14,20 @@ export interface HudCallbacks {
   onReturnTitle: () => void;
   onSelectUpgrade: (id: UpgradeDef['id']) => void;
   onNextSector: () => void;
+  onVolumeChange?: (musicVol: number, sfxVol: number) => void;
+  onOpenDossier?: () => void;
 }
 
 export class HudController {
   private root: HTMLDivElement;
   private topHud: HTMLDivElement;
   private sectorBadge: HTMLDivElement;
+  private roomPipsEl: HTMLDivElement;
   private vitalStrip: HTMLDivElement;
   private lastVitalKey = '';
   private scoreText: HTMLSpanElement;
   private comboText: HTMLSpanElement;
+  private rankText: HTMLSpanElement;
   private bestText: HTMLSpanElement;
   private muteBtn: HTMLButtonElement;
   private seedPauseLabel: HTMLSpanElement;
@@ -54,6 +59,9 @@ export class HudController {
     this.sectorBadge.className = 'hud-sector';
     this.sectorBadge.textContent = 'S01';
 
+    this.roomPipsEl = document.createElement('div');
+    this.roomPipsEl.className = 'room-pips';
+
     this.vitalStrip = document.createElement('div');
     this.vitalStrip.className = 'hud-vital-strip';
 
@@ -65,8 +73,11 @@ export class HudController {
     this.comboText = document.createElement('span');
     this.comboText.className = 'hud-combo';
     this.comboText.textContent = '';
-    scoreWrap.append(this.scoreText, this.comboText);
-    left.append(this.sectorBadge, this.vitalStrip, scoreWrap);
+    this.rankText = document.createElement('span');
+    this.rankText.className = 'hud-rank';
+    this.rankText.textContent = 'D';
+    scoreWrap.append(this.scoreText, this.comboText, this.rankText);
+    left.append(this.sectorBadge, this.roomPipsEl, this.vitalStrip, scoreWrap);
 
     const right = document.createElement('div');
     right.className = 'hud-corner right';
@@ -129,6 +140,7 @@ export class HudController {
   updateHud(opts: {
     state: GameState;
     sectorIndex: number;
+    roomIndex?: number;
     score: number;
     combo: number;
     bestScore: number;
@@ -150,8 +162,18 @@ export class HudController {
     this.topHud.classList.toggle('dark-theme', opts.isDarkSector);
 
     this.sectorBadge.textContent = `S0${opts.sectorIndex + 1}`;
+    const rIdx = opts.roomIndex ?? 0;
+    this.roomPipsEl.innerHTML = [0, 1, 2, 3]
+      .map(
+        (idx) =>
+          `<span class="rm-pip ${idx === 3 ? 'boss' : ''} ${idx < rIdx ? 'done' : idx === rIdx ? 'active' : ''}"></span>`
+      )
+      .join('');
     this.scoreText.textContent = Math.round(opts.score).toLocaleString();
     this.comboText.textContent = opts.combo > 1 ? `×${opts.combo}` : '';
+    const rk = getComboStyleRank(opts.combo);
+    this.rankText.textContent = rk.label;
+    this.rankText.style.color = rk.color;
     this.bestText.textContent = Math.round(Math.max(opts.bestScore, opts.score)).toLocaleString();
 
     if (opts.players && opts.players.length > 0 && showTop) {
@@ -222,7 +244,12 @@ export class HudController {
     this.modalLayer.innerHTML = '';
   }
 
-  showPauseModal(seedCode: string, runMode: RunMode): void {
+  showPauseModal(
+    seedCode: string,
+    runMode: RunMode,
+    musicVol = 0.72,
+    sfxVol = 0.9
+  ): void {
     this.modalState = 'PAUSED';
     this.modalLayer.classList.remove('hidden');
     this.seedPauseLabel.textContent = seedCode;
@@ -230,14 +257,26 @@ export class HudController {
       <div class="modal-card compact ui-interactive">
         <div class="modal-eyebrow">${runMode === 'PURE_SKILL' ? 'PURE SKILL' : 'STANDARD'} · SEED ${seedCode}</div>
         <h2 class="modal-title">PAUSED</h2>
+        <div class="vol-sliders">
+          <label><span>MUSIC</span><input type="range" id="vol-music" min="0" max="100" value="${Math.round(musicVol * 100)}" /></label>
+          <label><span>SFX</span><input type="range" id="vol-sfx" min="0" max="100" value="${Math.round(sfxVol * 100)}" /></label>
+        </div>
+        <div class="pause-keys">WASD Move · LMB/J Strike · RMB/K Deflect · Space Dash · Q/E Pulse · C Ping</div>
         <div class="modal-actions">
           <button type="button" class="primary-btn" id="btn-resume">RESUME</button>
+          <button type="button" class="ghost-btn" id="btn-dos-p">DOSSIER</button>
           <button type="button" class="ghost-btn" id="btn-restart-p">RESTART</button>
           <button type="button" class="ghost-btn" id="btn-title-p">TITLE</button>
         </div>
       </div>
     `;
+    const mv = this.modalLayer.querySelector<HTMLInputElement>('#vol-music');
+    const sv = this.modalLayer.querySelector<HTMLInputElement>('#vol-sfx');
+    const emitVol = () => this.cb.onVolumeChange?.((Number(mv?.value ?? 72)) / 100, (Number(sv?.value ?? 90)) / 100);
+    mv?.addEventListener('input', emitVol);
+    sv?.addEventListener('input', emitVol);
     this.modalLayer.querySelector('#btn-resume')?.addEventListener('click', () => this.cb.onPauseToggle());
+    this.modalLayer.querySelector('#btn-dos-p')?.addEventListener('click', () => this.cb.onOpenDossier?.());
     this.modalLayer.querySelector('#btn-restart-p')?.addEventListener('click', () => this.cb.onRestart());
     this.modalLayer.querySelector('#btn-title-p')?.addEventListener('click', () => this.cb.onReturnTitle());
   }
@@ -344,7 +383,10 @@ export class HudController {
           <div class="stat"><span>SECTOR</span><strong>0${stats.sectorReached}/05</strong></div>
           <div class="stat"><span>TIME</span><strong>${mins}:${secs}</strong></div>
           <div class="stat"><span>PARRIES</span><strong>${stats.perfectDeflects} (${stats.maxDeflectChain}×)</strong></div>
+          ${stats.rankCode ? `<div class="stat"><span>RANK</span><strong>${stats.rankCode}</strong></div>` : ''}
+          ${stats.logsCollected !== undefined ? `<div class="stat"><span>LOGS</span><strong>${stats.logsCollected}/10</strong></div>` : ''}
         </div>
+        ${stats.victory ? `<div class="modal-log">“Vera Lindholm confirmed silence on Ridge 04. First Broadcast terminated — standing by for extract.”</div>` : ''}
         ${synHtml}
         ${unlockHtml}
         ${board.length > 0 ? `<div class="lb-list">${boardRows}</div>` : ''}

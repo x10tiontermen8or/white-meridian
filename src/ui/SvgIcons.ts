@@ -13,6 +13,7 @@ export const UI_ICONS = {
   dash: `<svg ${SVG_ATTR}><path d="M5 12h12"/><path d="M13 6l6 6-6 6"/><path d="M2 8h4M2 16h4"/></svg>`,
   strike: `<svg ${SVG_ATTR}><path d="M4 20L19 5"/><path d="M14 4h6v6"/><path d="M5 14l5 5"/></svg>`,
   trophy: `<svg ${SVG_ATTR}><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3"/><path d="M17 6h3v2a3 3 0 0 1-3 3"/></svg>`,
+  dossier: `<svg ${SVG_ATTR}><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="16" y2="7"/><line x1="9" y1="11" x2="14" y2="11"/></svg>`,
 };
 
 export function getUpgradeIcon(id: UpgradeId): string {
@@ -33,5 +34,13 @@ export function getUpgradeIcon(id: UpgradeId): string {
       return `<svg ${SVG_ATTR}><path d="M12 3s4 4.2 4 8a4 4 0 0 1-8 0c0-1.6.7-3.3 1.8-4.8"/><path d="M12 14v7M9 18h6"/></svg>`;
     case 'counter_pulse':
       return `<svg ${SVG_ATTR}><circle cx="12" cy="12" r="4"/><path d="M5 12a7 7 0 0 1 7-7M19 12a7 7 0 0 1-7 7"/></svg>`;
+    case 'vanguard_brace':
+      return `<svg ${SVG_ATTR}><rect x="4" y="5" width="16" height="14" rx="3"/><line x1="12" y1="5" x2="12" y2="19"/></svg>`;
+    case 'static_harpoon':
+      return `<svg ${SVG_ATTR}><path d="M4 20L19 5"/><path d="M12 5h7v7"/><circle cx="6" cy="18" r="2"/></svg>`;
+    case 'afterburn_cells':
+      return `<svg ${SVG_ATTR}><path d="M13 2s3 4 3 7a4 4 0 0 1-8 0c0-2 1-4 2-5"/><path d="M4 20h16"/></svg>`;
+    case 'broadcast_jammer':
+      return `<svg ${SVG_ATTR}><circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7"/><line x1="3" y1="3" x2="21" y2="21"/></svg>`;
   }
 }

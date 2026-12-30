@@ -16,6 +16,22 @@ import { getDailyChallenge, parseChallengeParams } from '../gameplay/DailyChalle
 import { DestructibleSystem } from '../procedural/DestructibleSystem';
 import { EnvironmentalSignage } from '../procedural/EnvironmentalSignage';
 import { CompassRing, type CompassBlip } from '../ui/CompassRing';
+import { HitDirectionRing } from '../ui/HitDirectionRing';
+import { DossierModal } from '../ui/DossierModal';
+import {
+  computeMasteryRank,
+  FIELD_LOGS,
+  getBossDossier,
+  getSuitSkin,
+  pickCharacterBark,
+  type SuitSkinId,
+} from '../gameplay/CharacterLore';
+import {
+  animateEnemyBody,
+  createSweeperAnimState,
+  updateSweeperAnimation,
+  type SweeperAnimState,
+} from '../procedural/CharacterAnimator';
 import { encodeSeedCode, randomRunSeed, SeededRng } from './Prng';
 import { StateMachine } from './StateMachine';
 import { InputManager } from './InputManager';
@@ -43,6 +59,8 @@ import type {
   BotEntity,
   EnemyEntity,
   HazardRingEntity,
+  LoreTerminalEntity,
+  PickupEntity,
   PlayerEntity,
   ProjectileEntity,
   ThermalVentEntity,
@@ -171,10 +189,22 @@ export class GameEngine {
   private tutorialCues: TutorialCues;
   private motionGraphics: MotionGraphics;
   private compassRing: CompassRing;
+  private hitDirRing: HitDirectionRing;
+  private dossierModal: DossierModal;
   private destructibles: DestructibleSystem;
   private signage: EnvironmentalSignage;
   private practicalLights: THREE.PointLight[] = [];
   private ghostMesh: THREE.Mesh;
+  private dashGhosts: Array<{ mesh: THREE.Mesh; life: number }> = [];
+  private dashGhostGeo = new THREE.CapsuleGeometry(0.28, 0.72, 4, 8);
+  private loreTerminals: LoreTerminalEntity[] = [];
+  private loreMeshes = new Map<string, { group: THREE.Group; beacon: THREE.Mesh }>();
+  private pickups: PickupEntity[] = [];
+  private pickupMeshes = new Map<string, THREE.Mesh>();
+  private animStates: SweeperAnimState[] = [createSweeperAnimState(), createSweeperAnimState()];
+  private cratesBroken = 0;
+  private lastBossPhase = 1;
+  private lastBarkTime = -10;
   private sessionMode: SessionMode = 'CAMPAIGN';
   private activeMutator: DailyMutatorId | undefined;
   private ghostSamples: GhostSample[] = [];
@@ -216,7 +246,6 @@ export class GameEngine {
   private flareWash = 0;
   private shieldPulseTimers: number[] = [0, 0];
   private footstepTimers: number[] = [0, 0];
-  private walkPhases: number[] = [0, 0];
   private roomShaderMats: THREE.ShaderMaterial[] = [];
   private aimReticle: THREE.Mesh;
   private aimReticleMat: THREE.ShaderMaterial;
@@ -381,6 +410,7 @@ export class GameEngine {
     this.canvas.addEventListener('webglcontextlost', this.handleContextLost);
 
     this.audio = new AudioEngine(this.persistence.state.muted);
+    this.audio.setVolumes(this.persistence.state.musicVol, this.persistence.state.sfxVol);
     this.input = new InputManager(this.canvas);
     this.input.onFirstGesture = () => this.audio.unlock();
     this.input.onBlurPause = () => {
@@ -389,19 +419,39 @@ export class GameEngine {
       }
     };
 
+    this.dossierModal = new DossierModal(this.uiLayer, {
+      onSelectSkin: (skin: SuitSkinId) => {
+        this.persistence.setSuitSkin(skin);
+        this.audio.playUiClick();
+        if (this.sm.state === 'TITLE') {
+          this.loadSector(0, this.runSeed, true);
+        }
+      },
+      onClose: () => this.audio.playUiClick(),
+    });
+
     this.titleOverlay = new TitleOverlay(this.uiLayer, this.persistence, {
       onDeploy: (session: SessionMode) => {
         this.audio.unlock();
+        this.audio.playUiClick();
         this.startNewRun(session);
       },
       onCoopChange: (mode: CoopMode) => {
         this.persistence.setCoopMode(mode);
+        this.audio.playUiClick();
       },
       onRunModeChange: (mode: RunMode) => {
         this.persistence.setRunMode(mode);
+        this.audio.playUiClick();
       },
       onLoadoutChange: (loadout: LoadoutSelection) => {
         this.persistence.setLoadout(loadout);
+        this.audio.playUiClick();
+      },
+      onOpenDossier: () => {
+        this.audio.unlock();
+        this.audio.playUiClick();
+        this.openDossier();
       },
       onToggleMute: () => this.toggleMute(),
     });
@@ -409,6 +459,14 @@ export class GameEngine {
     this.hud = new HudController(this.uiLayer, {
       onPauseToggle: () => this.togglePause(),
       onMuteToggle: () => this.toggleMute(),
+      onVolumeChange: (m, s) => {
+        this.persistence.setAudioVolumes(m, s);
+        this.audio.setVolumes(m, s);
+      },
+      onOpenDossier: () => {
+        this.audio.playUiClick();
+        this.openDossier();
+      },
       onRestart: () => {
         this.audio.unlock();
         this.startNewRun();
@@ -423,6 +481,7 @@ export class GameEngine {
     this.tutorialCues = new TutorialCues(this.uiLayer);
     this.motionGraphics = new MotionGraphics(this.uiLayer);
     this.compassRing = new CompassRing(this.uiLayer);
+    this.hitDirRing = new HitDirectionRing(this.uiLayer);
 
     window.addEventListener('resize', this.handleResize);
 
@@ -533,10 +592,13 @@ export class GameEngine {
     this.tutorialCues.dispose();
     this.motionGraphics.dispose();
     this.compassRing.dispose();
+    this.hitDirRing.dispose();
+    this.dossierModal.dispose();
     this.destructibles.dispose();
     this.signage.clear();
     this.ghostMesh.geometry.dispose();
     (this.ghostMesh.material as THREE.Material).dispose();
+    this.dashGhostGeo.dispose();
     this.clearDynamicScene();
     this.atmosphere.clear();
     this.envFactory.dispose();
@@ -563,14 +625,30 @@ export class GameEngine {
     this.titleOverlay.updateMuteIcon();
   }
 
+  private openDossier(): void {
+    this.dossierModal.show({
+      stats: this.persistence.state.career,
+      collectedLogs: this.persistence.state.collectedLogs,
+      currentSkin: this.persistence.state.suitSkin,
+      unlockedSkins: this.persistence.getUnlockedSkins(),
+      bossRushBest: this.persistence.state.bossRushBest,
+    });
+  }
+
   private togglePause(): void {
     if (this.sm.state === 'PLAYING') {
       this.input.clearAll();
       this.sm.transition('PAUSED');
-      this.hud.showPauseModal(this.seedCode, this.persistence.state.runMode);
+      this.hud.showPauseModal(
+        this.seedCode,
+        this.persistence.state.runMode,
+        this.persistence.state.musicVol,
+        this.persistence.state.sfxVol
+      );
       this.touchControls.setVisible(false);
     } else if (this.sm.state === 'PAUSED') {
       const target = this.sm.resumeState;
+      this.dossierModal.hide();
       this.hud.hideModal();
       this.sm.transition(target);
       this.touchControls.setVisible(target === 'PLAYING');
@@ -629,6 +707,11 @@ export class GameEngine {
     this.killCamTimer = 0;
     this.pendingAfterKillCam = null;
     this.trainingRespawnTimer = 0;
+    this.cratesBroken = 0;
+    this.lastBossPhase = 1;
+    this.lastBarkTime = -10;
+    this.animStates = [createSweeperAnimState(), createSweeperAnimState()];
+    this.audio.setBossPhaseTempo(1);
     this.ghostSamples = [];
     this.ghostRecordTimer = 0;
     this.flashAlpha = 0;
@@ -637,7 +720,6 @@ export class GameEngine {
     this.shieldPulseTimers = [0, 0];
     this.footstepTimers = [0, 0];
     this.footprintTimers = [0, 0];
-    this.walkPhases = [0, 0];
     this.cameraRig.clearCinematics();
     this.tutorialStatus = { moved: false, dashed: false, struck: false, deflected: false };
 
@@ -734,6 +816,15 @@ export class GameEngine {
       (m.material as THREE.Material).dispose();
     }
     this.bossCloneMeshes.clear();
+    for (const dg of this.dashGhosts) {
+      this.fxGroup.remove(dg.mesh);
+      (dg.mesh.material as THREE.Material).dispose();
+    }
+    this.dashGhosts.length = 0;
+    this.loreMeshes.clear();
+    this.loreTerminals.length = 0;
+    this.pickupMeshes.clear();
+    this.pickups.length = 0;
     for (const [, m] of this.fallingTileMeshes) {
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
@@ -837,12 +928,36 @@ export class GameEngine {
         for (const sp of room.spawns) {
           const enemy = createEnemyFromSpawn(sp, index);
           this.enemies.push(enemy);
-          const rig = this.meshFactory.buildEnemyRig(enemy.archetype);
+          const rig = this.meshFactory.buildEnemyRig(enemy.archetype, enemy.elite);
           rig.root.position.set(enemy.x, enemy.y, enemy.z);
           this.entityGroup.add(rig.root);
           this.enemyRigs.set(enemy.id, rig);
         }
       }
+    }
+
+    // Scatter 2 collectible Field Log terminals once per sector (Rooms 0 & 2)!
+    if (!isTitleDemo) {
+      const sectorLogs = FIELD_LOGS.filter((l) => l.sectorIndex === index);
+      sectorLogs.forEach((log, li) => {
+        if (this.persistence.state.collectedLogs.includes(log.id)) return;
+        const rTarget = this.layout.rooms[Math.min(this.layout.rooms.length - 2, li === 0 ? 0 : 2)];
+        const lx = rTarget.centerX + (li === 0 ? 6.4 : -6.6);
+        const lz = rTarget.centerZ + (li === 0 ? -4.2 : 3.2);
+        const lt: LoreTerminalEntity = {
+          id: `lt_${log.id}`,
+          logId: log.id,
+          roomIndex: rTarget.index,
+          x: lx,
+          z: lz,
+          collected: false,
+        };
+        this.loreTerminals.push(lt);
+        const vis = this.meshFactory.buildLoreTerminalMesh(this.theme.doorGlow);
+        vis.group.position.set(lx, 0, lz);
+        this.sectorGroup.add(vis.group);
+        this.loreMeshes.set(lt.id, vis);
+      });
     }
 
     for (const doorDef of this.layout.doors) {
@@ -947,7 +1062,13 @@ export class GameEngine {
         thermalFootTimer: 0,
       };
       this.players.push(p);
-      const rig = this.meshFactory.buildPlayerRig(i as 0 | 1, vaneDef.bladeColor, loadout.vane);
+      const rig = this.meshFactory.buildPlayerRig(
+        i as 0 | 1,
+        vaneDef.bladeColor,
+        loadout.vane,
+        getSuitSkin(this.persistence.state.suitSkin),
+        this.theme.index >= 3
+      );
       rig.root.position.set(p.x, 0, p.z);
       rig.scarf.reset(p.x, 1.0, p.z);
       this.entityGroup.add(rig.root);
@@ -1115,8 +1236,12 @@ export class GameEngine {
     this.lastRafTime = now;
     const realDt = Math.min(WORLD_CONSTANTS.FIXED_DT_CAP, Math.max(0.001, rawDt));
 
-    this.input.tickBuffers(realDt, this.persistence.state.coopMode === '2P_COOP');
+    // Preserve buffered dash/parry/strike inputs during juicy hitstop freeze frames!
+    if (this.hitstopTimer <= 0) {
+      this.input.tickBuffers(realDt, this.persistence.state.coopMode === '2P_COOP');
+    }
     this.endLockoutTimer = Math.max(0, this.endLockoutTimer - realDt);
+    this.hitDirRing.update(realDt);
     this.handleGlobalKeys();
 
     if (this.sm.state === 'TITLE') {
@@ -1186,6 +1311,7 @@ export class GameEngine {
     this.hud.updateHud({
       state: this.sm.state,
       sectorIndex: this.sectorIndex,
+      roomIndex: this.currentRoomIndex,
       score: this.score,
       combo: this.combo,
       bestScore: this.persistence.getBestScore(this.persistence.state.runMode),
@@ -1392,6 +1518,14 @@ export class GameEngine {
     if (this.input.consumeOverdrive() && this.players[0] && this.players[0].resonanceCharge >= 100) {
       this.triggerMeridianPulse(this.players[0]);
     }
+    // Tactical Signal Ping / Emote (C / V)
+    if (this.input.consumeEmote() && this.players[0] && !this.players[0].downed) {
+      const p0 = this.players[0];
+      this.animStates[0].emoteTimer = 0.65;
+      this.audio.playEmotePing();
+      this.spawnShockwave(p0.x, p0.z, 3.8, 0x38bdf8, 0.42);
+      this.spawnFloatingLabel(p0.x, 2.15, p0.z, pickCharacterBark('emote_push'), '#38bdf8');
+    }
 
     // Ghost Replay recording & playback
     this.ghostRecordTimer += realDt;
@@ -1418,9 +1552,12 @@ export class GameEngine {
       this.ghostMesh.visible = false;
     }
 
-    // Update destructible debris physics & signage cables
+    // Update destructible debris physics, lore terminals, pickup orbs & dash ghosts
     this.destructibles.update(dt);
     this.signage.update(dt, this.players.some((pl) => pl.dashActiveTimer > 0) ? 0.5 : 0);
+    this.updateLoreTerminals(realDt);
+    this.updatePickups(realDt);
+    this.updateDashGhosts(realDt);
 
     // Update Compass Ring directional threat / vent / revive blips!
     this.updateCompassRing();
@@ -1488,12 +1625,44 @@ export class GameEngine {
         },
         onTelegraphTick: () => this.audio.playTelegraphTick(),
         onFireSfx: (kind) => this.audio.playSpatialEnemyFire(kind, e.x, this.cameraRig.focus.x),
+        telegraphSlowMult: 1 + this.mods.jammerLevel * 0.16,
       });
 
       if (e.hp <= 0) {
         this.killEnemy(e, i, this.players[0], false);
       } else {
         this.syncEnemyVisual(e);
+      }
+    }
+
+    // Soft radial separation between active enemies and Boss so units never overlap into a blob!
+    const activeEn = this.enemies.filter((en) => en.roomIndex === this.currentRoomIndex && !en.elevated);
+    for (let i = 0; i < activeEn.length; i++) {
+      for (let j = i + 1; j < activeEn.length; j++) {
+        const a = activeEn[i];
+        const b = activeEn[j];
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const minD = a.radius + b.radius + 0.14;
+        const d = Math.hypot(dx, dz) || 0.001;
+        if (d < minD) {
+          const push = (minD - d) * 0.5;
+          a.x -= (dx / d) * push;
+          a.z -= (dz / d) * push;
+          b.x += (dx / d) * push;
+          b.z += (dz / d) * push;
+        }
+      }
+      if (this.boss?.active && !this.boss.defeated && this.currentRoomIndex === this.layout.bossArenaIndex) {
+        const a = activeEn[i];
+        const dx = a.x - this.boss.x;
+        const dz = a.z - this.boss.z;
+        const minD = a.radius + this.boss.radius + 0.2;
+        const d = Math.hypot(dx, dz) || 0.001;
+        if (d < minD) {
+          a.x = this.boss.x + (dx / d) * minD;
+          a.z = this.boss.z + (dz / d) * minD;
+        }
       }
     }
 
@@ -1550,6 +1719,10 @@ export class GameEngine {
       });
 
       this.syncBossVisual(dt);
+      if (this.boss.phase !== this.lastBossPhase) {
+        this.lastBossPhase = this.boss.phase;
+        this.audio.setBossPhaseTempo(this.boss.phase);
+      }
     } else {
       this.flareLight.intensity = Math.max(0, this.flareLight.intensity - realDt * 4);
     }
@@ -1695,6 +1868,14 @@ export class GameEngine {
       if (this.mods.phaseSurgeLevel > 0) {
         this.emitShockwaveAttack(p, 2.7 + this.mods.phaseSurgeLevel * 0.5, 16 * this.mods.phaseSurgeLevel, 0xf59e0b);
       }
+      if (this.mods.afterburnLevel > 0 || this.mods.synergies.has('nova_step')) {
+        this.emitShockwaveAttack(
+          p,
+          this.mods.synergies.has('nova_step') ? 4.4 : 2.6,
+          this.mods.synergies.has('nova_step') ? 26 : 12 * this.mods.afterburnLevel,
+          0xfb923c
+        );
+      }
     }
 
     // Deflect / Guard state (Resonance Vane mirror-face!)
@@ -1717,8 +1898,8 @@ export class GameEngine {
       } else {
         p.guardTimer += realDt;
         p.perfectWindowTimer = Math.max(0, p.perfectWindowTimer - realDt);
-        // Holding guard slowly drains stamina (no effortless infinite camping!)
-        p.stamina = Math.max(0, p.stamina - 18 * realDt);
+        // Holding guard slowly drains stamina (reduced by Vanguard Brace!)
+        p.stamina = Math.max(0, p.stamina - 18 * this.mods.guardDrainMult * realDt);
       }
     } else {
       p.perfectWindowTimer = 0;
@@ -1749,16 +1930,18 @@ export class GameEngine {
     }
 
     // Update active movement physics
+    p.chilledTimer = Math.max(0, (p.chilledTimer ?? 0) - realDt);
     if (p.dashActiveTimer > 0) {
       p.dashActiveTimer -= realDt;
-      const dashSpeed = 20.5 * vane.dashSpeedMult;
+      const chillMult = (p.chilledTimer ?? 0) > 0 ? 0.78 : 1.0;
+      const dashSpeed = 20.5 * vane.dashSpeedMult * chillMult;
       p.vx = p.dashDirX * dashSpeed;
       p.vz = p.dashDirZ * dashSpeed;
-      if (Math.random() < 0.7) {
-        this.spawnParticles(p.x, 0.72, p.z, p.id === 0 ? 0x3b82f6 : 0xf4685b, 1, 'ghost');
+      if (Math.random() < 0.72) {
+        this.spawnDashGhost(p);
       }
     } else {
-      const topSpeed = p.guarding ? 3.8 : 7.4;
+      const topSpeed = (p.guarding ? 3.8 : 7.4) * ((p.chilledTimer ?? 0) > 0 ? 0.8 : 1.0);
       const targetVx = worldMove.x * topSpeed;
       const targetVz = worldMove.z * topSpeed;
       const accel = moveLen > 0.08 ? 22 : 18;
@@ -1835,6 +2018,14 @@ export class GameEngine {
         this.onPlayerDowned(p);
       }
     }
+
+    // Soft-cover crouch check (within 1.5 units of low cover block)
+    p.nearCover = obstacles.some(
+      (o) =>
+        o.blocksProjectiles &&
+        o.kind !== 'wall' &&
+        Math.hypot(p.x - o.x, p.z - o.z) < Math.max(o.w, o.d) * 0.5 + 1.15
+    );
 
     // Decay action impulse & squash-and-stretch
     p.actionImpulse = Math.max(0, p.actionImpulse - realDt / WORLD_CONSTANTS.ACTION_IMPULSE_DECAY);
@@ -1939,6 +2130,15 @@ export class GameEngine {
         this.detonateBarrel(b);
       }
     }
+
+    // Strike destructible cover crates!
+    const roomObs = this.layout.rooms[this.currentRoomIndex]?.obstacles ?? [];
+    for (const obs of roomObs) {
+      if (!obs.destructible || obs.destroyed) continue;
+      if (isPointInCone(p.x, p.z, p.aimAngle, halfArc, range, obs.x, obs.z, Math.max(obs.w, obs.d) * 0.5)) {
+        this.damageCrate(obs, damage);
+      }
+    }
   }
 
   private checkPlayerDeflects(
@@ -1996,6 +2196,11 @@ export class GameEngine {
         p.deflectChainTimer = 4.2;
         p.perfectWindowTimer = 0.14; // Chain forgiveness!
         p.dashCharges = Math.min(p.maxDashCharges, p.dashCharges + 1);
+        this.animStates[p.id].recoilSpring = 1.0;
+        if (this.mods.synergies.has('iron_front')) {
+          p.stamina = p.maxStamina;
+          this.emitShockwaveAttack(p, 4.2, 22, 0x818cf8);
+        }
         const purged = applyPerfectDeflectRecovery(p, this.mods.perfectHealBonus);
         this.totalPerfectDeflects++;
         this.totalBleedPurged += purged;
@@ -2044,6 +2249,7 @@ export class GameEngine {
           p.deflectChain > 1 ? `PARRY ×${p.deflectChain}` : 'PERFECT!',
           '#fbbf24'
         );
+        this.maybeBark(p, p.deflectChain > 1 ? 'chain' : 'parry', '#fde047');
 
         // Sector 5 Volkov Blackout Flare!
         if (this.boss?.id === 'director_volkov' && this.boss.blackoutActive) {
@@ -2146,6 +2352,13 @@ export class GameEngine {
     const len = Math.hypot(dx, dz) || 1;
     p.vx += (dx / len) * 6.5;
     p.vz += (dz / len) * 6.5;
+    this.animStates[p.id].hitFlinch = 1.0;
+    const hitAng = Math.atan2(fromZ - p.z, fromX - p.x);
+    this.tmpVec.set(p.x, 0.8, p.z).project(this.cameraRig.camera);
+    this.tmpVec2.set(fromX, 0.8, fromZ).project(this.cameraRig.camera);
+    this.hitDirRing.trigger(Math.atan2(-(this.tmpVec2.y - this.tmpVec.y), this.tmpVec2.x - this.tmpVec.x));
+    void hitAng;
+    this.maybeBark(p, 'bleed', '#fca5a5');
 
     this.audio.playHit(true);
     this.input.rumble(0.85, 0.65, 160);
@@ -2231,7 +2444,13 @@ export class GameEngine {
     this.totalKills++;
     this.combo = Math.min(12, this.combo + 1);
     this.comboTimer = 4.2;
-    this.addScore(120);
+    this.addScore(e.elite ? 240 : 120);
+    if (this.mods.staticHarpoonLevel > 0) {
+      killer.dashCharges = Math.min(killer.maxDashCharges, killer.dashCharges + 1);
+    }
+    if (e.elite || Math.random() < 0.25) {
+      this.spawnPickup(e.x, e.z, Math.random() < 0.35 ? 'heal' : Math.random() < 0.5 ? 'stamina' : 'score');
+    }
 
     // Clean Kill siphon mitigates Thermal-Static Bleed & charges Resonance Overdrive!
     const purged = applyCleanKillSiphon(killer, backstab, this.mods.killSiphonBonus);
@@ -2297,6 +2516,8 @@ export class GameEngine {
 
   private onBossDefeated(): void {
     if (!this.boss) return;
+    const dos = getBossDossier(this.boss.id);
+    this.hud.showRadioLog(dos.code, `${dos.name} OFFLINE`, dos.defeatLog);
     this.boss.defeated = true;
     this.boss.active = false;
     this.boss.clones.length = 0;
@@ -2413,13 +2634,27 @@ export class GameEngine {
   private finishRun(victory: boolean): void {
     this.sm.force(victory ? 'VICTORY' : 'GAMEOVER');
     this.endLockoutTimer = 0.42;
+    this.input.clearRestart();
     this.cameraRig.clearCinematics();
     if (victory) {
       this.cameraRig.setVictoryOrbit(true);
       this.flareWash = 0.7;
+      this.audio.playRankUp();
     }
     this.touchControls.setVisible(false);
     this.input.clearAll();
+
+    this.persistence.addCareerStats({
+      kills: this.totalKills,
+      perfectDeflects: this.totalPerfectDeflects,
+      cratesBroken: this.cratesBroken,
+      maxChain: this.maxDeflectChain,
+      victory,
+    });
+    const rank = computeMasteryRank(
+      this.persistence.state.career,
+      this.persistence.state.collectedLogs.length
+    );
 
     const stats: RunStats = {
       seedCode: this.seedCode,
@@ -2436,6 +2671,9 @@ export class GameEngine {
       runMode: this.persistence.state.runMode,
       sessionMode: this.sessionMode,
       mutator: this.activeMutator,
+      logsCollected: this.persistence.state.collectedLogs.length,
+      rankCode: rank.code,
+      cratesBroken: this.cratesBroken,
       victory,
     };
 
@@ -2459,6 +2697,7 @@ export class GameEngine {
     const list: ObstacleBox[] = [];
     for (const r of this.layout.rooms) {
       for (const o of r.obstacles) {
+        if (o.destroyed) continue;
         if (o.dynamicY !== undefined && o.dynamicY < -0.7) continue;
         list.push(o);
       }
@@ -2710,6 +2949,9 @@ export class GameEngine {
           if (!obs.blocksProjectiles) continue;
           const res = resolveCircleVsAABB(proj.x, proj.z, proj.radius, obs.x, obs.z, obs.w, obs.d);
           if (res.collided) {
+            if (obs.destructible && !obs.destroyed && (proj.owner === 'player' || proj.perfectDeflected)) {
+              this.damageCrate(obs, proj.damage * 0.85);
+            }
             if (proj.bouncesLeft > 0) {
               proj.bouncesLeft--;
               proj.x = res.x;
@@ -2744,6 +2986,13 @@ export class GameEngine {
         for (const p of this.players) {
           if (p.downed) continue;
           if (Math.hypot(proj.x - p.x, proj.z - p.z) < WORLD_CONSTANTS.PLAYER_HURT_RADIUS + proj.radius) {
+            if (proj.sourceEnemyId) {
+              const src = this.enemies.find((en) => en.id === proj.sourceEnemyId);
+              if (src?.elite === 'cryo') {
+                p.chilledTimer = 2.0;
+                this.spawnFloatingLabel(p.x, 1.9, p.z, 'CHILLED!', '#38bdf8');
+              }
+            }
             this.damagePlayer(p, proj.damage, proj.prevX, proj.prevZ, 1);
             alive = false;
             break;
@@ -2956,6 +3205,12 @@ export class GameEngine {
         this.damageBoss(55, b.x, b.z, false);
       }
     }
+    const brObs = this.layout.rooms[b.roomIndex]?.obstacles ?? [];
+    for (const obs of brObs) {
+      if (obs.destructible && !obs.destroyed && Math.hypot(obs.x - b.x, obs.z - b.z) <= radius + 1.2) {
+        this.damageCrate(obs, 60);
+      }
+    }
   }
 
   private updateThermalVents(dt: number, realDt: number): void {
@@ -2978,6 +3233,12 @@ export class GameEngine {
       }
 
       if (!ready) {
+        for (const p of this.players) {
+          if (p.onVentId === v.id) {
+            p.ventProgress = 0;
+            p.onVentId = null;
+          }
+        }
         vis.fill.scale.set(0.01, 0.01, 1);
         continue;
       }
@@ -3018,38 +3279,49 @@ export class GameEngine {
 
   private syncPlayerVisual(p: PlayerEntity, rig: PlayerRig, dt: number): void {
     rig.root.position.set(p.x, 0, p.z);
-    rig.body.rotation.y = -p.aimAngle;
-    rig.body.scale.set(p.squash, 1 / Math.sqrt(Math.max(0.6, p.squash)), p.squash);
     rig.root.visible = true;
+    const uTimeVal = this.sm.state === 'TITLE' ? this.titleTime : this.elapsedSeconds;
 
+    rig.reviveRing.visible = p.downed;
     if (p.downed) {
-      rig.body.rotation.z = Math.PI * 0.46;
-      rig.body.position.y = 0.25;
-      rig.reviveRing.visible = true;
       rig.reviveRing.scale.setScalar(0.85 + Math.sin(this.elapsedSeconds * 6) * 0.08);
-      return;
     }
-    rig.body.rotation.z = 0;
-    rig.reviveRing.visible = false;
 
-    // Articulated walk-stride cycle + Verlet scarf + snow footprints + thermal boot-prints!
+    // Full articulated skeletal animation solver!
+    updateSweeperAnimation(rig, this.animStates[p.id], {
+      dt,
+      time: uTimeVal,
+      vx: p.vx,
+      vz: p.vz,
+      aimAngle: p.aimAngle,
+      hpRatio: clamp(p.hp / Math.max(1, p.maxHp), 0, 1),
+      bleedStacks: p.bleedStacks,
+      dashActive: p.dashActiveTimer > 0,
+      guarding: p.guarding,
+      perfectWindow: p.perfectWindowTimer > 0,
+      strikeTimer: p.strikeTimer,
+      strikeDuration: 0.16,
+      strikeSwingDir: p.strikeSwingDir,
+      strikeComboStep: p.strikeComboStep,
+      nearCover: Boolean(p.nearCover),
+      downed: p.downed,
+      victory: this.sm.state === 'VICTORY',
+      squash: p.squash,
+      baseVisorColor: rig.baseVisorColor,
+    });
+
+    // Verlet scarf + snow/thermal footprints + footsteps
     const speed = Math.hypot(p.vx, p.vz);
     p.stealthShieldTimer = Math.max(0, p.stealthShieldTimer - dt);
     p.thermalFootTimer = Math.max(0, p.thermalFootTimer - dt);
-    const windX = this.theme.index === 0 ? -0.9 : 0.25;
-    const windZ = this.theme.index === 0 ? 0.55 : 0.12;
-    const scarfAnchorX = p.x - Math.cos(p.aimAngle) * 0.28;
-    const scarfAnchorZ = p.z - Math.sin(p.aimAngle) * 0.28;
-    rig.scarf.update(scarfAnchorX, 1.0 + rig.body.position.y, scarfAnchorZ, windX - p.vx * 0.45, windZ - p.vz * 0.45, dt);
+    if (!p.downed) {
+      const windX = this.theme.index === 0 ? -0.9 : 0.25;
+      const windZ = this.theme.index === 0 ? 0.55 : 0.12;
+      const scarfAnchorX = p.x - Math.cos(p.aimAngle) * 0.28;
+      const scarfAnchorZ = p.z - Math.sin(p.aimAngle) * 0.28;
+      rig.scarf.update(scarfAnchorX, 1.0 + rig.body.position.y, scarfAnchorZ, windX - p.vx * 0.45, windZ - p.vz * 0.45, dt);
 
-    if (speed > 0.65 && p.dashActiveTimer <= 0) {
-      this.walkPhases[p.id] += dt * (8.5 + speed * 0.65);
-      const stride = Math.sin(this.walkPhases[p.id]);
-      rig.bootL.position.x = stride * 0.16;
-      rig.bootR.position.x = -stride * 0.16;
-      rig.body.position.y = Math.abs(stride) * 0.06;
-      rig.body.rotation.z = Math.min(0.12, speed * 0.012);
-      if (this.sm.state === 'PLAYING') {
+      if (speed > 0.65 && p.dashActiveTimer <= 0 && this.sm.state === 'PLAYING') {
         this.footstepTimers[p.id] -= dt;
         this.footprintTimers[p.id] -= dt;
         if (this.footprintTimers[p.id] <= 0 && (this.theme.index === 0 || p.thermalFootTimer > 0)) {
@@ -3067,37 +3339,23 @@ export class GameEngine {
           this.audio.playFootstep(this.sectorIndex);
         }
       }
-    } else {
-      rig.bootL.position.x = lerp(rig.bootL.position.x, 0, 1 - Math.exp(-14 * dt));
-      rig.bootR.position.x = lerp(rig.bootR.position.x, 0, 1 - Math.exp(-14 * dt));
-      rig.body.position.y = Math.sin(this.elapsedSeconds * 2.6 + p.id) * 0.025;
-      rig.body.rotation.z = 0;
+      // Subtle bleed phase-steam hiss particles from cracked collar
+      if (p.bleedStacks > 0 && Math.random() < dt * 4.5) {
+        this.spawnParticles(p.x, 1.05, p.z, 0xf87171, 1, 'smoke');
+      }
     }
 
-    rig.coatMat.emissive.setHex(p.flashTimer > 0 ? 0xef4444 : 0x000000);
-    rig.coatMat.emissiveIntensity = p.flashTimer > 0 ? 0.85 : 0;
+    rig.coatMat.emissive.setHex(p.flashTimer > 0 ? 0xef4444 : p.bleedStacks > 0 ? 0x7f1d1d : 0x000000);
+    rig.coatMat.emissiveIntensity = p.flashTimer > 0 ? 0.85 : p.bleedStacks > 0 ? 0.2 + Math.abs(Math.sin(uTimeVal * 6)) * 0.16 : 0;
 
-    // Resonance Vane stance + Custom GLSL Hexagonal Fresnel Barrier uniforms!
-    const uTimeVal = this.sm.state === 'TITLE' ? this.titleTime : this.elapsedSeconds;
+    // Custom GLSL Hexagonal Fresnel Resonance Vane Shield Barrier uniforms!
     rig.shieldShaderMat.uniforms.uTime.value = uTimeVal;
     rig.shieldShaderMat.uniforms.uPulse.value = this.shieldPulseTimers[p.id] ?? 0;
     if (p.guarding) {
-      rig.vanePivot.rotation.y = 0;
-      rig.vanePivot.position.set(0.32, 0.72, 0);
       rig.shieldShaderMat.uniforms.uOpacity.value = p.perfectWindowTimer > 0 ? 0.95 : 0.72;
       rig.shieldShaderMat.uniforms.uPerfect.value = p.perfectWindowTimer > 0 ? 1.0 : 0.0;
-      rig.vaneBevelMat.emissiveIntensity = p.perfectWindowTimer > 0 ? 2.4 : 1.05;
-    } else if (p.strikeTimer > 0) {
-      const t = 1 - p.strikeTimer / 0.16;
-      rig.vanePivot.rotation.y = (t * 2 - 1) * 1.4 * p.strikeSwingDir;
-      rig.vanePivot.position.set(0.18, 0.72, 0.12);
-      rig.shieldShaderMat.uniforms.uOpacity.value = 0;
-      rig.vaneBevelMat.emissiveIntensity = 1.65;
     } else {
-      rig.vanePivot.rotation.y = -0.35;
-      rig.vanePivot.position.set(0.12, 0.68, 0.28);
       rig.shieldShaderMat.uniforms.uOpacity.value = 0;
-      rig.vaneBevelMat.emissiveIntensity = 0.62;
     }
 
     // Kinetic crescent slash GLSL shader uniforms!
@@ -3152,6 +3410,18 @@ export class GameEngine {
     if (!rig) return;
     rig.root.position.set(e.x, e.y, e.z);
     rig.body.rotation.y = -e.facing;
+    animateEnemyBody(
+      rig.body,
+      e.archetype,
+      e.state,
+      Math.hypot(e.vx, e.vz),
+      this.elapsedSeconds,
+      e.id.charCodeAt(e.id.length - 1)
+    );
+    if (rig.eliteRing) {
+      rig.eliteRing.rotation.z += 0.04;
+      rig.eliteRing.scale.setScalar(0.95 + Math.sin(this.elapsedSeconds * 5) * 0.06);
+    }
     rig.primaryMat.emissive.setHex(e.flashTimer > 0 ? 0xffffff : 0x000000);
     rig.primaryMat.emissiveIntensity = e.flashTimer > 0 ? 0.85 : 0;
 
@@ -3191,7 +3461,16 @@ export class GameEngine {
     this.bossRig.root.position.set(this.boss.x, 0, this.boss.z);
     this.bossRig.body.rotation.y = -this.boss.facing;
     if (this.bossRig.turret) {
-      this.bossRig.turret.rotation.y = Math.sin(this.elapsedSeconds * 2) * 0.08;
+      this.bossRig.turret.rotation.y = Math.sin(this.elapsedSeconds * 2) * 0.12;
+      this.bossRig.turret.position.y = 1.25 + Math.sin(this.elapsedSeconds * (this.boss.phase > 1 ? 7 : 3.2)) * 0.06;
+    } else if (this.boss.id === 'mimic_host') {
+      const swell = this.boss.state === 'regen' ? 1.12 + Math.sin(this.elapsedSeconds * 10) * 0.08 : 1.0 + Math.sin(this.elapsedSeconds * 3.5) * 0.04;
+      this.bossRig.body.scale.setScalar(swell);
+    } else if (this.boss.id === 'cryo_leviathan') {
+      this.bossRig.body.rotation.y += dt * (this.boss.phase === 2 ? 1.1 : 0.45);
+      this.bossRig.body.position.y = Math.sin(this.elapsedSeconds * 2.8) * 0.16;
+    } else if (this.boss.id === 'director_volkov') {
+      this.bossRig.body.position.y = 0.2 + Math.sin(this.elapsedSeconds * (this.boss.phase === 3 ? 5.2 : 2.6)) * 0.18;
     }
 
     // Blackout dim in Sector 5 Phase 3!
@@ -3265,6 +3544,7 @@ export class GameEngine {
     for (const [id, mesh] of this.bossCloneMeshes) {
       if (!activeIds.has(id)) {
         this.fxGroup.remove(mesh);
+        mesh.geometry.dispose();
         (mesh.material as THREE.Material).dispose();
         this.bossCloneMeshes.delete(id);
       }
@@ -3362,6 +3642,149 @@ export class GameEngine {
     el.style.cssText = `position:absolute;font-family:var(--font-mono);font-size:11px;font-weight:900;letter-spacing:0.08em;color:${color};text-shadow:0 2px 6px rgba(0,0,0,0.75);white-space:nowrap;transform:translate(-50%,-50%);`;
     this.tickLayer.appendChild(el);
     this.floatingLabels.push({ el, x, y, z, life: 0.85, maxLife: 0.85 });
+  }
+
+  private maybeBark(p: PlayerEntity, event: Parameters<typeof pickCharacterBark>[0], color: string): void {
+    if (this.elapsedSeconds - this.lastBarkTime < 1.8) return;
+    this.lastBarkTime = this.elapsedSeconds;
+    this.spawnFloatingLabel(p.x, 2.55, p.z, pickCharacterBark(event), color);
+  }
+
+  private damageCrate(obs: ObstacleBox, dmg: number): void {
+    if (!obs.destructible || obs.destroyed) return;
+    obs.hp = (obs.hp ?? 45) - dmg;
+    const mesh = this.obstacleMeshes.get(obs.id);
+    if (obs.hp <= 0) {
+      obs.destroyed = true;
+      this.cratesBroken++;
+      if (mesh) mesh.visible = false;
+      this.audio.playCrateBreak();
+      this.destructibles.spawnRubble(obs.x, 0.7, obs.z, 0xc29a76, 12);
+      this.spawnDecal(obs.x, obs.z, 1.15, 'scorch', 0);
+      this.spawnPickup(obs.x, obs.z, Math.random() < 0.4 ? 'stamina' : 'score');
+      if (this.players[0]) this.maybeBark(this.players[0], 'crate', '#fde047');
+    } else if (mesh) {
+      mesh.scale.setScalar(0.94);
+      window.setTimeout(() => {
+        if (!obs.destroyed) mesh.scale.setScalar(1);
+      }, 90);
+    }
+  }
+
+  private spawnDashGhost(p: PlayerEntity): void {
+    const mat = new THREE.MeshBasicMaterial({
+      color: p.id === 0 ? 0x38bdf8 : 0xfb7185,
+      transparent: true,
+      opacity: 0.44,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(this.dashGhostGeo, mat);
+    mesh.position.set(p.x, 0.74, p.z);
+    this.fxGroup.add(mesh);
+    this.dashGhosts.push({ mesh, life: 0.24 });
+    if (this.dashGhosts.length > 10) {
+      const old = this.dashGhosts.shift()!;
+      this.fxGroup.remove(old.mesh);
+      (old.mesh.material as THREE.Material).dispose();
+    }
+  }
+
+  private updateDashGhosts(realDt: number): void {
+    for (let i = this.dashGhosts.length - 1; i >= 0; i--) {
+      const g = this.dashGhosts[i];
+      g.life -= realDt;
+      if (g.life <= 0) {
+        this.fxGroup.remove(g.mesh);
+        (g.mesh.material as THREE.Material).dispose();
+        this.dashGhosts.splice(i, 1);
+      } else {
+        (g.mesh.material as THREE.MeshBasicMaterial).opacity = (g.life / 0.24) * 0.42;
+      }
+    }
+  }
+
+  private spawnPickup(x: number, z: number, kind: PickupEntity['kind']): void {
+    const id = `pk_${Math.random().toString(36).slice(2, 8)}`;
+    const pk: PickupEntity = { id, kind, x, z, bobPhase: Math.random() * Math.PI * 2, life: 16 };
+    const mesh = this.meshFactory.buildPickupMesh(kind);
+    mesh.position.set(x, 0.55, z);
+    this.fxGroup.add(mesh);
+    this.pickups.push(pk);
+    this.pickupMeshes.set(id, mesh);
+  }
+
+  private updatePickups(realDt: number): void {
+    const p0 = this.players[0];
+    const pullRadius = this.mods.staticHarpoonLevel > 0 ? 7.5 : 3.2;
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const pk = this.pickups[i];
+      pk.life -= realDt;
+      pk.bobPhase += realDt * 4.5;
+      const mesh = this.pickupMeshes.get(pk.id);
+      if (p0 && !p0.downed) {
+        const dx = p0.x - pk.x;
+        const dz = p0.z - pk.z;
+        const d = Math.hypot(dx, dz) || 0.001;
+        if (d < pullRadius) {
+          pk.x += (dx / d) * realDt * 7.2;
+          pk.z += (dz / d) * realDt * 7.2;
+        }
+        if (d < 0.85) {
+          this.audio.playPickup();
+          if (pk.kind === 'heal') {
+            p0.hp = Math.min(p0.maxHp, p0.hp + 12);
+            this.spawnFloatingLabel(p0.x, 2.0, p0.z, '+12 HP', '#34d399');
+          } else if (pk.kind === 'stamina') {
+            p0.stamina = p0.maxStamina;
+            p0.dashCharges = Math.min(p0.maxDashCharges, p0.dashCharges + 1);
+            this.spawnFloatingLabel(p0.x, 2.0, p0.z, '+DASH CELL', '#38bdf8');
+          } else {
+            this.addScore(150);
+            this.spawnFloatingLabel(p0.x, 2.0, p0.z, '+150', '#fbbf24');
+          }
+          pk.life = -1;
+        }
+      }
+      if (pk.life <= 0) {
+        if (mesh) {
+          this.fxGroup.remove(mesh);
+          this.pickupMeshes.delete(pk.id);
+        }
+        this.pickups.splice(i, 1);
+      } else if (mesh) {
+        mesh.position.set(pk.x, 0.55 + Math.sin(pk.bobPhase) * 0.16, pk.z);
+        mesh.rotation.y += realDt * 2.5;
+      }
+    }
+  }
+
+  private updateLoreTerminals(realDt: number): void {
+    const p0 = this.players[0];
+    for (const lt of this.loreTerminals) {
+      if (lt.collected) continue;
+      const vis = this.loreMeshes.get(lt.id);
+      if (vis) {
+        vis.beacon.rotation.y += realDt * 2.4;
+        vis.beacon.position.y = 1.32 + Math.sin(this.elapsedSeconds * 3.5) * 0.12;
+      }
+      if (p0 && !p0.downed && lt.roomIndex === this.currentRoomIndex) {
+        if (Math.hypot(p0.x - lt.x, p0.z - lt.z) < 1.85) {
+          lt.collected = true;
+          if (vis) {
+            this.sectorGroup.remove(vis.group);
+            this.loreMeshes.delete(lt.id);
+          }
+          const isNew = this.persistence.collectLog(lt.logId);
+          const entry = FIELD_LOGS.find((l) => l.id === lt.logId);
+          this.audio.playLogCollect();
+          this.addScore(250);
+          if (entry && isNew) {
+            this.hud.showRadioLog(entry.code, `LOG RECOVERED · ${entry.title}`, entry.line);
+          }
+          this.spawnShockwave(lt.x, lt.z, 3.0, 0xfef08a, 0.45);
+        }
+      }
+    }
   }
 
   private updateCompassRing(): void {

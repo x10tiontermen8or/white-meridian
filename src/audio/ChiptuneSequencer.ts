@@ -33,6 +33,7 @@ export class ChiptuneSequencer {
   private intensity = 0.25; // 0 = ambient, 0.55 = combat, 1.0 = boss
   private scale: readonly number[] = [220, 261.63, 293.66, 329.63, 392, 440, 523.25];
   private bpm = 94;
+  private tempoBoost = 1.0;
   private timbre: SectorTheme['musicTimber'] = 'alpine';
 
   constructor(ctx: AudioContext, destination: AudioNode) {
@@ -58,7 +59,12 @@ export class ChiptuneSequencer {
     this.sectorIndex = theme.index;
     this.scale = theme.musicScale;
     this.bpm = theme.musicBpm;
+    this.tempoBoost = 1.0;
     this.timbre = theme.musicTimber;
+  }
+
+  setTempoBoost(mult: number): void {
+    this.tempoBoost = Math.max(0.85, Math.min(1.25, mult));
   }
 
   setIntensity(level: number): void {
@@ -79,7 +85,7 @@ export class ChiptuneSequencer {
     if (!this.active || this.ctx.state !== 'running') return;
     // Time-stretch music gently with Kinematic Static (floor 0.34x keeps tension alive!)
     const musicSpeed = 0.34 + 0.66 * Math.max(0, Math.min(1, worldTimeScale));
-    const stepDuration = 60 / this.bpm / 2 / musicSpeed; // eighth notes stretched
+    const stepDuration = 60 / (this.bpm * this.tempoBoost) / 2 / musicSpeed; // eighth notes stretched
     this.accumulator += realDt;
     if (this.accumulator >= stepDuration) {
       this.accumulator = Math.min(this.accumulator - stepDuration, stepDuration * 0.5);

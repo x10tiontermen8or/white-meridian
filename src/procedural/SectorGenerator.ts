@@ -461,6 +461,8 @@ export function generateSectorLayout(runSeed: number, sectorIndex: number): Sect
       }
       if (overlap) continue;
 
+      const obsKind = def.kind ?? pickCoverKind(sectorIndex, rng);
+      const isCrate = obsKind === 'crate';
       room.obstacles.push({
         id: `r${r}_obs_${c}`,
         x: ox,
@@ -468,9 +470,12 @@ export function generateSectorLayout(runSeed: number, sectorIndex: number): Sect
         w: def.w,
         d: def.d,
         h: def.h,
-        kind: def.kind ?? pickCoverKind(sectorIndex, rng),
+        kind: obsKind,
         blocksMovement: true,
         blocksProjectiles: true,
+        destructible: isCrate,
+        hp: isCrate ? 45 : undefined,
+        maxHp: isCrate ? 45 : undefined,
       });
     }
 
@@ -555,6 +560,12 @@ export function generateSectorLayout(runSeed: number, sectorIndex: number): Sect
       }
 
       const patrolOffset = rng.range(1.8, 3.0) * (rng.chance(0.5) ? 1 : -1);
+      const isElite = sectorIndex >= 1 && r >= 1 && e === 0 && rng.chance(0.55);
+      const elite: EnemySpawnDef['elite'] = isElite
+        ? rng.chance(0.5)
+          ? 'overcharged'
+          : 'cryo'
+        : undefined;
       const spawn: EnemySpawnDef = {
         id: `r${r}_e_${e}`,
         archetype,
@@ -562,6 +573,7 @@ export function generateSectorLayout(runSeed: number, sectorIndex: number): Sect
         z: pos.z,
         facing: Math.atan2(room.entryPoint.z - pos.z, room.entryPoint.x - pos.x),
         roomIndex: r,
+        elite,
         patrolA: { x: pos.x - patrolOffset * 0.5, z: pos.z },
         patrolB: { x: pos.x + patrolOffset * 0.5, z: pos.z },
       };
