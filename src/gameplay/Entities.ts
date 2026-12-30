@@ -319,3 +319,11 @@ export interface LoreTerminalEntity {
   z: number;
   collected: boolean;
 }
+
+export interface EmpConsoleEntity {
+  id: string;
+  roomIndex: number;
+  x: number;
+  z: number;
+  used: boolean;
+}

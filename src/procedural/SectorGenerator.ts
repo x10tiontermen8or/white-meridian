@@ -221,13 +221,13 @@ function pickArchetypePool(sectorIndex: number): EnemyArchetype[] {
     case 0:
       return ['grunt', 'grunt', 'turret', 'sniper'];
     case 1:
-      return ['grunt', 'dasher', 'dasher', 'sniper', 'turret'];
+      return ['grunt', 'dasher', 'mortar_trooper', 'sniper', 'shield_beacon'];
     case 2:
-      return ['grunt', 'breacher', 'sniper', 'sniper', 'turret'];
+      return ['grunt', 'breacher', 'sniper', 'mortar_trooper', 'shield_beacon', 'turret'];
     case 3:
-      return ['breacher', 'dasher', 'sniper', 'turret', 'dasher'];
+      return ['breacher', 'dasher', 'sniper', 'mortar_trooper', 'shield_beacon', 'turret'];
     default:
-      return ['breacher', 'breacher', 'dasher', 'sniper', 'turret'];
+      return ['breacher', 'breacher', 'dasher', 'mortar_trooper', 'shield_beacon', 'sniper'];
   }
 }
 

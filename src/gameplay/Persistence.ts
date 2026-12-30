@@ -1,4 +1,11 @@
-import type { CoopMode, GhostSample, LoadoutSelection, RunMode, RunStats } from '../core/types';
+import type {
+  AccessibilitySettings,
+  CoopMode,
+  GhostSample,
+  LoadoutSelection,
+  RunMode,
+  RunStats,
+} from '../core/types';
 import { DEFAULT_UNLOCKS } from './Unlocks';
 import { computeMasteryRank, type CareerStats, type SuitSkinId } from './CharacterLore';
 
@@ -25,6 +32,7 @@ export interface PersistedData {
   unlocks: string[];
   collectedLogs: string[];
   career: CareerStats;
+  settings: AccessibilitySettings;
   standardBest: LeaderboardEntry[];
   pureSkillBest: LeaderboardEntry[];
   bossRushBest?: number;
@@ -71,6 +79,11 @@ function createDefaultData(): PersistedData {
       totalCratesBroken: 0,
       victories: 0,
       maxChain: 0,
+    },
+    settings: {
+      shakeScale: 1.0,
+      reducedMotion: false,
+      colorblindMode: false,
     },
     standardBest: [],
     pureSkillBest: [],
@@ -181,6 +194,14 @@ export class Persistence {
           victories: typeof c.victories === 'number' ? Math.max(0, c.victories) : 0,
           maxChain: typeof c.maxChain === 'number' ? Math.max(0, c.maxChain) : 0,
         },
+        settings: {
+          shakeScale:
+            typeof parsed.settings?.shakeScale === 'number'
+              ? Math.max(0, Math.min(1, parsed.settings.shakeScale))
+              : 1.0,
+          reducedMotion: Boolean(parsed.settings?.reducedMotion),
+          colorblindMode: Boolean(parsed.settings?.colorblindMode),
+        },
         standardBest: sanitizeEntries(parsed.standardBest),
         pureSkillBest: sanitizeEntries(parsed.pureSkillBest),
         bossRushBest: typeof parsed.bossRushBest === 'number' ? parsed.bossRushBest : undefined,
@@ -217,6 +238,18 @@ export class Persistence {
 
   setLeadSweeper(id: 'vera' | 'kova'): void {
     this.data.leadSweeper = id;
+    this.save();
+  }
+
+  setSettings(next: Partial<AccessibilitySettings>): void {
+    this.data.settings = {
+      shakeScale:
+        next.shakeScale !== undefined
+          ? Math.max(0, Math.min(1, next.shakeScale))
+          : this.data.settings.shakeScale,
+      reducedMotion: next.reducedMotion ?? this.data.settings.reducedMotion,
+      colorblindMode: next.colorblindMode ?? this.data.settings.colorblindMode,
+    };
     this.save();
   }
 

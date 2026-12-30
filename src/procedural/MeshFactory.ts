@@ -28,6 +28,7 @@ import {
   createSkylightCausticMaterial,
   createVisionConeMaterial,
 } from '../shaders/ReflectionAndFxShaders';
+import { createGroundWashMaterial } from '../shaders/GroundWashShader';
 import { buildVariantVaneExtras, VerletScarf } from './CharacterRigEnhancer';
 import type { SuitSkinDef } from '../gameplay/CharacterLore';
 import type { VaneVariantId } from '../core/types';
@@ -257,6 +258,14 @@ export class MeshFactory {
       floorMesh.receiveShadow = true;
       group.add(floorMesh);
 
+      const washGeo = this.g(new THREE.CircleGeometry(coreR - 0.1, 32));
+      washGeo.rotateX(-Math.PI / 2);
+      const washMat = this.m(createGroundWashMaterial(theme.index));
+      const wash = new THREE.Mesh(washGeo, washMat);
+      wash.position.set(room.centerX, 0.028, room.centerZ);
+      group.add(wash);
+      shaderMaterials.push(washMat);
+
       const trimGeo = this.g(new THREE.TorusGeometry(coreR + 0.1, 0.22, 8, 48));
       trimGeo.rotateX(Math.PI / 2);
       const trimMat = this.m(
@@ -294,6 +303,14 @@ export class MeshFactory {
       floor.position.set(room.centerX, -0.06, room.centerZ);
       floor.receiveShadow = true;
       group.add(floor);
+
+      const washGeo = this.g(new THREE.PlaneGeometry(room.width - 0.2, room.depth - 0.2));
+      washGeo.rotateX(-Math.PI / 2);
+      const washMat = this.m(createGroundWashMaterial(theme.index));
+      const wash = new THREE.Mesh(washGeo, washMat);
+      wash.position.set(room.centerX, 0.028, room.centerZ);
+      group.add(wash);
+      shaderMaterials.push(washMat);
 
       // Make the doorway corridor seamlessly bridged with a full solid foundation deck
       if (room.index > 0) {
@@ -1229,12 +1246,23 @@ export class MeshFactory {
       dasher: 0xbe185d,
       turret: 0x334155,
       parasite: 0xd97706,
+      mortar_trooper: 0x7c2d12,
+      shield_beacon: 0x0f766e,
     };
 
     const primaryMat = this.m(
       new THREE.MeshStandardMaterial({ color: palette[archetype], roughness: 0.58, metalness: 0.28 })
     );
-    const accentColor = archetype === 'sniper' ? 0xf43f5e : archetype === 'breacher' ? 0xf97316 : archetype === 'dasher' ? 0xfb7185 : 0xfbbf24;
+    const accentColor =
+      archetype === 'sniper'
+        ? 0xf43f5e
+        : archetype === 'breacher' || archetype === 'mortar_trooper'
+          ? 0xf97316
+          : archetype === 'dasher'
+            ? 0xfb7185
+            : archetype === 'shield_beacon'
+              ? 0x2dd4bf
+              : 0xfbbf24;
     const eyeMat = this.m(new THREE.MeshBasicMaterial({ color: accentColor }));
 
     let shieldMesh: THREE.Mesh | undefined;
@@ -1263,6 +1291,45 @@ export class MeshFactory {
       body.add(core);
       const eye = new THREE.Mesh(this.g(new THREE.SphereGeometry(0.11, 8, 8)), eyeMat);
       eye.position.set(0.24, 0.54, 0);
+      body.add(eye);
+    } else if (archetype === 'shield_beacon') {
+      // Hovering hexagonal teal support pylon drone + healing aura ring!
+      const pylon = new THREE.Mesh(this.g(new THREE.CylinderGeometry(0.34, 0.28, 0.96, 6)), primaryMat);
+      pylon.position.y = 0.85;
+      pylon.castShadow = true;
+      body.add(pylon);
+      const ring = new THREE.Mesh(this.g(new THREE.TorusGeometry(0.56, 0.06, 6, 18)), eyeMat);
+      ring.rotation.x = Math.PI * 0.5;
+      ring.position.y = 0.9;
+      body.add(ring);
+      const auraGeo = this.g(new THREE.RingGeometry(1.1, 1.25, 24));
+      auraGeo.rotateX(-Math.PI / 2);
+      const aura = new THREE.Mesh(
+        auraGeo,
+        this.m(new THREE.MeshBasicMaterial({ color: 0x2dd4bf, transparent: true, opacity: 0.45 }))
+      );
+      aura.position.y = 0.05;
+      root.add(aura);
+    } else if (archetype === 'mortar_trooper') {
+      // Heavy lobber silhouette with angled dorsal mortar tube!
+      const torso = new THREE.Mesh(this.g(makeChamferedBoxGeometry(0.56, 0.82, 0.68, 0.06, 0.1)), primaryMat);
+      torso.position.y = 0.28;
+      torso.castShadow = true;
+      body.add(torso);
+      const head = new THREE.Mesh(this.g(makeChamferedBoxGeometry(0.4, 0.36, 0.4, 0.05, 0.08)), primaryMat);
+      head.position.y = 1.1;
+      head.castShadow = true;
+      body.add(head);
+      const tube = new THREE.Mesh(
+        this.g(new THREE.CylinderGeometry(0.14, 0.16, 0.95, 10)),
+        this.m(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.6 }))
+      );
+      tube.position.set(-0.24, 1.15, 0.26);
+      tube.rotation.z = -0.58;
+      tube.castShadow = true;
+      body.add(tube);
+      const eye = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.1, 0.1, 0.28)), eyeMat);
+      eye.position.set(0.22, 1.26, 0);
       body.add(eye);
     } else {
       const scale = archetype === 'breacher' ? 1.24 : archetype === 'dasher' ? 0.96 : 1.0;
@@ -1429,6 +1496,22 @@ export class MeshFactory {
     const mesh = new THREE.Mesh(this.g(new THREE.OctahedronGeometry(0.22, 0)), mat);
     mesh.position.y = 0.55;
     return mesh;
+  }
+
+  buildEmpConsoleMesh(): { group: THREE.Group; orb: THREE.Mesh; orbMat: THREE.MeshBasicMaterial } {
+    const group = new THREE.Group();
+    group.add(this.createContactShadow(0.72, 0.5));
+    const base = new THREE.Mesh(
+      this.g(makeChamferedBoxGeometry(0.84, 0.88, 0.72, 0.06, 0.09)),
+      this.m(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.65 }))
+    );
+    base.castShadow = true;
+    group.add(base);
+    const orbMat = this.m(new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+    const orb = new THREE.Mesh(this.g(new THREE.SphereGeometry(0.24, 12, 12)), orbMat);
+    orb.position.y = 1.32;
+    group.add(orb);
+    return { group, orb, orbMat };
   }
 
   buildBossRig(bossId: BossId): BossRig {

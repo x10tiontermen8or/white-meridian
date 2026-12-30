@@ -31,6 +31,17 @@ export interface EnemyAIContext {
   onWallSlam?: (enemy: EnemyEntity, normalX: number, normalZ: number, impactSpeed: number) => void;
   onTelegraphTick: (x: number, z: number) => void;
   onFireSfx: (kind: 'bullet' | 'heavy' | 'rail' | 'spore') => void;
+  onSpawnHazard?: (opts: {
+    x: number;
+    z: number;
+    radius: number;
+    duration: number;
+    damage: number;
+    kind: 'mortar' | 'cryo';
+  }) => void;
+  onAlerted?: (enemy: EnemyEntity) => void;
+  onHealPulse?: (x: number, z: number) => void;
+  allies?: readonly EnemyEntity[];
   telegraphSlowMult?: number;
 }
 
@@ -44,6 +55,8 @@ const ARCHETYPE_STATS: Record<
   dasher: { hp: 42, radius: 0.42, shieldHp: 0, shieldArc: 0 },
   turret: { hp: 62, radius: 0.54, shieldHp: 0, shieldArc: 0 },
   parasite: { hp: 22, radius: 0.34, shieldHp: 0, shieldArc: 0 },
+  mortar_trooper: { hp: 46, radius: 0.46, shieldHp: 0, shieldArc: 0 },
+  shield_beacon: { hp: 50, radius: 0.48, shieldHp: 0, shieldArc: 0 },
 };
 
 export function createEnemyFromSpawn(spawn: EnemySpawnDef, sectorIndex: number): EnemyEntity {
@@ -167,8 +180,10 @@ export function updateEnemy(enemy: EnemyEntity, ctx: EnemyAIContext): void {
   if (!enemy.alerted) {
     if (dist < 13.5 && (los || Math.abs(angleDiff(angleToTarget, enemy.facing)) < 1.2)) {
       enemy.alerted = true;
+      ctx.onAlerted?.(enemy);
     } else if (dist < 7.0) {
       enemy.alerted = true;
+      ctx.onAlerted?.(enemy);
     }
   }
 
@@ -472,6 +487,65 @@ export function updateEnemy(enemy: EnemyEntity, ctx: EnemyAIContext): void {
             enemy.staggerTimer = 0.45;
             break;
           }
+        }
+        break;
+      }
+
+      case 'mortar_trooper': {
+        enemy.facing = lerpAngle(enemy.facing, angleToTarget, 1 - Math.exp(-5 * dt));
+        if (enemy.state === 'telegraph') {
+          enemy.stateTimer -= dt;
+          if (enemy.stateTimer <= 0) {
+            ctx.onSpawnHazard?.({
+              x: target.x + target.vx * 0.18,
+              z: target.z + target.vz * 0.18,
+              radius: 2.35,
+              duration: 1.25,
+              damage: 18 + ctx.sectorIndex * 2,
+              kind: enemy.elite === 'cryo' ? 'cryo' : 'mortar',
+            });
+            ctx.onFireSfx('heavy');
+            enemy.state = 'recover';
+            enemy.stateTimer = 0.65;
+            enemy.fireCooldown = Math.max(2.6, 3.6 - ctx.sectorIndex * 0.2);
+          }
+        } else if (enemy.state === 'recover') {
+          enemy.stateTimer -= dt;
+          if (enemy.stateTimer <= 0) enemy.state = 'chase';
+        } else {
+          if (dist < 7.0) {
+            moveX = (-dx / dist) * 1.8;
+            moveZ = (-dz / dist) * 1.8;
+          }
+          if (dist < 16 && enemy.fireCooldown <= 0) {
+            enemy.state = 'telegraph';
+            enemy.telegraphDuration = 0.72 * (ctx.telegraphSlowMult ?? 1.0);
+            enemy.stateTimer = enemy.telegraphDuration;
+            enemy.telegraphAngle = angleToTarget;
+            ctx.onTelegraphTick(enemy.x, enemy.z);
+          }
+        }
+        break;
+      }
+
+      case 'shield_beacon': {
+        // Support drone orbits cautiously & repairs nearby wounded allies!
+        enemy.facing += dt * 1.8;
+        if (dist < 6.5) {
+          moveX = (-dx / dist) * 1.5;
+          moveZ = (-dz / dist) * 1.5;
+        }
+        if (enemy.fireCooldown <= 0) {
+          enemy.fireCooldown = 1.65;
+          let healed = false;
+          for (const ally of ctx.allies ?? []) {
+            if (ally.id === enemy.id || ally.hp <= 0 || ally.hp >= ally.maxHp) continue;
+            if (Math.hypot(ally.x - enemy.x, ally.z - enemy.z) <= 8.5) {
+              ally.hp = Math.min(ally.maxHp, ally.hp + 7);
+              healed = true;
+            }
+          }
+          if (healed) ctx.onHealPulse?.(enemy.x, enemy.z);
         }
         break;
       }

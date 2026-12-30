@@ -13,6 +13,7 @@ export interface TitleOverlayCallbacks {
   onCoopChange: (mode: CoopMode) => void;
   onRunModeChange: (mode: RunMode) => void;
   onLoadoutChange: (loadout: LoadoutSelection) => void;
+  onPreviewSector?: (sectorIndex: number) => void;
   onOpenDossier: () => void;
   onToggleMute: () => void;
 }
@@ -25,6 +26,7 @@ export class TitleOverlay {
   private persistence: Persistence;
   private cb: TitleOverlayCallbacks;
   private loadoutOpen = false;
+  private previewSector = 0;
 
   constructor(parent: HTMLElement, persistence: Persistence, cb: TitleOverlayCallbacks) {
     this.persistence = persistence;
@@ -70,13 +72,32 @@ export class TitleOverlay {
     const best = this.persistence.getBestScore(state.runMode);
 
     this.root.innerHTML = '';
+    this.root.classList.toggle('dark-preview', this.previewSector >= 3);
 
     const topBar = document.createElement('div');
     topBar.className = 'title-top-bar';
 
+    const topLeftWrap = document.createElement('div');
+    topLeftWrap.className = 'title-top-actions';
     const bestPill = document.createElement('div');
     bestPill.className = 'best-pill';
-    bestPill.innerHTML = best > 0 ? `${UI_ICONS.trophy}<span>${best.toLocaleString()}</span>` : `<span>SECTOR 01 · RIDGE 04</span>`;
+    bestPill.innerHTML = best > 0 ? `${UI_ICONS.trophy}<span>${best.toLocaleString()}</span>` : `<span>SECTOR 0${this.previewSector + 1} · RIDGE 04</span>`;
+    const previewDots = document.createElement('div');
+    previewDots.className = 'sector-dots ui-interactive';
+    for (let s = 0; s < 5; s++) {
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = `s-dot ${this.previewSector === s ? 'active' : ''}`;
+      dot.title = `Preview Sector 0${s + 1}`;
+      dot.textContent = `${s + 1}`;
+      dot.onclick = () => {
+        this.previewSector = s;
+        this.cb.onPreviewSector?.(s);
+        this.render();
+      };
+      previewDots.appendChild(dot);
+    }
+    topLeftWrap.append(bestPill, previewDots);
 
     const topActions = document.createElement('div');
     topActions.className = 'title-top-actions';
@@ -108,7 +129,7 @@ export class TitleOverlay {
     };
 
     topActions.append(dossierBtn, unlockBtn, this.muteBtn);
-    topBar.append(bestPill, topActions);
+    topBar.append(topLeftWrap, topActions);
 
     const hero = document.createElement('div');
     hero.className = 'title-hero';

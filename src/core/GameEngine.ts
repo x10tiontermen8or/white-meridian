@@ -26,6 +26,7 @@ import {
   computeMasteryRank,
   FIELD_LOGS,
   getBossDossier,
+  getComboStyleRank,
   getSuitSkin,
   pickCharacterBark,
   type SuitSkinId,
@@ -61,6 +62,7 @@ import type {
   BarrelEntity,
   BossEntity,
   BotEntity,
+  EmpConsoleEntity,
   EnemyEntity,
   HazardRingEntity,
   LoreTerminalEntity,
@@ -211,6 +213,11 @@ export class GameEngine {
   private loreMeshes = new Map<string, { group: THREE.Group; beacon: THREE.Mesh }>();
   private pickups: PickupEntity[] = [];
   private pickupMeshes = new Map<string, THREE.Mesh>();
+  private empConsoles: EmpConsoleEntity[] = [];
+  private empMeshes = new Map<string, { group: THREE.Group; orb: THREE.Mesh; orbMat: THREE.MeshBasicMaterial }>();
+  private elitesSlain = 0;
+  private empOverrides = 0;
+  private peakCombo = 1;
   private animStates: SweeperAnimState[] = [createSweeperAnimState(), createSweeperAnimState()];
   private cratesBroken = 0;
   private lastBossPhase = 1;
@@ -455,6 +462,7 @@ export class GameEngine {
       onDeploy: (session: SessionMode) => {
         this.audio.unlock();
         this.audio.playUiClick();
+        this.flareWash = 0.72;
         this.startNewRun(session);
       },
       onCoopChange: (mode: CoopMode) => {
@@ -468,6 +476,11 @@ export class GameEngine {
       onLoadoutChange: (loadout: LoadoutSelection) => {
         this.persistence.setLoadout(loadout);
         this.audio.playUiClick();
+      },
+      onPreviewSector: (idx: number) => {
+        this.audio.unlock();
+        this.audio.playUiClick();
+        this.loadSector(idx, this.runSeed, true);
       },
       onOpenDossier: () => {
         this.audio.unlock();
@@ -483,6 +496,10 @@ export class GameEngine {
       onVolumeChange: (m, s) => {
         this.persistence.setAudioVolumes(m, s);
         this.audio.setVolumes(m, s);
+      },
+      onSettingsChange: (next) => {
+        this.persistence.setSettings(next);
+        this.audio.playUiClick();
       },
       onOpenDossier: () => {
         this.audio.playUiClick();
@@ -677,7 +694,8 @@ export class GameEngine {
         this.persistence.state.musicVol,
         this.persistence.state.sfxVol,
         buildItems,
-        getActiveSynergies(this.upgradeStacks)
+        getActiveSynergies(this.upgradeStacks),
+        { ...this.persistence.state.settings }
       );
       this.touchControls.setVisible(false);
     } else if (this.sm.state === 'PAUSED') {
@@ -742,6 +760,9 @@ export class GameEngine {
     this.pendingAfterKillCam = null;
     this.trainingRespawnTimer = 0;
     this.cratesBroken = 0;
+    this.elitesSlain = 0;
+    this.empOverrides = 0;
+    this.peakCombo = 1;
     this.lastBossPhase = 1;
     this.lastBarkTime = -10;
     this.animStates = [createSweeperAnimState(), createSweeperAnimState()];
@@ -859,6 +880,8 @@ export class GameEngine {
     this.loreTerminals.length = 0;
     this.pickupMeshes.clear();
     this.pickups.length = 0;
+    this.empMeshes.clear();
+    this.empConsoles.length = 0;
     for (const [, m] of this.fallingTileMeshes) {
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
@@ -994,6 +1017,23 @@ export class GameEngine {
         this.sectorGroup.add(vis.group);
         this.loreMeshes.set(lt.id, vis);
       });
+
+      // Interactive EMP Override Console inside Room 1 (rewarding flanking tactics!)
+      const empRoom = this.layout.rooms[1];
+      if (empRoom) {
+        const ec: EmpConsoleEntity = {
+          id: `emp_${index}`,
+          roomIndex: empRoom.index,
+          x: empRoom.centerX + 7.2,
+          z: empRoom.centerZ + 3.6,
+          used: false,
+        };
+        this.empConsoles.push(ec);
+        const vis = this.meshFactory.buildEmpConsoleMesh();
+        vis.group.position.set(ec.x, 0, ec.z);
+        this.sectorGroup.add(vis.group);
+        this.empMeshes.set(ec.id, vis);
+      }
     }
 
     for (const doorDef of this.layout.doors) {
@@ -1327,22 +1367,23 @@ export class GameEngine {
           )
         : 0;
 
-    // Render through full GLSL Post-Processing Composer (Bloom + OutputPass + Motion Blur + Tilt-Shift + Split-Tone Grade + Letterbox + Grain!)
+    // Render through full GLSL Post-Processing Composer (respects Reduced Motion accessibility!)
+    const rm = this.persistence.state.settings.reducedMotion;
     const mb = this.cameraRig.getMotionBlurVector();
     const dashActive = this.players.some((pl) => pl.dashActiveTimer > 0);
-    const motionStrength = dashActive ? Math.max(0.55, mb.mag) : mb.mag * 0.85;
+    const motionStrength = rm ? 0 : dashActive ? Math.max(0.55, mb.mag) : mb.mag * 0.85;
     this.postPipeline.render(this.scene, this.cameraRig.camera, {
       time: uTimeVal,
       slowFactor,
       bleedIntensity: bleedPulse,
-      aberration: this.aberrationPulse,
-      flare: this.flareWash,
+      aberration: rm ? 0 : this.aberrationPulse,
+      flare: rm ? this.flareWash * 0.25 : this.flareWash,
       isDark: this.theme.index >= 3,
       motionBlurX: mb.x,
       motionBlurY: mb.y,
       motionBlurStrength: this.sm.state === 'PLAYING' ? motionStrength : 0,
       letterbox:
-        this.sm.state === 'TITLE' || this.sm.state === 'PAUSED'
+        rm || this.sm.state === 'TITLE' || this.sm.state === 'PAUSED'
           ? 0
           : this.cameraRig.letterboxAmount,
     });
@@ -1534,7 +1575,7 @@ export class GameEngine {
 
     // Velocity-based camera micro-banking roll on dashes & yaw neutrality during combat
     const p0 = this.players[0];
-    if (p0 && p0.dashActiveTimer > 0) {
+    if (p0 && p0.dashActiveTimer > 0 && !this.persistence.state.settings.reducedMotion) {
       this.cameraRig.cancelCinematics();
       const rollDir = p0.dashDirX * 0.022;
       this.cameraRig.setYawAndRoll(0, -rollDir);
@@ -1569,13 +1610,28 @@ export class GameEngine {
     if (this.input.consumeOverdrive() && this.players[0] && this.players[0].resonanceCharge >= 100) {
       this.triggerMeridianPulse(this.players[0]);
     }
-    // Tactical Signal Ping / Emote (C / V)
+    // Contextual Tactical Signal Ping / Emote (C / V)
     if (this.input.consumeEmote() && this.players[0] && !this.players[0].downed) {
       const p0 = this.players[0];
       this.animStates[0].emoteTimer = 0.65;
       this.audio.playEmotePing();
-      this.spawnShockwave(p0.x, p0.z, 3.8, 0x38bdf8, 0.42);
-      this.spawnFloatingLabel(p0.x, 2.15, p0.z, pickCharacterBark('emote_push'), '#38bdf8');
+      const readyVent =
+        p0.bleedStacks > 0
+          ? this.vents.find((v) => v.roomIndex === this.currentRoomIndex && v.cooldown <= 0)
+          : undefined;
+      const farSniper = this.enemies.find(
+        (e) => e.roomIndex === this.currentRoomIndex && e.archetype === 'sniper' && e.hp > 0
+      );
+      if (readyVent) {
+        this.spawnShockwave(readyVent.x, readyVent.z, 3.6, 0x34d399, 0.55);
+        this.spawnFloatingLabel(readyVent.x, 2.15, readyVent.z, 'VENT!', '#34d399');
+      } else if (farSniper) {
+        this.spawnShockwave(farSniper.x, farSniper.z, 3.0, 0xf43f5e, 0.5);
+        this.spawnFloatingLabel(farSniper.x, 2.25, farSniper.z, 'SNIPER!', '#f43f5e');
+      } else {
+        this.spawnShockwave(p0.x, p0.z, 3.8, 0x38bdf8, 0.42);
+        this.spawnFloatingLabel(p0.x, 2.15, p0.z, pickCharacterBark('emote_push'), '#38bdf8');
+      }
     }
 
     // Ghost Replay recording & playback
@@ -1607,6 +1663,7 @@ export class GameEngine {
     this.destructibles.update(dt);
     this.signage.update(dt, this.players.some((pl) => pl.dashActiveTimer > 0) ? 0.5 : 0);
     this.updateLoreTerminals(realDt);
+    this.updateEmpConsoles(realDt);
     this.updatePickups(realDt);
     this.updateDashGhosts(realDt);
 
@@ -1675,13 +1732,28 @@ export class GameEngine {
               this.damageCrate(obs, 30);
             }
           }
+          // Barrel slam: shoving an enemy into an explosive barrel detonates it immediately!
+          for (const b of this.barrels) {
+            if (!b.exploded && b.roomIndex === this.currentRoomIndex && Math.hypot(b.x - slammed.x, b.z - slammed.z) < b.radius + 1.35) {
+              this.spawnFloatingLabel(b.x, 2.35, b.z, 'BARREL SLAM!', '#f97316');
+              this.detonateBarrel(b);
+            }
+          }
           this.spawnFloatingLabel(slammed.x, 2.55, slammed.z, 'SLAM 18', '#fbbf24');
           this.spawnParticles(slammed.x, 0.8, slammed.z, 0xfbbf24, 12, 'spark');
-          this.cameraRig.addShake(0.32, -nx, -nz);
+          this.shake(0.32, -nx, -nz);
           this.cameraRig.addZoomPunch(0.35);
         },
         onTelegraphTick: () => this.audio.playTelegraphTick(),
         onFireSfx: (kind) => this.audio.playSpatialEnemyFire(kind, e.x, this.cameraRig.focus.x),
+        onSpawnHazard: (opts) => this.spawnHazard(opts),
+        onAlerted: (en) => {
+          this.spawnFloatingLabel(en.x, 2.45, en.z, '!', '#fbbf24');
+        },
+        onHealPulse: (hx, hz) => {
+          this.spawnShockwave(hx, hz, 3.6, 0x2dd4bf, 0.42);
+        },
+        allies: this.enemies.filter((en) => en.roomIndex === this.currentRoomIndex && en.hp > 0),
         telegraphSlowMult: 1 + this.mods.jammerLevel * 0.16,
       });
 
@@ -1770,7 +1842,7 @@ export class GameEngine {
           else if (k === 'slash') this.audio.playStrike(1);
           else if (k === 'blackout') this.audio.playBossHorn();
         },
-        onShake: (mag, dx, dz) => this.cameraRig.addShake(mag, dx, dz),
+        onShake: (mag, dx, dz) => this.shake(mag, dx, dz),
         onPlayerMeleeHit: (pl, dmg, fx, fz) => this.damagePlayer(pl, dmg, fx, fz, 1),
         onFloatingText: (x, z, text, color) => this.spawnFloatingLabel(x, 2.4, z, text, color),
       });
@@ -1779,6 +1851,10 @@ export class GameEngine {
       if (this.boss.phase !== this.lastBossPhase) {
         this.lastBossPhase = this.boss.phase;
         this.audio.setBossPhaseTempo(this.boss.phase);
+        this.hitstopTimer = Math.max(this.hitstopTimer, 0.06);
+        this.flareWash = 0.65;
+        this.spawnShockwave(this.boss.x, this.boss.z, 11, 0xf59e0b, 0.65);
+        this.spawnFloatingLabel(this.boss.x, 3.0, this.boss.z, `PHASE ${this.boss.phase}`, '#fef08a');
       }
     } else {
       this.flareLight.intensity = Math.max(0, this.flareLight.intensity - realDt * 4);
@@ -2166,7 +2242,7 @@ export class GameEngine {
         }
         this.spawnParticles(e.x, 0.85, e.z, vane.bladeColor, 7, 'spark');
         this.hitstopTimer = Math.max(this.hitstopTimer, 0.032);
-        this.cameraRig.addShake(0.22, Math.cos(p.aimAngle), Math.sin(p.aimAngle));
+        this.shake(0.22, Math.cos(p.aimAngle), Math.sin(p.aimAngle));
       }
     }
 
@@ -2177,7 +2253,7 @@ export class GameEngine {
         const mult = back && this.boss.id === 'gatekeeper_twins' ? 1.85 : this.boss.vulnerableMultiplier;
         this.damageBoss(damage * mult, p.x, p.z, false);
         this.hitstopTimer = Math.max(this.hitstopTimer, 0.038);
-        this.cameraRig.addShake(0.26, Math.cos(p.aimAngle), Math.sin(p.aimAngle));
+        this.shake(0.26, Math.cos(p.aimAngle), Math.sin(p.aimAngle));
       }
     }
 
@@ -2295,7 +2371,7 @@ export class GameEngine {
         this.muzzleLight.position.set(proj.x, 1.4, proj.z);
         this.muzzleLight.color.setHex(0xfef08a);
         this.muzzleLight.intensity = 5.2;
-        this.cameraRig.addShake(0.42, Math.cos(p.aimAngle), Math.sin(p.aimAngle));
+        this.shake(0.42, Math.cos(p.aimAngle), Math.sin(p.aimAngle));
         this.audio.playPerfectDeflect(p.deflectChain);
         this.input.rumble(0.75, 0.45, 110);
         this.spawnParticles(proj.x, 0.78, proj.z, 0xfef08a, 18, 'spark');
@@ -2367,7 +2443,7 @@ export class GameEngine {
     this.aberrationPulse = 0.95;
     this.flareWash = 0.8;
     this.cameraRig.addZoomPunch(1.1);
-    this.cameraRig.addShake(0.65);
+    this.shake(0.65);
     this.spawnShockwave(p.x, p.z, 12, 0x38bdf8, 0.55);
     this.spawnFloatingLabel(p.x, 2.5, p.z, 'MERIDIAN PULSE!', '#38bdf8');
     // Simultaneously reflect EVERY nearby enemy projectile back along radial vectors!
@@ -2421,7 +2497,7 @@ export class GameEngine {
 
     this.audio.playHit(true);
     this.input.rumble(0.85, 0.65, 160);
-    this.cameraRig.addShake(0.46, dx / len, dz / len);
+    this.shake(0.46, dx / len, dz / len);
     this.spawnParticles(p.x, 0.85, p.z, 0xef4444, 14, 'spark');
     this.spawnFloatingLabel(p.x, 1.95, p.z, `-${Math.round(rawDmg)} BLEED`, '#f87171');
 
@@ -2501,9 +2577,16 @@ export class GameEngine {
       this.enemyRigs.delete(e.id);
     }
     this.totalKills++;
+    if (e.elite) this.elitesSlain++;
     this.combo = Math.min(12, this.combo + 1);
+    if (this.combo > this.peakCombo) this.peakCombo = this.combo;
     this.comboTimer = 4.2;
     this.addScore(e.elite ? 240 : 120);
+    if (e.archetype === 'shield_beacon') {
+      killer.resonanceCharge = Math.min(100, killer.resonanceCharge + 25);
+      this.spawnPickup(e.x, e.z, 'stamina');
+      this.spawnFloatingLabel(e.x, 2.5, e.z, 'RELAY DOWN +25%', '#2dd4bf');
+    }
     if (this.mods.staticHarpoonLevel > 0) {
       killer.dashCharges = Math.min(killer.maxDashCharges, killer.dashCharges + 1);
     }
@@ -2592,7 +2675,7 @@ export class GameEngine {
     this.audio.playExplosion();
     this.hitstopTimer = 0.08;
     this.flashAlpha = 0.6;
-    this.cameraRig.addShake(0.95);
+    this.shake(0.95);
     this.spawnShockwave(this.boss.x, this.boss.z, 8.5, 0xfbbf24, 0.72);
     this.destructibles.spawnRubble(this.boss.x, 1.4, this.boss.z, 0xf59e0b, 18);
     this.spawnParticles(this.boss.x, 1.4, this.boss.z, 0xf59e0b, 38, 'shard');
@@ -2734,6 +2817,9 @@ export class GameEngine {
       logsCollected: this.persistence.state.collectedLogs.length,
       rankCode: rank.code,
       cratesBroken: this.cratesBroken,
+      elitesSlain: this.elitesSlain,
+      empOverrides: this.empOverrides,
+      peakStyleRank: getComboStyleRank(this.peakCombo).label,
       victory,
     };
 
@@ -3227,7 +3313,7 @@ export class GameEngine {
         this.spawnDecal(h.x, h.z, h.radius * 0.65, h.kind === 'cryo' ? 'frost' : 'scorch', 0);
         this.audio.playExplosion();
         this.aberrationPulse = Math.max(this.aberrationPulse, 0.38);
-        this.cameraRig.addShake(0.42);
+        this.shake(0.42);
         this.cameraRig.addZoomPunch(0.45);
         for (const p of this.players) {
           if (p.downed) continue;
@@ -3259,7 +3345,7 @@ export class GameEngine {
     this.muzzleLight.position.set(b.x, 1.6, b.z);
     this.muzzleLight.color.setHex(color);
     this.muzzleLight.intensity = 5.8;
-    this.cameraRig.addShake(0.55);
+    this.shake(0.55);
     this.spawnShockwave(b.x, b.z, radius, color, 0.38);
     this.spawnParticles(b.x, 0.7, b.z, color, 24, 'shard');
     this.spawnDecal(b.x, b.z, 1.85, b.kind === 'cryo' ? 'frost' : 'scorch', 0);
@@ -3514,6 +3600,9 @@ export class GameEngine {
     if (e.state === 'telegraph') {
       const chargeRatio = clamp(1 - e.stateTimer / Math.max(0.1, e.telegraphDuration), 0, 1);
       rig.telegraphLine.rotation.y = -e.telegraphAngle;
+      if (this.persistence.state.settings.colorblindMode) {
+        rig.telegraphMat.uniforms.uColor.value.setHex(0xe879f9);
+      }
       rig.telegraphMat.uniforms.uOpacity.value = 0.65 + chargeRatio * 0.35;
       rig.chargeMat.opacity = 0.4 + chargeRatio * 0.6;
       rig.chargeBulb.scale.setScalar(0.45 + chargeRatio * 0.95);
@@ -3567,7 +3656,10 @@ export class GameEngine {
         this.bossRig.primaryMat.transparent = true;
         this.bossRig.primaryMat.needsUpdate = true;
       }
-      this.bossRig.primaryMat.opacity = lit ? 1 : 0.28;
+      this.bossRig.primaryMat.opacity = lit ? 1 : 0.34;
+      // Fair blackout readability: chest core & halo glint softly right before attacks!
+      this.bossRig.coreMat.emissiveIntensity =
+        this.boss.state === 'telegraph' ? 2.4 : lit ? 1.5 : 0.78;
     }
 
     this.bossRig.primaryMat.emissive.setHex(
@@ -3746,9 +3838,19 @@ export class GameEngine {
       this.destructibles.spawnRubble(obs.x, 0.7, obs.z, 0xc29a76, 12);
       this.spawnDecal(obs.x, obs.z, 1.15, 'scorch', 0);
       this.spawnPickup(obs.x, obs.z, Math.random() < 0.4 ? 'stamina' : 'score');
+      this.alertNearbyEnemies(obs.x, obs.z, 10.5);
       if (this.players[0]) this.maybeBark(this.players[0], 'crate', '#fde047');
     } else if (mesh) {
-      mesh.scale.setScalar(0.94);
+      mesh.scale.setScalar(0.93);
+      if ((obs.hp ?? 45) <= (obs.maxHp ?? 45) * 0.55) {
+        mesh.traverse((child) => {
+          const m = (child as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+          if (m && 'emissive' in m) {
+            m.emissive.setHex(0x7c2d12);
+            m.emissiveIntensity = 0.25;
+          }
+        });
+      }
       window.setTimeout(() => {
         if (!obs.destroyed) mesh.scale.setScalar(1);
       }, 90);
@@ -3838,6 +3940,51 @@ export class GameEngine {
       } else if (mesh) {
         mesh.position.set(pk.x, 0.55 + Math.sin(pk.bobPhase) * 0.16, pk.z);
         mesh.rotation.y += realDt * 2.5;
+      }
+    }
+  }
+
+  private alertNearbyEnemies(x: number, z: number, radius: number): void {
+    for (const e of this.enemies) {
+      if (e.roomIndex !== this.currentRoomIndex || e.alerted || e.hp <= 0) continue;
+      if (Math.hypot(e.x - x, e.z - z) <= radius) {
+        e.alerted = true;
+        this.spawnFloatingLabel(e.x, 2.4, e.z, '?', '#fde047');
+      }
+    }
+  }
+
+  private shake(mag: number, dx?: number, dz?: number): void {
+    const scale = this.persistence.state.settings.shakeScale;
+    if (scale <= 0.01) return;
+    this.cameraRig.addShake(mag * scale, dx, dz);
+  }
+
+  private updateEmpConsoles(_realDt: number): void {
+    const p0 = this.players[0];
+    for (const ec of this.empConsoles) {
+      const vis = this.empMeshes.get(ec.id);
+      if (vis && !ec.used) {
+        vis.orb.position.y = 1.32 + Math.sin(this.elapsedSeconds * 5) * 0.12;
+        vis.orbMat.color.setHex(Math.sin(this.elapsedSeconds * 8) > 0 ? 0x38bdf8 : 0xfef08a);
+      }
+      if (!ec.used && p0 && !p0.downed && ec.roomIndex === this.currentRoomIndex) {
+        if (Math.hypot(p0.x - ec.x, p0.z - ec.z) < 1.85) {
+          ec.used = true;
+          this.empOverrides++;
+          if (vis) vis.orbMat.color.setHex(0x475569);
+          this.audio.playOverdrivePulse();
+          this.flareWash = 0.7;
+          this.spawnShockwave(ec.x, ec.z, 18, 0x38bdf8, 0.75);
+          this.spawnFloatingLabel(ec.x, 2.5, ec.z, 'EMP OVERRIDE!', '#38bdf8');
+          for (const e of this.enemies) {
+            if (e.roomIndex !== this.currentRoomIndex || e.hp <= 0) continue;
+            e.shieldHp = 0;
+            e.staggerTimer = Math.max(e.staggerTimer, 2.4);
+            e.flashTimer = 0.25;
+            this.damageEnemy(e, 18, false, p0);
+          }
+        }
       }
     }
   }

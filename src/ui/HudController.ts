@@ -1,4 +1,4 @@
-import type { GameState, RunMode, RunStats } from '../core/types';
+import type { AccessibilitySettings, GameState, RunMode, RunStats } from '../core/types';
 import type { UnlockEvaluation } from '../gameplay/Unlocks';
 import type { UpgradeDef } from '../gameplay/Upgrades';
 import type { LeaderboardEntry } from '../gameplay/Persistence';
@@ -15,6 +15,7 @@ export interface HudCallbacks {
   onSelectUpgrade: (id: UpgradeDef['id']) => void;
   onNextSector: () => void;
   onVolumeChange?: (musicVol: number, sfxVol: number) => void;
+  onSettingsChange?: (next: Partial<AccessibilitySettings>) => void;
   onOpenDossier?: () => void;
 }
 
@@ -250,7 +251,8 @@ export class HudController {
     musicVol = 0.72,
     sfxVol = 0.9,
     buildItems: Array<{ label: string; stacks: number; accent: string }> = [],
-    synergies: Array<{ name: string; accent: string }> = []
+    synergies: Array<{ name: string; accent: string }> = [],
+    settings: AccessibilitySettings = { shakeScale: 1, reducedMotion: false, colorblindMode: false }
   ): void {
     this.modalState = 'PAUSED';
     this.modalLayer.classList.remove('hidden');
@@ -271,6 +273,11 @@ export class HudController {
           <label><span>MUSIC</span><input type="range" id="vol-music" min="0" max="100" value="${Math.round(musicVol * 100)}" /></label>
           <label><span>SFX</span><input type="range" id="vol-sfx" min="0" max="100" value="${Math.round(sfxVol * 100)}" /></label>
         </div>
+        <div class="a11y-row">
+          <button type="button" class="pill-btn ${settings.shakeScale === 0 ? '' : 'selected'}" id="opt-shake">SHAKE ${Math.round(settings.shakeScale * 100)}%</button>
+          <button type="button" class="pill-btn ${settings.reducedMotion ? 'selected' : ''}" id="opt-motion">REDUCED FX</button>
+          <button type="button" class="pill-btn ${settings.colorblindMode ? 'selected' : ''}" id="opt-cb">HI-CONTRAST</button>
+        </div>
         <div class="pause-keys">WASD Move · LMB/J Strike · RMB/K Deflect · Space Dash · Q/E Pulse · C Ping</div>
         <div class="modal-actions">
           <button type="button" class="primary-btn" id="btn-resume">RESUME</button>
@@ -285,6 +292,26 @@ export class HudController {
     const emitVol = () => this.cb.onVolumeChange?.((Number(mv?.value ?? 72)) / 100, (Number(sv?.value ?? 90)) / 100);
     mv?.addEventListener('input', emitVol);
     sv?.addEventListener('input', emitVol);
+    this.modalLayer.querySelector('#opt-shake')?.addEventListener('click', (ev) => {
+      const btn = ev.currentTarget as HTMLButtonElement;
+      const next = settings.shakeScale > 0.75 ? 0.5 : settings.shakeScale > 0.1 ? 0 : 1.0;
+      settings.shakeScale = next;
+      btn.textContent = `SHAKE ${Math.round(next * 100)}%`;
+      btn.classList.toggle('selected', next > 0);
+      this.cb.onSettingsChange?.({ shakeScale: next });
+    });
+    this.modalLayer.querySelector('#opt-motion')?.addEventListener('click', (ev) => {
+      const btn = ev.currentTarget as HTMLButtonElement;
+      settings.reducedMotion = !settings.reducedMotion;
+      btn.classList.toggle('selected', settings.reducedMotion);
+      this.cb.onSettingsChange?.({ reducedMotion: settings.reducedMotion });
+    });
+    this.modalLayer.querySelector('#opt-cb')?.addEventListener('click', (ev) => {
+      const btn = ev.currentTarget as HTMLButtonElement;
+      settings.colorblindMode = !settings.colorblindMode;
+      btn.classList.toggle('selected', settings.colorblindMode);
+      this.cb.onSettingsChange?.({ colorblindMode: settings.colorblindMode });
+    });
     this.modalLayer.querySelector('#btn-resume')?.addEventListener('click', () => this.cb.onPauseToggle());
     this.modalLayer.querySelector('#btn-dos-p')?.addEventListener('click', () => this.cb.onOpenDossier?.());
     this.modalLayer.querySelector('#btn-restart-p')?.addEventListener('click', () => this.cb.onRestart());
@@ -395,6 +422,8 @@ export class HudController {
           <div class="stat"><span>PARRIES</span><strong>${stats.perfectDeflects} (${stats.maxDeflectChain}×)</strong></div>
           ${stats.rankCode ? `<div class="stat"><span>RANK</span><strong>${stats.rankCode}</strong></div>` : ''}
           ${stats.logsCollected !== undefined ? `<div class="stat"><span>LOGS</span><strong>${stats.logsCollected}/10</strong></div>` : ''}
+          ${stats.elitesSlain !== undefined ? `<div class="stat"><span>ELITES</span><strong>${stats.elitesSlain}</strong></div>` : ''}
+          ${stats.peakStyleRank ? `<div class="stat"><span>STYLE</span><strong>${stats.peakStyleRank}</strong></div>` : ''}
         </div>
         <div class="end-sector-track">${[1, 2, 3, 4, 5]
           .map(

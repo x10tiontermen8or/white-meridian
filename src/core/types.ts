@@ -40,7 +40,9 @@ export type EnemyArchetype =
   | 'sniper'
   | 'dasher'
   | 'turret'
-  | 'parasite';
+  | 'parasite'
+  | 'mortar_trooper'
+  | 'shield_beacon';
 
 export type BossId =
   | 'relay_walker'
@@ -173,6 +175,12 @@ export interface LoadoutSelection {
   perk: StartingPerkId;
 }
 
+export interface AccessibilitySettings {
+  shakeScale: number; // 0..1
+  reducedMotion: boolean;
+  colorblindMode: boolean;
+}
+
 export interface RunStats {
   seedCode: string;
   seedNumber: number;
@@ -190,6 +198,9 @@ export interface RunStats {
   logsCollected?: number;
   rankCode?: string;
   cratesBroken?: number;
+  elitesSlain?: number;
+  empOverrides?: number;
+  peakStyleRank?: string;
   victory: boolean;
   mutator?: DailyMutatorId;
 }
