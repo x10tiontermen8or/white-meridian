@@ -692,11 +692,11 @@ export function generateSectorLayout(runSeed: number, sectorIndex: number): Sect
       }
       if (!placed) continue;
       let kind: PropDef['kind'] = 'pine';
-      if (sectorIndex === 0) kind = rng.pick(['pine', 'pine', 'pine', 'radar_dish', 'antenna', 'crate_stack']);
+      if (sectorIndex === 0) kind = p === 0 && room.index === 0 ? 'radar_dish' : 'pine';
       else if (sectorIndex === 1) kind = rng.pick(['crt', 'pipe', 'spore_cluster', 'lamp']);
-      else if (sectorIndex === 2) kind = rng.pick(['radar_dish', 'antenna', 'lamp', 'pipe']);
+      else if (sectorIndex === 2) kind = rng.pick(['radar_dish', 'lamp', 'pipe']);
       else if (sectorIndex === 3) kind = rng.pick(['pipe', 'lamp', 'monolith_pylon']);
-      else kind = rng.pick(['monolith_pylon', 'monolith_pylon', 'lamp', 'antenna']);
+      else kind = rng.pick(['monolith_pylon', 'monolith_pylon', 'lamp']);
       props.push({
         x: px,
         z: pz,

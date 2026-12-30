@@ -128,53 +128,46 @@ export class DioramaPropsEnhancer {
         this.group.add(tick);
       }
 
-      // Rotating anemometer wind-vanes mounted outside staging room walls
-      const poleMat = this.tm(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.55, metalness: 0.5 }));
-      const cupMat = this.tm(new THREE.MeshStandardMaterial({ color: 0xea6a34, roughness: 0.42 }));
-      for (const side of [-1, 1]) {
-        const r0 = rooms[0];
-        const base = new THREE.Group();
-        base.position.set(r0.centerX + side * (r0.width * 0.5 + 0.5), 2.1, r0.centerZ - r0.depth * 0.35);
-        const pole = new THREE.Mesh(this.tg(new THREE.CylinderGeometry(0.05, 0.06, 1.5, 6)), poleMat);
-        pole.position.y = 0.75;
-        base.add(pole);
-
-        const rotor = new THREE.Group();
-        rotor.position.y = 1.52;
-        const bar = new THREE.Mesh(this.tg(new THREE.BoxGeometry(0.95, 0.05, 0.05)), poleMat);
-        const c1 = new THREE.Mesh(this.tg(new THREE.SphereGeometry(0.11, 8, 8)), cupMat);
-        c1.position.x = 0.48;
-        const c2 = new THREE.Mesh(this.tg(new THREE.SphereGeometry(0.11, 8, 8)), cupMat);
-        c2.position.x = -0.48;
-        rotor.add(bar, c1, c2);
-        base.add(rotor);
-        this.group.add(base);
-        this.spinners.push({ obj: rotor, speed: 3.4 * side, axis: 'y' });
-      }
-
-      // Live expanding concentric Radio Signal wave rings over Sector 1 staging ridge
-      const sigGeo = this.tg(new THREE.RingGeometry(0.9, 1.05, 48));
-      sigGeo.rotateX(-Math.PI / 2);
       const r0 = rooms[0];
-      for (let i = 0; i < 3; i++) {
+      // Subtle grounded concrete cable conduit posts & catenary sway wire inside courtyard edge (no bare orange sticks!)
+      const sigGeo = this.tg(new THREE.RingGeometry(0.9, 1.04, 36));
+      sigGeo.rotateX(-Math.PI / 2);
+      for (let i = 0; i < 2; i++) {
         const sMat = this.tm(
           new THREE.MeshBasicMaterial({
-            color: i === 1 ? 0xea6a34 : 0x2563eb,
+            color: i === 1 ? 0xd96b38 : 0x38bdf8,
             transparent: true,
-            opacity: 0.22,
+            opacity: 0.14,
             depthWrite: false,
           })
         );
         const sm = new THREE.Mesh(sigGeo, sMat);
         sm.position.set(r0.centerX + 3.2, 3.6, r0.centerZ - 4.4);
         this.group.add(sm);
-        this.signalRings.push({ mesh: sm, phase: i / 3, maxScale: 10.5 });
+        this.signalRings.push({ mesh: sm, phase: i * 0.5, maxScale: 9.5 });
       }
 
+      // Gently wind-swaying catenary power cable spanning north blast gate corner!
+      const catPts: THREE.Vector3[] = [];
+      for (let i = 0; i <= 12; i++) {
+        const t = i / 12;
+        const x = r0.centerX - 8.4 + t * 8.4;
+        const sag = -Math.sin(t * Math.PI) * 0.95;
+        const z = r0.centerZ - r0.depth * 0.5 + 0.6;
+        catPts.push(new THREE.Vector3(x, 3.1 + sag, z));
+      }
+      const catGeo = this.tg(new THREE.BufferGeometry().setFromPoints(catPts));
+      const catLine = new THREE.Line(
+        catGeo,
+        this.tm(new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.72 }))
+      );
+      this.group.add(catLine);
+      this.flags.push({ mesh: catLine, phase: 0.2 });
+
       // High-altitude gliding snowbird silhouettes circling lazily over Sector 1 ridge!
-      const birdMat = this.tm(new THREE.MeshBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.72 }));
+      const birdMat = this.tm(new THREE.MeshBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.62 }));
       const wingGeo = this.tg(new THREE.BoxGeometry(0.62, 0.04, 0.14));
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 3; i++) {
         const bird = new THREE.Group();
         const wl = new THREE.Mesh(wingGeo, birdMat);
         wl.position.x = -0.26;
@@ -188,33 +181,12 @@ export class DioramaPropsEnhancer {
           mesh: bird,
           cx: r0.centerX,
           cz: r0.centerZ - 2.0,
-          radius: 9.5 + i * 2.1,
-          y: 6.2 + i * 0.7,
-          speed: 0.28 + i * 0.04,
-          phase: i * 1.57,
+          radius: 10.5 + i * 2.4,
+          y: 6.4 + i * 0.8,
+          speed: 0.26 + i * 0.04,
+          phase: i * 2.09,
         });
       }
-      // Fluttering safety-orange alpine trail flag pennants framing the courtyard approach!
-      const fPoleMat = this.tm(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 }));
-      const fClothMat = this.tm(new THREE.MeshBasicMaterial({ color: 0xea6a34, side: THREE.DoubleSide }));
-      for (const [fx, fz] of [[-11.2, -5.8], [11.2, -5.8], [-11.2, 5.2], [11.2, 5.2]]) {
-        const grp = new THREE.Group();
-        grp.position.set(r0.centerX + fx, 0, r0.centerZ + fz);
-        const pole = new THREE.Mesh(this.tg(new THREE.CylinderGeometry(0.04, 0.05, 1.9, 5)), fPoleMat);
-        pole.position.y = 0.95;
-        const flag = new THREE.Mesh(this.tg(new THREE.PlaneGeometry(0.68, 0.34)), fClothMat);
-        flag.position.set(0.34, 1.72, 0);
-        grp.add(pole, flag);
-        this.group.add(grp);
-        this.flags.push({ mesh: flag, phase: fx * 0.35 + fz * 0.21 });
-      }
-      // Subtle warm blush-sunrise meridian arc hovering gently high behind the alpine ridge
-      const sunArc = new THREE.Mesh(
-        this.tg(new THREE.TorusGeometry(26, 0.14, 6, 48, Math.PI)),
-        this.tm(new THREE.MeshBasicMaterial({ color: 0xfed7aa, transparent: true, opacity: 0.28, depthWrite: false }))
-      );
-      sunArc.position.set(r0.centerX, 2.5, r0.centerZ - 42);
-      this.group.add(sunArc);
     } else if (theme.index === 1) {
       // Sector 2: Conservatory potted bioluminescent fern planters flanking boss room edges
       const potMat = this.tm(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.65 }));

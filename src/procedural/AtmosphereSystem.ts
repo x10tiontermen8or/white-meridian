@@ -85,14 +85,32 @@ export class AtmosphereSystem {
 
       const shelfMat = this.trackMat(
         new THREE.MeshBasicMaterial({
-          color: theme.index === 0 ? 0xd8e6f4 : 0x62738a,
+          color: theme.index === 0 ? 0xc6d8e8 : 0x56687f,
           transparent: true,
-          opacity: 0.78,
+          opacity: 0.56,
         })
       );
-      const shelf = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(96, 96, 1.2, 32)), shelfMat);
-      shelf.position.set(centerX, -8.5, sectorMidZ);
+      const shelf = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(108, 108, 1.0, 28)), shelfMat);
+      shelf.position.set(centerX, -10.5, sectorMidZ);
       this.group.add(shelf);
+      // Secondary far misty valley silhouette tier for true alpine aerial perspective
+      const farMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: theme.index === 0 ? 0xb7cde0 : 0x4b5b70,
+          transparent: true,
+          opacity: 0.65,
+        })
+      );
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        if (isCameraCorridor(a)) continue;
+        const r = 74 + (i % 3) * 8;
+        const h = 24 + (i % 4) * 7;
+        const peak = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(16 + (i % 3) * 4, h, 5)), farMat);
+        peak.position.set(centerX + Math.cos(a) * r, -13 + h * 0.45, sectorMidZ + Math.sin(a) * r);
+        peak.rotation.y = i * 1.1;
+        this.group.add(peak);
+      }
     } else if (theme.index === 1) {
       // Grounded conservatory side-wing plinths & glasshouse cornice framing cleanly outside rooms
       const trussMat = this.trackMat(
@@ -206,23 +224,7 @@ export class AtmosphereSystem {
       this.group.add(cone);
     }
 
-    // 3. Tall blinking Cold War aviation radio masts flanking outpost corners
-    const mastMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6, metalness: 0.5 })
-    );
-    const beaconMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xff3b30 }));
-    this.beaconMats.push(beaconMat);
-    for (const [mx, mz] of [[-16.5, 4.5], [16.5, -18], [-17.5, -42], [17.5, -62]]) {
-      const foot = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.62, 0.86, 0.55, 6)), mastMat);
-      foot.position.set(centerX + mx, 0.25, centerZ + mz);
-      this.group.add(foot);
-      const tower = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.12, 0.36, 12, 4)), mastMat);
-      tower.position.set(centerX + mx, 6.0, centerZ + mz);
-      this.group.add(tower);
-      const bulb = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(0.28, 8, 8)), beaconMat);
-      bulb.position.set(centerX + mx, 12.15, centerZ + mz);
-      this.group.add(bulb);
-    }
+    // Giant bare black aviation corner masts retired for clean handcrafted diorama silhouette.
 
     // 4. Clean, crisp GPU THREE.Points bokeh weather field (balanced density so bullets always pop!)
     this.particleCount = theme.index === 0 ? 300 : theme.index >= 3 ? 190 : 160;

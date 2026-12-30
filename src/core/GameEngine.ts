@@ -27,6 +27,7 @@ import { DestructibleSystem } from '../procedural/DestructibleSystem';
 import { EnvironmentalSignage } from '../procedural/EnvironmentalSignage';
 import { DioramaPropsEnhancer } from '../procedural/DioramaPropsEnhancer';
 import { FootprintSystem } from '../procedural/FootprintSystem';
+import { DynamicSnowCanvas } from '../procedural/DynamicSnowCanvas';
 import { WeaponSlashFX } from '../procedural/WeaponSlashFX';
 import { ProjectileTrailSystem } from '../procedural/ProjectileTrailSystem';
 import { animateBossRig } from '../procedural/BossAnimator';
@@ -242,6 +243,7 @@ export class GameEngine {
   private signage: EnvironmentalSignage;
   private dioramaProps: DioramaPropsEnhancer;
   private footprints: FootprintSystem;
+  private snowTrails: DynamicSnowCanvas;
   private slashFx: WeaponSlashFX;
   private projTrails: ProjectileTrailSystem;
   private signalSurge = createSignalSurgeState();
@@ -442,6 +444,8 @@ export class GameEngine {
     this.scene.add(this.dioramaProps.group);
     this.footprints = new FootprintSystem();
     this.scene.add(this.footprints.group);
+    this.snowTrails = new DynamicSnowCanvas();
+    this.scene.add(this.snowTrails.mesh);
     this.slashFx = new WeaponSlashFX();
     this.scene.add(this.slashFx.group);
     this.projTrails = new ProjectileTrailSystem();
@@ -778,6 +782,7 @@ export class GameEngine {
     this.signage.clear();
     this.dioramaProps.clear();
     this.footprints.dispose();
+    this.snowTrails.dispose();
     this.slashFx.dispose();
     this.projTrails.clear();
     this.ghostMesh.geometry.dispose();
@@ -1535,6 +1540,16 @@ export class GameEngine {
     this.signage.build(this.layout.rooms, this.theme);
     this.dioramaProps.build(this.layout.rooms, this.theme);
     this.footprints.setSector(this.theme.index);
+    const r0Snow = this.layout.rooms[0];
+    if (r0Snow) {
+      this.snowTrails.configureRoom(
+        r0Snow.centerX,
+        r0Snow.centerZ,
+        r0Snow.width,
+        r0Snow.depth,
+        this.theme.index === 0
+      );
+    }
     this.slashFx.setDarkSector(this.theme.index >= 2);
     this.projTrails.setDarkSector(this.theme.index >= 2);
     if (!isTitleDemo && this.sessionMode !== 'BOSS_RUSH' && this.sessionMode !== 'TRAINING') {
@@ -1660,6 +1675,13 @@ export class GameEngine {
         sm.uniforms.uTrackerPulse.value = trackerPulse;
       }
     }
+    // Update dynamic snow trails + keep tight 1024x1024 shadow frustum centered on active yard!
+    this.snowTrails.update(realDt * this.worldTimeScale);
+    const fx = this.cameraRig.focus.x;
+    const fz = this.cameraRig.focus.z;
+    const [sox, soy, soz] = this.theme.sunOffset;
+    this.sunLight.target.position.set(fx, 0, fz);
+    this.sunLight.position.set(fx + sox, soy, fz + soz);
     this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - realDt * 24);
     this.aberrationPulse = Math.max(0, this.aberrationPulse - realDt * 3.8);
     this.flareWash = Math.max(0, this.flareWash - realDt * 3.2);
@@ -2786,6 +2808,9 @@ export class GameEngine {
     p.activity = clamp(Math.max(moveMag, p.actionImpulse, aimNudge, guardAct), 0, 1);
     p.squash = lerp(p.squash, 1, 1 - Math.exp(-14 * realDt));
 
+    if (p.dashActiveTimer > 0 && Math.random() < realDt * 28) {
+      this.snowTrails.stampSkid(p.x, p.z, Math.cos(p.aimAngle), Math.sin(p.aimAngle));
+    }
     const rig = this.playerRigs[p.id];
     if (rig) this.syncPlayerVisual(p, rig, realDt);
   }
@@ -4670,6 +4695,7 @@ export class GameEngine {
             p.thermalFootTimer > 0 ? 'frost' : 'skid',
             Math.atan2(p.vz, p.vx)
           );
+          this.snowTrails.stampPrint(p.x, p.z, Math.atan2(p.vx, p.vz), 2.5);
         }
         if (this.footstepTimers[p.id] <= 0) {
           this.footstepTimers[p.id] = 0.29;

@@ -455,60 +455,131 @@ export class TextureFactory {
   }
 
   createWallPbrMaps(theme: SectorTheme): PbrMaterialMaps {
-    const [aC, a] = makeCanvas(128);
-    const [hC, h] = makeCanvas(128);
-    const [rC, r] = makeCanvas(128);
+    const [aC, a] = makeCanvas(256);
+    const [hC, h] = makeCanvas(256);
+    const [rC, r] = makeCanvas(256);
 
-    a.fillStyle = `#${theme.wallColor.toString(16).padStart(6, '0')}`;
-    a.fillRect(0, 0, 128, 128);
-    h.fillStyle = '#909090';
-    h.fillRect(0, 0, 128, 128);
-    r.fillStyle = theme.index >= 4 ? '#727272' : '#cfcfcf';
-    r.fillRect(0, 0, 128, 128);
+    const hex = `#${theme.wallColor.toString(16).padStart(6, '0')}`;
+    a.fillStyle = hex;
+    a.fillRect(0, 0, 256, 256);
+    h.fillStyle = '#929292';
+    h.fillRect(0, 0, 256, 256);
+    r.fillStyle = theme.index >= 4 ? '#727272' : '#d2d2d2';
+    r.fillRect(0, 0, 256, 256);
 
-    // Architectural panel formwork ribs & horizontal seams
-    a.strokeStyle = 'rgba(18, 26, 38, 0.22)';
-    a.lineWidth = 3;
-    h.strokeStyle = '#2d2d2d';
-    h.lineWidth = 4;
-    r.strokeStyle = '#f0f0f0';
-    r.lineWidth = 4;
-    for (let y = 0; y <= 128; y += 32) {
-      a.beginPath(); a.moveTo(0, y); a.lineTo(128, y); a.stroke();
-      // Subtle top seam AO shadow & bottom bevel lip
-      a.fillStyle = 'rgba(10,16,28,0.1)';
-      a.fillRect(0, y + 1, 128, 4);
-      a.fillStyle = 'rgba(255,255,255,0.08)';
-      a.fillRect(0, Math.max(0, y - 3), 128, 2);
-      h.beginPath(); h.moveTo(0, y); h.lineTo(128, y); h.stroke();
-      r.beginPath(); r.moveTo(0, y); r.lineTo(128, y); r.stroke();
+    // Vertical poured-concrete height weathering (sun-bleached top -> damp dark grime splash at snow line!)
+    const grad = a.createLinearGradient(0, 0, 0, 256);
+    if (theme.index <= 1) {
+      grad.addColorStop(0, 'rgba(255, 252, 248, 0.22)');
+      grad.addColorStop(0.55, 'rgba(180, 194, 208, 0.0)');
+      grad.addColorStop(1, 'rgba(42, 54, 68, 0.34)');
+    } else {
+      grad.addColorStop(0, 'rgba(220, 232, 245, 0.12)');
+      grad.addColorStop(0.6, 'rgba(15, 23, 36, 0.05)');
+      grad.addColorStop(1, 'rgba(6, 10, 18, 0.44)');
     }
-    // Subtle vertical frost/weather drip streaks along panel joints
-    for (let sx = 16; sx < 128; sx += 36) {
-      const drip = a.createLinearGradient(0, 0, 0, 42);
-      drip.addColorStop(0, theme.index === 0 ? 'rgba(248,250,252,0.16)' : 'rgba(12,18,28,0.14)');
-      drip.addColorStop(1, 'rgba(0,0,0,0)');
-      a.fillStyle = drip;
-      a.fillRect(sx, 0, 4, 42);
-    }
-    for (let x = 0; x <= 128; x += 64) {
-      a.beginPath(); a.moveTo(x, 0); a.lineTo(x, 128); a.stroke();
-      h.beginPath(); h.moveTo(x, 0); h.lineTo(x, 128); h.stroke();
-    }
-    for (let i = 0; i < 180; i++) {
-      const px = (i * 53 + 7) % 128;
-      const py = (i * 29 + 11) % 128;
-      a.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(10,16,26,0.08)';
-      a.fillRect(px, py, 2, 2);
-      h.fillStyle = i % 2 === 0 ? '#a8a8a8' : '#787878';
+    a.fillStyle = grad;
+    a.fillRect(0, 0, 256, 256);
+
+    // Subtle organic concrete aggregate mottling (replaces repetitive square grid!)
+    for (let i = 0; i < 420; i++) {
+      const px = (i * 97 + 13) % 256;
+      const py = (i * 59 + 23) % 256;
+      const rad = 2 + (i % 5);
+      a.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(24,34,46,0.045)';
+      a.fillRect(px, py, rad, rad);
+      h.fillStyle = i % 2 === 0 ? '#a4a4a4' : '#808080';
       h.fillRect(px, py, 2, 2);
     }
-    const nC = buildNormalFromHeight(hC, 2.1);
+
+    // Subtle single horizontal formwork lift seam + sparse rebar tie-holes (NOT a checkerboard!)
+    a.fillStyle = 'rgba(22, 32, 46, 0.18)';
+    a.fillRect(0, 126, 256, 3);
+    a.fillStyle = 'rgba(255, 255, 255, 0.1)';
+    a.fillRect(0, 129, 256, 2);
+    h.fillStyle = '#484848';
+    h.fillRect(0, 126, 256, 4);
+    for (const bx of [36, 128, 220]) {
+      for (const by of [62, 192]) {
+        a.fillStyle = 'rgba(24, 34, 48, 0.28)';
+        a.beginPath(); a.arc(bx, by, 2.5, 0, Math.PI * 2); a.fill();
+        h.fillStyle = '#383838';
+        h.beginPath(); h.arc(bx, by, 3, 0, Math.PI * 2); h.fill();
+      }
+    }
+
+    // Subtle vertical frost / rain drip stains from top coping
+    for (const sx of [22, 88, 152, 214]) {
+      const drip = a.createLinearGradient(0, 0, 0, 74);
+      drip.addColorStop(0, theme.index === 0 ? 'rgba(242,248,255,0.18)' : 'rgba(10,16,24,0.18)');
+      drip.addColorStop(1, 'rgba(0,0,0,0)');
+      a.fillStyle = drip;
+      a.fillRect(sx, 0, 7, 74);
+    }
+    const nC = buildNormalFromHeight(hC, 1.5);
     return {
       map: this.track(finalizeTexture(aC, 1, 1, THREE.SRGBColorSpace)),
       normalMap: this.track(finalizeTexture(nC, 1, 1, THREE.NoColorSpace)),
       roughnessMap: this.track(finalizeTexture(rC, 1, 1, THREE.NoColorSpace)),
     };
+  }
+
+  /**
+   * Storytelling courtyard overlay: snowcat tire tracks sweeping from blast gate,
+   * shoveled footpaths connecting cabin/vent/gate, and subtle oil drips near barrels.
+   */
+  createCourtyardStoryTexture(sectorIndex: number): THREE.CanvasTexture {
+    const [c, ctx] = makeCanvas(512);
+    ctx.clearRect(0, 0, 512, 512);
+    const trackCol = sectorIndex === 0 ? 'rgba(102, 128, 156, 0.24)' : 'rgba(18, 28, 40, 0.16)';
+    // Dual snowcat tread ruts sweeping in from north blast gate
+    ctx.strokeStyle = trackCol;
+    ctx.lineWidth = 14;
+    ctx.setLineDash([8, 6]);
+    for (const offset of [-18, 18]) {
+      ctx.beginPath();
+      ctx.moveTo(256 + offset, 12);
+      ctx.bezierCurveTo(256 + offset, 140, 198 + offset, 210, 168 + offset, 330);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    // Shoveled footpath from cabin corner to center vent & gate
+    ctx.strokeStyle = sectorIndex === 0 ? 'rgba(148, 174, 200, 0.18)' : 'rgba(30, 41, 59, 0.12)';
+    ctx.lineWidth = 34;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(356, 330);
+    ctx.quadraticCurveTo(295, 290, 256, 256);
+    ctx.quadraticCurveTo(256, 170, 256, 36);
+    ctx.stroke();
+    // Subtle oil stain near barrel rack area
+    const oil = ctx.createRadialGradient(132, 172, 4, 132, 172, 30);
+    oil.addColorStop(0, 'rgba(20, 24, 30, 0.24)');
+    oil.addColorStop(1, 'rgba(20, 24, 30, 0)');
+    ctx.fillStyle = oil;
+    ctx.fillRect(96, 136, 72, 72);
+    // Faint dark edge-AO framing entire room perimeter floor line!
+    const topAo = ctx.createLinearGradient(0, 0, 0, 32);
+    topAo.addColorStop(0, 'rgba(18, 28, 42, 0.24)');
+    topAo.addColorStop(1, 'rgba(18, 28, 42, 0)');
+    ctx.fillStyle = topAo; ctx.fillRect(0, 0, 512, 32);
+    const botAo = ctx.createLinearGradient(0, 512, 0, 480);
+    botAo.addColorStop(0, 'rgba(18, 28, 42, 0.24)');
+    botAo.addColorStop(1, 'rgba(18, 28, 42, 0)');
+    ctx.fillStyle = botAo; ctx.fillRect(0, 480, 512, 32);
+    const lAo = ctx.createLinearGradient(0, 0, 32, 0);
+    lAo.addColorStop(0, 'rgba(18, 28, 42, 0.24)');
+    lAo.addColorStop(1, 'rgba(18, 28, 42, 0)');
+    ctx.fillStyle = lAo; ctx.fillRect(0, 0, 32, 512);
+    const rAo = ctx.createLinearGradient(512, 0, 480, 0);
+    rAo.addColorStop(0, 'rgba(18, 28, 42, 0.24)');
+    rAo.addColorStop(1, 'rgba(18, 28, 42, 0)');
+    ctx.fillStyle = rAo; ctx.fillRect(480, 0, 32, 512);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return this.track(tex);
   }
 
   createBlastDoorMaps(doorColorHex: number): PbrMaterialMaps {

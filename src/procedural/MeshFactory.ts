@@ -296,17 +296,84 @@ export class MeshFactory {
       abyss.position.set(room.centerX, -5.8, room.centerZ);
       group.add(abyss);
     } else {
-      const slabGeo = this.g(makeChamferedBoxGeometry(room.width + 2.4, 1.5, room.depth + 2.4, 0.12, 0.25));
+      // Thick stratified cutaway alpine ridge slice underneath yard (NO floating void box!)
+      const midStrataMat = this.m(
+        new THREE.MeshStandardMaterial({ color: theme.index === 0 ? 0x3b4754 : theme.plinthColor, roughness: 0.92 })
+      );
+      const deepRockMat = this.m(
+        new THREE.MeshStandardMaterial({ color: theme.index === 0 ? 0x252e3a : 0x1e2530, roughness: 0.96 })
+      );
+      const slabGeo = this.g(makeChamferedBoxGeometry(room.width + 2.8, 1.35, room.depth + 2.8, 0.14, 0.35));
       const slab = new THREE.Mesh(slabGeo, plinthMat);
-      slab.position.set(room.centerX, -1.52, room.centerZ);
+      slab.position.set(room.centerX, -1.36, room.centerZ);
       slab.receiveShadow = true;
       group.add(slab);
+
+      const midGeo = this.g(makeChamferedBoxGeometry(room.width + 1.8, 1.5, room.depth + 1.8, 0.16, 0.5));
+      const mid = new THREE.Mesh(midGeo, midStrataMat);
+      mid.position.set(room.centerX, -2.7, room.centerZ);
+      group.add(mid);
+
+      const deepGeo = this.g(makeChamferedBoxGeometry(room.width + 0.2, 2.2, room.depth + 0.2, 0.2, 0.7));
+      const deep = new THREE.Mesh(deepGeo, deepRockMat);
+      deep.position.set(room.centerX, -4.6, room.centerZ);
+      group.add(deep);
+
+      // Overhanging snow-cap lip & stepped terraced snowbanks framing Sector 1 exterior!
+      if (theme.index === 0) {
+        const snowLipMat = this.m(new THREE.MeshStandardMaterial({ color: 0xeaf2f9, roughness: 0.88 }));
+        const lipGeo = this.g(makeChamferedBoxGeometry(room.width + 3.25, 0.34, room.depth + 3.25, 0.1, 0.42));
+        const lip = new THREE.Mesh(lipGeo, snowLipMat);
+        lip.position.set(room.centerX, -0.32, room.centerZ);
+        lip.receiveShadow = true;
+        group.add(lip);
+
+        // Stepped snowy exterior terraces anchoring side walls into the ridge
+        for (const side of [-1, 1]) {
+          const bankGeo = this.g(makeChamferedBoxGeometry(5.6, 0.9, room.depth * 0.78, 0.18, 0.9));
+          const bank = new THREE.Mesh(bankGeo, snowLipMat);
+          bank.position.set(
+            room.centerX + side * (room.width * 0.5 + 3.4),
+            -0.88,
+            room.centerZ + (side > 0 ? 1.2 : -1.0)
+          );
+          bank.receiveShadow = true;
+          group.add(bank);
+        }
+        // Corner snowdrift mounds tucked naturally inside courtyard corners!
+        const driftGeo = this.g(new THREE.SphereGeometry(1.6, 10, 7));
+        driftGeo.scale(1.2, 0.36, 1.1);
+        for (const [cx, cz] of [
+          [-room.width * 0.5 + 1.0, -room.depth * 0.5 + 1.0],
+          [room.width * 0.5 - 1.0, -room.depth * 0.5 + 1.0],
+          [-room.width * 0.5 + 1.1, room.depth * 0.5 - 1.0],
+        ]) {
+          const dm = new THREE.Mesh(driftGeo, snowLipMat);
+          dm.position.set(room.centerX + cx, 0.02, room.centerZ + cz);
+          dm.receiveShadow = true;
+          group.add(dm);
+        }
+      }
 
       const floorGeo = this.g(new THREE.BoxGeometry(room.width + 0.6, 0.12, room.depth + 0.6));
       const floor = new THREE.Mesh(floorGeo, floorMat);
       floor.position.set(room.centerX, -0.06, room.centerZ);
       floor.receiveShadow = true;
       group.add(floor);
+
+      // Storytelling courtyard decal overlay (tire ruts, shoveled paths, oil stain & wall-base AO!)
+      const storyMat = this.m(
+        new THREE.MeshBasicMaterial({
+          map: this.texFactory.createCourtyardStoryTexture(theme.index),
+          transparent: true,
+          depthWrite: false,
+        })
+      );
+      const storyGeo = this.g(new THREE.PlaneGeometry(room.width - 0.1, room.depth - 0.1));
+      storyGeo.rotateX(-Math.PI / 2);
+      const story = new THREE.Mesh(storyGeo, storyMat);
+      story.position.set(room.centerX, 0.026, room.centerZ);
+      group.add(story);
 
       const washGeo = this.g(new THREE.PlaneGeometry(room.width - 0.2, room.depth - 0.2));
       washGeo.rotateX(-Math.PI / 2);
@@ -524,156 +591,232 @@ export class MeshFactory {
     g.position.set(obs.x, 0, obs.z);
 
     if (obs.kind === 'wall') {
-      const geo = this.g(makeChamferedBoxGeometry(obs.w, obs.h, obs.d, 0.08, 0.08));
+      const geo = this.g(makeChamferedBoxGeometry(obs.w, obs.h, obs.d, 0.07, 0.06));
       const mesh = new THREE.Mesh(geo, wallMat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       g.add(mesh);
 
-      const capGeo = this.g(new THREE.BoxGeometry(obs.w + 0.08, 0.14, obs.d + 0.08));
-      const cap = new THREE.Mesh(capGeo, wallCapMat);
-      cap.position.y = obs.h + 0.03;
+      // Chamfered steel coping cap + overhanging snow lip on Sector 1!
+      const steelCapMat = this.m(new THREE.MeshStandardMaterial({ color: 0x4b5868, roughness: 0.45, metalness: 0.55 }));
+      const cap = new THREE.Mesh(this.g(new THREE.BoxGeometry(obs.w + 0.14, 0.1, obs.d + 0.14)), steelCapMat);
+      cap.position.y = obs.h + 0.02;
       cap.receiveShadow = true;
       g.add(cap);
+      if (theme.index === 0) {
+        const sLip = new THREE.Mesh(
+          this.g(makeChamferedBoxGeometry(obs.w + 0.22, 0.16, obs.d + 0.22, 0.04, 0.08)),
+          wallCapMat
+        );
+        sLip.position.y = obs.h + 0.06;
+        sLip.receiveShadow = true;
+        g.add(sLip);
+      }
+
+      // Architectural pilasters / buttresses & hanging bulkhead lamps on long perimeter walls
+      const longX = obs.w >= obs.d;
+      const span = longX ? obs.w : obs.d;
+      if (span >= 7.5) {
+        const count = Math.max(2, Math.floor(span / 6.5));
+        const butMat = this.m(new THREE.MeshStandardMaterial({ color: theme.plinthColor, roughness: 0.78 }));
+        const lampGlowMat = this.m(new THREE.MeshBasicMaterial({ color: 0xffd58a }));
+        for (let i = 0; i < count; i++) {
+          const offset = -span * 0.36 + (count === 1 ? 0 : (i / (count - 1)) * span * 0.72);
+          const bGeo = this.g(makeChamferedBoxGeometry(longX ? 0.55 : obs.w + 0.36, obs.h * 0.88, longX ? obs.d + 0.36 : 0.55, 0.04, 0.05));
+          const buttress = new THREE.Mesh(bGeo, butMat);
+          buttress.position.set(longX ? offset : 0, 0, longX ? 0 : offset);
+          buttress.receiveShadow = true;
+          g.add(buttress);
+          if (i === 0 || i === count - 1) {
+            const lamp = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.24, 0.16, 0.24)), lampGlowMat);
+            lamp.position.set(longX ? offset : (obs.x < 0 ? obs.w * 0.52 : -obs.w * 0.52), obs.h * 0.72, longX ? obs.d * 0.52 : offset);
+            g.add(lamp);
+          }
+        }
+        // Subtle recessed drainage louver grille on long walls
+        const louver = new THREE.Mesh(
+          this.g(new THREE.BoxGeometry(longX ? 1.15 : obs.w + 0.06, 0.34, longX ? obs.d + 0.06 : 1.15)),
+          this.m(new THREE.MeshStandardMaterial({ color: 0x2a3340, roughness: 0.7, metalness: 0.45 }))
+        );
+        louver.position.y = 0.42;
+        g.add(louver);
+      }
     } else if (obs.kind === 'snowcat') {
-      // Iconic safety-orange tracked alpine snowcat with grounded shadow & warm headlights!
-      g.add(this.createContactShadow(obs.w * 0.58, 0.42));
-      const chassisGeo = this.g(makeChamferedBoxGeometry(obs.w * 0.92, obs.h * 0.62, obs.d * 0.78, 0.08, 0.16));
-      const chassis = new THREE.Mesh(chassisGeo, accentMat);
-      chassis.position.y = 0.25;
+      // Multi-part handcrafted alpine tracked Snowcat: bogie rollers, hydraulic plow, tinted glass + dash glow, beacon!
+      g.add(this.createContactShadow(obs.w * 0.62, 0.52));
+      const orangeBody = this.m(new THREE.MeshStandardMaterial({ color: 0xd46a38, roughness: 0.48, metalness: 0.18 }));
+      const darkSteel = this.m(new THREE.MeshStandardMaterial({ color: 0x283240, roughness: 0.58, metalness: 0.55 }));
+      const chassisGeo = this.g(makeChamferedBoxGeometry(obs.w * 0.9, obs.h * 0.56, obs.d * 0.76, 0.08, 0.15));
+      const chassis = new THREE.Mesh(chassisGeo, orangeBody);
+      chassis.position.y = 0.28;
       chassis.castShadow = true;
       chassis.receiveShadow = true;
       g.add(chassis);
 
-      const cabGeo = this.g(makeChamferedBoxGeometry(obs.w * 0.48, obs.h * 0.56, obs.d * 0.66, 0.07, 0.12));
-      const cab = new THREE.Mesh(cabGeo, accentMat);
-      cab.position.set(-obs.w * 0.12, 0.72, 0);
+      // Rear flatbed cargo box + exhaust stack
+      const bed = new THREE.Mesh(this.g(makeChamferedBoxGeometry(obs.w * 0.34, obs.h * 0.36, obs.d * 0.68, 0.05, 0.08)), darkSteel);
+      bed.position.set(-obs.w * 0.24, 0.72, 0);
+      const exhaust = new THREE.Mesh(this.g(new THREE.CylinderGeometry(0.06, 0.06, 0.58, 7)), darkSteel);
+      exhaust.position.set(-obs.w * 0.08, 1.3, -obs.d * 0.28);
+      g.add(bed, exhaust);
+
+      const cabGeo = this.g(makeChamferedBoxGeometry(obs.w * 0.44, obs.h * 0.56, obs.d * 0.66, 0.07, 0.11));
+      const cab = new THREE.Mesh(cabGeo, orangeBody);
+      cab.position.set(obs.w * 0.14, 0.7, 0);
       cab.castShadow = true;
       g.add(cab);
+
       // Soft warm snowcat headlight beam glow pools across the snow ahead
-      const beamGeo = this.g(new THREE.CircleGeometry(0.95, 16, -0.45, 0.9));
+      const beamGeo = this.g(new THREE.CircleGeometry(1.55, 16, -0.5, 1.0));
       beamGeo.rotateX(-Math.PI / 2);
       const beamMat = this.m(
-        new THREE.MeshBasicMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.26, depthWrite: false })
+        new THREE.MeshBasicMaterial({ color: 0xffe8a3, transparent: true, opacity: 0.28, depthWrite: false })
       );
       const beam = new THREE.Mesh(beamGeo, beamMat);
-      beam.position.set(obs.w * 0.48, 0.04, 0);
+      beam.position.set(obs.w * 0.54, 0.04, 0);
       g.add(beam);
 
-      const winMat = this.m(new THREE.MeshStandardMaterial({ color: 0x263445, roughness: 0.2, metalness: 0.6 }));
-      const winGeo = this.g(new THREE.BoxGeometry(obs.w * 0.5, obs.h * 0.22, obs.d * 0.58));
-      const win = new THREE.Mesh(winGeo, winMat);
-      win.position.set(-obs.w * 0.12, 1.05, 0);
-      g.add(win);
+      // Tinted recessed glass + faint warm interior dash glow
+      const winMat = this.m(new THREE.MeshStandardMaterial({ color: 0x1a2838, roughness: 0.16, metalness: 0.75 }));
+      const win = new THREE.Mesh(this.g(new THREE.BoxGeometry(obs.w * 0.46, obs.h * 0.24, obs.d * 0.58)), winMat);
+      win.position.set(obs.w * 0.14, 1.04, 0);
+      const dashGlow = new THREE.Mesh(
+        this.g(new THREE.BoxGeometry(0.08, 0.08, obs.d * 0.36)),
+        this.m(new THREE.MeshBasicMaterial({ color: 0xffb347 }))
+      );
+      dashGlow.position.set(obs.w * 0.33, 0.98, 0);
+      g.add(win, dashGlow);
 
-      // Warm headlights + tiny roof beacon
-      const lampMat = this.m(new THREE.MeshBasicMaterial({ color: 0xfef3c7 }));
-      const hlGeo = this.g(new THREE.BoxGeometry(0.08, 0.14, 0.22));
+      const lampMat = this.m(new THREE.MeshBasicMaterial({ color: 0xfff3c4 }));
+      const hlGeo = this.g(new THREE.BoxGeometry(0.09, 0.13, 0.2));
       const hl1 = new THREE.Mesh(hlGeo, lampMat);
-      hl1.position.set(obs.w * 0.47, 0.66, -obs.d * 0.22);
+      hl1.position.set(obs.w * 0.45, 0.64, -obs.d * 0.22);
       const hl2 = new THREE.Mesh(hlGeo, lampMat);
-      hl2.position.set(obs.w * 0.47, 0.66, obs.d * 0.22);
-      // Front safety snow-plow blade, roof rack & twin rear amber tail-lights!
-      const plow = new THREE.Mesh(
-        this.g(makeChamferedBoxGeometry(0.18, 0.42, obs.d * 0.88, 0.03, 0.06)),
-        this.m(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.42, metalness: 0.35 }))
-      );
-      plow.position.set(obs.w * 0.56, 0.2, 0);
-      plow.rotation.z = -0.22;
+      hl2.position.set(obs.w * 0.45, 0.64, obs.d * 0.22);
+
+      // Hydraulic snow-plow blade + dual angled struts + roof cargo rack + rotating beacon!
+      const plowMat = this.m(new THREE.MeshStandardMaterial({ color: 0xd0d9e3, roughness: 0.42, metalness: 0.48 }));
+      const plow = new THREE.Mesh(this.g(makeChamferedBoxGeometry(0.18, 0.46, obs.d * 0.96, 0.03, 0.06)), plowMat);
+      plow.position.set(obs.w * 0.62, 0.2, 0);
+      plow.rotation.z = -0.26;
       plow.castShadow = true;
-      const rack = new THREE.Mesh(
-        this.g(new THREE.BoxGeometry(obs.w * 0.34, 0.08, obs.d * 0.5)),
-        this.m(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.5 }))
+      const strutGeo = this.g(new THREE.BoxGeometry(0.32, 0.08, 0.08));
+      const stL = new THREE.Mesh(strutGeo, darkSteel);
+      stL.position.set(obs.w * 0.5, 0.28, -obs.d * 0.22);
+      const stR = new THREE.Mesh(strutGeo, darkSteel);
+      stR.position.set(obs.w * 0.5, 0.28, obs.d * 0.22);
+      const rack = new THREE.Mesh(this.g(new THREE.BoxGeometry(obs.w * 0.34, 0.08, obs.d * 0.5)), darkSteel);
+      rack.position.set(obs.w * 0.14, 1.44, 0);
+      const beacon = new THREE.Mesh(
+        this.g(new THREE.CylinderGeometry(0.1, 0.12, 0.16, 10)),
+        this.m(new THREE.MeshBasicMaterial({ color: 0xfbbf24 }))
       );
-      rack.position.set(-obs.w * 0.12, 1.46, 0);
-      const tailMat = this.m(new THREE.MeshBasicMaterial({ color: 0xef4444 }));
-      const tlGeo = this.g(new THREE.BoxGeometry(0.06, 0.11, 0.16));
-      const tl1 = new THREE.Mesh(tlGeo, tailMat);
-      tl1.position.set(-obs.w * 0.47, 0.62, -obs.d * 0.22);
-      const tl2 = new THREE.Mesh(tlGeo, tailMat);
-      tl2.position.set(-obs.w * 0.47, 0.62, obs.d * 0.22);
-      g.add(hl1, hl2, plow, rack, tl1, tl2);
+      beacon.position.set(obs.w * 0.14, 1.56, 0);
+      g.add(hl1, hl2, plow, stL, stR, rack, beacon);
 
-      const beaconMat = this.m(new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
-      const beacon = new THREE.Mesh(this.g(new THREE.CylinderGeometry(0.11, 0.12, 0.14, 10)), beaconMat);
-      beacon.position.set(-obs.w * 0.12, 1.56, 0);
-      g.add(beacon);
-
-      const treadMat = this.m(new THREE.MeshStandardMaterial({ color: 0x2d333d, roughness: 0.95 }));
-      const treadGeo = this.g(makeChamferedBoxGeometry(obs.w * 0.96, 0.38, 0.38, 0.04, 0.1));
-      const tL = new THREE.Mesh(treadGeo, treadMat);
-      tL.position.set(0, 0, -obs.d * 0.36);
-      tL.castShadow = true;
-      const tR = new THREE.Mesh(treadGeo, treadMat);
-      tR.position.set(0, 0, obs.d * 0.36);
-      tR.castShadow = true;
-      g.add(tL, tR);
+      // Tread tracks with circular bogie road-rollers!
+      const treadGeo = this.g(makeChamferedBoxGeometry(obs.w * 0.98, 0.34, 0.36, 0.04, 0.1));
+      const rollerGeo = this.g(new THREE.CylinderGeometry(0.12, 0.12, 0.39, 8));
+      rollerGeo.rotateX(Math.PI / 2);
+      for (const side of [-1, 1]) {
+        const tread = new THREE.Mesh(treadGeo, darkSteel);
+        tread.position.set(0, 0, side * obs.d * 0.36);
+        tread.castShadow = true;
+        g.add(tread);
+        for (const rx of [-0.34, -0.11, 0.12, 0.34]) {
+          const r = new THREE.Mesh(rollerGeo, orangeBody);
+          r.position.set(obs.w * rx, 0.15, side * obs.d * 0.36);
+          g.add(r);
+        }
+      }
     } else if (obs.kind === 'cabin') {
-      // Cozy snow-dusted timber alpine A-frame gable cabin with warm windows & chimney!
-      g.add(this.createContactShadow(obs.w * 0.62, 0.38));
+      // Multi-part handcrafted alpine timber cabin: stone plinth, log walls, thick uneven snow gable, icicles, awning, cable box & VHF dish!
+      g.add(this.createContactShadow(obs.w * 0.68, 0.46));
+      const stoneMat = this.m(new THREE.MeshStandardMaterial({ color: 0x525e6e, roughness: 0.92 }));
+      const stoneBase = new THREE.Mesh(this.g(makeChamferedBoxGeometry(obs.w + 0.24, 0.28, obs.d + 0.24, 0.04, 0.08)), stoneMat);
+      stoneBase.receiveShadow = true;
+      g.add(stoneBase);
+
       const baseGeo = this.g(makeChamferedBoxGeometry(obs.w, obs.h, obs.d, 0.06, 0.08));
       const base = new THREE.Mesh(baseGeo, woodMat);
+      base.position.y = 0.22;
       base.castShadow = true;
       base.receiveShadow = true;
       g.add(base);
 
-      // Authentic overhanging triangular-prism gable roof
-      const rHalfD = obs.d * 0.64;
+      // Overhanging gable roof with thick uneven snow blanket + subtle hanging icicles!
+      const rHalfD = obs.d * 0.66;
       const rShape = new THREE.Shape();
       rShape.moveTo(-rHalfD, 0);
-      rShape.lineTo(0, 0.88);
+      rShape.lineTo(0, 0.94);
       rShape.lineTo(rHalfD, 0);
       rShape.closePath();
       const roofGeo = this.g(
         new THREE.ExtrudeGeometry(rShape, {
-          depth: obs.w + 0.38,
+          depth: obs.w + 0.48,
           bevelEnabled: true,
-          bevelThickness: 0.05,
-          bevelSize: 0.04,
-          bevelSegments: 1,
+          bevelThickness: 0.07,
+          bevelSize: 0.05,
+          bevelSegments: 2,
         })
       );
       roofGeo.rotateY(Math.PI / 2);
-      roofGeo.translate(-(obs.w + 0.38) * 0.5, obs.h - 0.08, 0);
+      roofGeo.translate(-(obs.w + 0.48) * 0.5, obs.h + 0.12, 0);
       const gable = new THREE.Mesh(roofGeo, wallCapMat);
       gable.castShadow = true;
       gable.receiveShadow = true;
       g.add(gable);
 
-      // Timber chimney
-      const chimGeo = this.g(new THREE.BoxGeometry(0.32, 0.72, 0.32));
-      const chimMat = this.m(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.75 }));
-      const chim = new THREE.Mesh(chimGeo, chimMat);
-      chim.position.set(-obs.w * 0.25, obs.h + 0.62, -obs.d * 0.14);
+      // Subtle pale-cyan icicles under front eave
+      const iceMat = this.m(new THREE.MeshBasicMaterial({ color: 0xdbeafe, transparent: true, opacity: 0.85 }));
+      for (let ix = -1; ix <= 1; ix++) {
+        const ic = new THREE.Mesh(this.g(new THREE.ConeGeometry(0.05, 0.28 + Math.abs(ix) * 0.06, 5)), iceMat);
+        ic.rotation.x = Math.PI;
+        ic.position.set(ix * obs.w * 0.32, obs.h + 0.02, rHalfD - 0.06);
+        g.add(ic);
+      }
+
+      // Brick chimney stack
+      const chimMat = this.m(new THREE.MeshStandardMaterial({ color: 0x6b4c42, roughness: 0.88 }));
+      const chim = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.36, 0.78, 0.36)), chimMat);
+      chim.position.set(-obs.w * 0.26, obs.h + 0.82, -obs.d * 0.14);
       chim.castShadow = true;
       g.add(chim);
 
+      // Warm amber window spill pools across the snow + recessed door & porch awning!
       const glowWinMat = this.m(new THREE.MeshBasicMaterial({ color: 0xffd27d }));
-      const frameMat = this.m(new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.85 }));
-      const winGeo = this.g(new THREE.PlaneGeometry(0.62, 0.42));
-      const win = new THREE.Mesh(winGeo, glowWinMat);
-      win.position.set(0.46, obs.h * 0.56, obs.d * 0.5 + 0.02);
-      const win2 = new THREE.Mesh(winGeo, glowWinMat);
-      win2.position.set(-0.52, obs.h * 0.56, obs.d * 0.5 + 0.02);
-      // Recessed timber cabin door + tiny front snow porch step + window mullions!
+      const frameMat = this.m(new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.88 }));
+      const winGeo = this.g(new THREE.PlaneGeometry(0.64, 0.44));
+      for (const wx of [-0.54, 0.54]) {
+        const win = new THREE.Mesh(winGeo, glowWinMat);
+        win.position.set(wx, obs.h * 0.56 + 0.18, obs.d * 0.5 + 0.02);
+        const mul = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.05, 0.46, 0.03)), frameMat);
+        mul.position.set(wx, obs.h * 0.56 + 0.18, obs.d * 0.5 + 0.03);
+        const spill = new THREE.Mesh(
+          this.g(new THREE.CircleGeometry(0.76, 12)),
+          this.m(new THREE.MeshBasicMaterial({ color: 0xffcf82, transparent: true, opacity: 0.24, depthWrite: false }))
+        );
+        spill.rotation.x = -Math.PI / 2;
+        spill.position.set(wx, 0.032, obs.d * 0.5 + 0.62);
+        g.add(win, mul, spill);
+      }
       const doorMesh = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.48, 0.86, 0.08)), frameMat);
-      doorMesh.position.set(-0.02, 0.43, obs.d * 0.5 + 0.01);
-      const stepMesh = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.72, 0.12, 0.34)), frameMat);
-      stepMesh.position.set(-0.02, 0.06, obs.d * 0.5 + 0.17);
-      const mGeo = this.g(new THREE.BoxGeometry(0.05, 0.44, 0.03));
-      const m1 = new THREE.Mesh(mGeo, frameMat);
-      m1.position.set(0.46, obs.h * 0.56, obs.d * 0.5 + 0.03);
-      const m2 = new THREE.Mesh(mGeo, frameMat);
-      m2.position.set(-0.52, obs.h * 0.56, obs.d * 0.5 + 0.03);
-      g.add(win, win2, doorMesh, stepMesh, m1, m2);
+      doorMesh.position.set(0, 0.55, obs.d * 0.5 + 0.02);
+      const awning = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.88, 0.08, 0.46)), stoneMat);
+      awning.position.set(0, 1.06, obs.d * 0.5 + 0.2);
+      awning.rotation.x = 0.25;
+      const cableBox = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.32, 0.42, 0.18)), stoneMat);
+      cableBox.position.set(obs.w * 0.5 + 0.08, 0.62, 0.1);
+      g.add(doorMesh, awning, cableBox);
 
-      // Tiny roof radar dish accent
+      // Mounted rotating VHF dish with tiny red aviation tip
       const mast = new THREE.Group();
-      mast.position.set(obs.w * 0.28, obs.h + 0.84, 0.14);
-      const dishGeo = this.g(new THREE.CylinderGeometry(0.42, 0.12, 0.2, 12));
-      const dish = new THREE.Mesh(dishGeo, wallCapMat);
-      dish.rotation.x = Math.PI * 0.32;
-      mast.add(dish);
+      mast.position.set(obs.w * 0.28, obs.h + 1.08, 0.14);
+      const dish = new THREE.Mesh(this.g(new THREE.CylinderGeometry(0.44, 0.12, 0.22, 12)), wallCapMat);
+      dish.rotation.x = Math.PI * 0.34;
+      const tip = new THREE.Mesh(this.g(new THREE.SphereGeometry(0.06, 6, 6)), this.m(new THREE.MeshBasicMaterial({ color: 0xef4444 })));
+      tip.position.set(0, 0.28, 0.22);
+      mast.add(dish, tip);
       g.add(mast);
       radarDishes.push(mast);
     } else if (obs.kind === 'desk') {
@@ -748,27 +891,50 @@ export class MeshFactory {
       band.position.y = obs.h * 0.65;
       g.add(band);
     } else {
-      const geo = this.g(makeChamferedBoxGeometry(obs.w, obs.h, obs.d, 0.08, 0.12));
-      const mesh = new THREE.Mesh(geo, obs.kind === 'crate' ? woodMat : coverMat);
+      // Varied olive / cedar / weathered slate military cargo pallets (ZERO identical gift-boxes!)
+      const hHash = Math.abs(Math.sin(obs.x * 12.9898 + obs.z * 78.233));
+      const paletteHex = hHash < 0.35 ? 0x6c7a62 : hHash < 0.7 ? 0x9c7b5a : 0x5d6a78;
+      const boxMat = obs.kind === 'crate'
+        ? this.m(new THREE.MeshStandardMaterial({ color: paletteHex, roughness: 0.82, metalness: 0.08 }))
+        : coverMat;
+      g.add(this.createContactShadow(Math.max(obs.w, obs.d) * 0.62, 0.44));
+      const pallet = new THREE.Mesh(
+        this.g(new THREE.BoxGeometry(obs.w + 0.12, 0.1, obs.d + 0.12)),
+        this.m(new THREE.MeshStandardMaterial({ color: 0x4b3b2e, roughness: 0.92 }))
+      );
+      pallet.position.y = 0.05;
+      g.add(pallet);
+
+      const geo = this.g(makeChamferedBoxGeometry(obs.w, obs.h * 0.92, obs.d, 0.06, 0.08));
+      const mesh = new THREE.Mesh(geo, boxMat);
+      mesh.position.y = 0.08;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       g.add(mesh);
 
-      const stripeGeo = this.g(new THREE.BoxGeometry(obs.w + 0.04, 0.16, obs.d + 0.04));
-      const stripe = new THREE.Mesh(stripeGeo, accentMat);
-      stripe.position.y = obs.h - 0.22;
-      g.add(stripe);
-
       if (obs.kind === 'crate') {
-        // Steel tension cross-straps + corner reinforcement brackets!
-        const strapMat = this.m(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.7 }));
-        const sA = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.1, obs.h + 0.02, obs.d + 0.05)), strapMat);
-        sA.position.y = obs.h * 0.5;
-        const sB = new THREE.Mesh(this.g(new THREE.BoxGeometry(obs.w + 0.05, obs.h + 0.02, 0.1)), strapMat);
-        sB.position.y = obs.h * 0.5;
-        const latch = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.22, 0.14, obs.d + 0.08)), strapMat);
-        latch.position.y = obs.h * 0.56;
-        g.add(sA, sB, latch);
+        // Irregular folded weathered tarp + stencil tape mark + snow dusting cap on top!
+        const tarpMat = this.m(new THREE.MeshStandardMaterial({ color: 0x46525e, roughness: 0.88 }));
+        const tarp = new THREE.Mesh(this.g(makeChamferedBoxGeometry(obs.w * 0.56, 0.16, obs.d * 0.74, 0.04, 0.06)), tarpMat);
+        tarp.position.set(hHash > 0.5 ? 0.18 : -0.18, obs.h * 0.92 + 0.02, 0);
+        tarp.rotation.y = (hHash - 0.5) * 0.25;
+        g.add(tarp);
+        if (theme.index === 0) {
+          const cap = new THREE.Mesh(
+            this.g(makeChamferedBoxGeometry(obs.w * 0.96, 0.12, obs.d * 0.96, 0.03, 0.08)),
+            wallCapMat
+          );
+          cap.position.y = obs.h * 0.92 + 0.06;
+          cap.receiveShadow = true;
+          g.add(cap);
+        }
+        const stencil = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.45, 0.08, 0.03)), accentMat);
+        stencil.position.set(obs.w * 0.14, obs.h * 0.52, obs.d * 0.5 + 0.01);
+        g.add(stencil);
+      } else {
+        const stripe = new THREE.Mesh(this.g(new THREE.BoxGeometry(obs.w + 0.04, 0.14, obs.d + 0.04)), accentMat);
+        stripe.position.y = obs.h - 0.24;
+        g.add(stripe);
       }
     }
 
@@ -782,12 +948,30 @@ export class MeshFactory {
     const group = new THREE.Group();
     group.position.set(vent.x, 0.02, vent.z);
 
-    const frameGeo = this.g(new THREE.CylinderGeometry(vent.radius, vent.radius + 0.14, 0.18, 24));
-    const frameMat = this.m(new THREE.MeshStandardMaterial({ color: 0x353c4a, roughness: 0.42, metalness: 0.72 }));
+    // Frost-melted wet dark concrete collar + sunken beveled octagonal industrial flange + bolted studs!
+    const wetCollar = new THREE.Mesh(
+      this.g(new THREE.CircleGeometry(vent.radius * 1.48, 24)),
+      this.m(new THREE.MeshBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.36, depthWrite: false }))
+    );
+    wetCollar.rotation.x = -Math.PI / 2;
+    wetCollar.position.y = 0.008;
+    group.add(wetCollar);
+
+    const frameGeo = this.g(new THREE.CylinderGeometry(vent.radius * 1.06, vent.radius + 0.22, 0.2, 8));
+    const frameMat = this.m(new THREE.MeshStandardMaterial({ color: 0x3d4856, roughness: 0.44, metalness: 0.68 }));
     const frame = new THREE.Mesh(frameGeo, frameMat);
-    frame.position.y = 0.04;
+    frame.position.y = 0.03;
     frame.receiveShadow = true;
     group.add(frame);
+
+    const studGeo = this.g(new THREE.CylinderGeometry(0.055, 0.055, 0.08, 6));
+    const studMat = this.m(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.4, metalness: 0.75 }));
+    for (let s = 0; s < 8; s++) {
+      const a = (s / 8) * Math.PI * 2 + Math.PI / 8;
+      const st = new THREE.Mesh(studGeo, studMat);
+      st.position.set(Math.cos(a) * vent.radius * 0.96, 0.14, Math.sin(a) * vent.radius * 0.96);
+      group.add(st);
+    }
 
     // GLSL swirling geothermal core beneath slatted louvre grate!
     const glowGeo = this.g(new THREE.CircleGeometry(vent.radius * 0.88, 28));
@@ -934,39 +1118,51 @@ export class MeshFactory {
     g.add(pad);
 
     if (prop.kind === 'pine') {
-      const trunkGeo = this.g(new THREE.CylinderGeometry(0.14, 0.22, 0.8, 7));
-      const trunkMat = this.m(new THREE.MeshStandardMaterial({ color: 0x5c4333, roughness: 0.9 }));
-      const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-      trunk.position.y = 0.4;
-      trunk.castShadow = true;
-      g.add(trunk);
-
+      // Natural asymmetric clustered spruce windbreak grove + slate boulder outcrop (no flat cones!)
+      const trunkMat = this.m(new THREE.MeshStandardMaterial({ color: 0x4f392a, roughness: 0.94 }));
       const leafMat = this.m(
         new THREE.MeshStandardMaterial({
-          color: theme.index === 0 ? 0x5b8278 : 0x456960,
-          roughness: 0.88,
+          color: theme.index === 0 ? 0x3c5a52 : 0x324d47,
+          roughness: 0.9,
+          flatShading: true,
         })
       );
-      const snowMat = this.m(new THREE.MeshStandardMaterial({ color: 0xf4f8fc, roughness: 0.9 }));
-      if (theme.index === 0) {
-        const drift = new THREE.Mesh(this.g(new THREE.CylinderGeometry(0.95, 1.28, 0.14, 9)), snowMat);
-        drift.position.y = 0.07;
-        g.add(drift);
-      }
-      for (let i = 0; i < 3; i++) {
-        const coneGeo = this.g(new THREE.ConeGeometry(1.15 - i * 0.26, 1.35 - i * 0.15, 7));
-        const cone = new THREE.Mesh(coneGeo, leafMat);
-        cone.position.y = 1.25 + i * 0.72;
-        cone.castShadow = true;
-        g.add(cone);
-
-        if (theme.index === 0 && i >= 1) {
-          const capGeo = this.g(new THREE.ConeGeometry(0.62 - i * 0.12, 0.45, 7));
-          const cap = new THREE.Mesh(capGeo, snowMat);
-          cap.position.y = 1.78 + i * 0.64;
-          g.add(cap);
+      const snowMat = this.m(new THREE.MeshStandardMaterial({ color: 0xedf4fa, roughness: 0.88, flatShading: true }));
+      const offsets: Array<[number, number, number, number]> = [
+        [0, 0, 1.05, 0.05],
+        [-0.95, 0.65, 0.74, -0.07],
+        [0.85, -0.58, 0.66, 0.06],
+      ];
+      for (const [ox, oz, sc, lean] of offsets) {
+        const tree = new THREE.Group();
+        tree.position.set(ox, 0, oz);
+        tree.scale.setScalar(sc);
+        tree.rotation.z = lean;
+        const trunk = new THREE.Mesh(this.g(new THREE.CylinderGeometry(0.11, 0.2, 0.95, 6)), trunkMat);
+        trunk.position.y = 0.48;
+        tree.add(trunk);
+        for (let i = 0; i < 4; i++) {
+          const rad = 1.12 - i * 0.22;
+          const cone = new THREE.Mesh(this.g(new THREE.ConeGeometry(rad, 1.25 - i * 0.14, 6)), leafMat);
+          cone.position.y = 1.18 + i * 0.58;
+          cone.rotation.y = i * 0.55;
+          cone.castShadow = i < 2;
+          tree.add(cone);
+          if (theme.index === 0) {
+            const cap = new THREE.Mesh(this.g(new THREE.ConeGeometry(rad * 0.74, 0.42, 6)), snowMat);
+            cap.position.y = 1.56 + i * 0.56;
+            cap.rotation.y = i * 0.55;
+            tree.add(cap);
+          }
         }
+        g.add(tree);
       }
+      // Grounded alpine slate boulder beside the spruce cluster
+      const rockMat = this.m(new THREE.MeshStandardMaterial({ color: 0x5c6876, roughness: 0.92, flatShading: true }));
+      const rock = new THREE.Mesh(this.g(new THREE.DodecahedronGeometry(0.55, 0)), rockMat);
+      rock.position.set(0.95, 0.26, 0.85);
+      rock.scale.set(1.2, 0.65, 0.95);
+      g.add(rock);
     } else if (prop.kind === 'radar_dish') {
       const baseGeo = this.g(new THREE.CylinderGeometry(0.6, 0.8, 1.1, 10));
       const baseMat = this.m(new THREE.MeshStandardMaterial({ color: theme.wallColor, roughness: 0.7 }));
@@ -1053,23 +1249,20 @@ export class MeshFactory {
       gl.position.y = 2.08;
       g.add(gl);
     } else {
-      const boxGeo = this.g(makeChamferedBoxGeometry(1.1, 1.1, 1.1, 0.06, 0.08));
-      const boxMat = this.m(new THREE.MeshStandardMaterial({ color: theme.coverColor, roughness: 0.78 }));
-      const box = new THREE.Mesh(boxGeo, boxMat);
-      box.position.y = 0;
-      box.castShadow = true;
-      // Matching iron tension straps & top rim accent so exterior crates match interior craft!
-      const strapMat = this.m(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.48, metalness: 0.65 }));
-      const sA = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.09, 1.12, 1.14)), strapMat);
-      sA.position.y = 0.55;
-      const sB = new THREE.Mesh(this.g(new THREE.BoxGeometry(1.14, 1.12, 0.09)), strapMat);
-      sB.position.y = 0.55;
-      const band = new THREE.Mesh(
-        this.g(new THREE.BoxGeometry(1.13, 0.12, 1.13)),
-        this.m(new THREE.MeshStandardMaterial({ color: theme.coverAccent, roughness: 0.55, metalness: 0.25 }))
-      );
-      band.position.y = 0.94;
-      g.add(box, sA, sB, band);
+      // Natural stratified slate rock cluster (zero floating/identical gift-boxes outside walls!)
+      const rockMat = this.m(new THREE.MeshStandardMaterial({ color: 0x5b6776, roughness: 0.94, flatShading: true }));
+      const snowMat = this.m(new THREE.MeshStandardMaterial({ color: 0xe6eff7, roughness: 0.9 }));
+      const r1 = new THREE.Mesh(this.g(new THREE.DodecahedronGeometry(0.72, 0)), rockMat);
+      r1.scale.set(1.3, 0.65, 1.0);
+      r1.position.y = 0.34;
+      const r2 = new THREE.Mesh(this.g(new THREE.DodecahedronGeometry(0.46, 0)), rockMat);
+      r2.position.set(0.62, 0.2, 0.32);
+      g.add(r1, r2);
+      if (theme.index === 0) {
+        const cap = new THREE.Mesh(this.g(new THREE.CylinderGeometry(0.55, 0.68, 0.14, 7)), snowMat);
+        cap.position.set(0, 0.72, 0);
+        g.add(cap);
+      }
     }
 
     return g;
@@ -1251,8 +1444,8 @@ export class MeshFactory {
     const cellR = new THREE.Mesh(cellGeo, darkMat);
     cellR.position.set(-0.46, 0.72, 0.14);
     const packLed = new THREE.Mesh(
-      this.g(new THREE.BoxGeometry(0.05, 0.06, 0.24)),
-      this.m(new THREE.MeshBasicMaterial({ color: baseVisorColor }))
+      this.g(new THREE.BoxGeometry(0.05, 0.12, 0.24)),
+      phaseCoreMat
     );
     packLed.position.set(-0.47, 0.84, 0);
     body.add(cellL, cellR, packLed);
