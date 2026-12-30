@@ -535,6 +535,7 @@ export class GameEngine {
     this.miniMap = new MiniMapOverlay(this.uiLayer);
 
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('keydown', this.handleMuteHotkey);
 
     // Load live animated Sector 1 Alpine Radio Village diorama behind Title Screen!
     // Load live animated Sector 1 Alpine Radio Village diorama (or DEV query sector preview!)
@@ -633,10 +634,18 @@ export class GameEngine {
     this.postPipeline.resize(w, h);
   };
 
+  private handleMuteHotkey = (e: KeyboardEvent): void => {
+    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.code === 'KeyM' && this.persistence.state.coopMode !== '2P_COOP') {
+      this.toggleMute();
+    }
+  };
+
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('keydown', this.handleMuteHotkey);
     this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
     this.input.dispose();
     this.titleOverlay.dispose();
@@ -844,7 +853,7 @@ export class GameEngine {
     this.motionGraphics.triggerSectorStinger(
       this.sectorIndex,
       sessionMode === 'BOSS_RUSH' ? 'BOSS RUSH' : sessionMode === 'TRAINING' ? 'RANGE 00' : this.theme.code,
-      this.theme.name,
+      sessionMode === 'TRAINING' ? 'DEFLECT CHAMBER' : sessionMode === 'BOSS_RUSH' ? 'GAUNTLET 01–05' : this.theme.name,
       this.theme.accentHex
     );
     this.audio.setMusicIntensity(sessionMode === 'BOSS_RUSH' ? 0.92 : 0.45);
@@ -2496,6 +2505,10 @@ export class GameEngine {
           }
         }
         if (p.deflectChain > this.maxDeflectChain) this.maxDeflectChain = p.deflectChain;
+        if (this.sessionMode === 'TRAINING' && (p.deflectChain === 3 || p.deflectChain === 5 || p.deflectChain === 10)) {
+          this.spawnFloatingLabel(p.x, 2.9, p.z, `CHAIN ×${p.deflectChain}!`, '#fef08a');
+          this.spawnParticles(p.x, 1.0, p.z, 0xfef08a, 18, 'spark');
+        }
         this.addScore(150 * p.deflectChain);
         this.hitstopTimer = 0.055;
         this.flashAlpha = 0.38;
@@ -2540,6 +2553,9 @@ export class GameEngine {
         p.stamina = Math.max(0, p.stamina - stamCost);
         if (p.stamina <= 0) {
           p.guardBreakTimer = 0.9;
+          this.shake(0.36);
+          this.input.rumble(0.75, 0.5, 180);
+          this.spawnParticles(p.x, 0.9, p.z, 0xef4444, 14, 'spark');
           this.spawnFloatingLabel(p.x, 1.9, p.z, 'GUARD BROKEN', '#ef4444');
         }
         proj.color = 0x38bdf8;

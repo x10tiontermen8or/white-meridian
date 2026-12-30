@@ -39,6 +39,7 @@ A 2.5D tilt-shift tactical roguelite survival diorama built with **Vite + TypeSc
 | Meridian Pulse | `Q` / `E` | `Q` / `E` | — |
 | Tactical Ping | `C` / `V` | `C` / `V` | — |
 | Mini-Map Radar | `Tab` | `Tab` | — |
+| Mute Audio (1P) | `M` | `M` | — |
 | Preview Sectors (Title) | `1`–`5` | `1`–`5` | — |
 | Pause / Restart | `Esc` / `P`, `R` | `Esc` / `P`, `R` | `Start`, `A` |
 
@@ -50,5 +51,5 @@ Touch devices automatically display a virtual joystick and action cluster.
 npm install
 npm run dev       # Start dev server (http://localhost:5173)
 npm run build     # Typecheck and build vendor-split production bundle
-npm test          # Run unit tests (48 tests, incl. 500-layout stress suite)
+npm test          # Run unit tests (50 tests, incl. 500-layout stress suite)
 ```

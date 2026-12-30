@@ -391,6 +391,8 @@ export class HudController {
         : '';
     const cardsHtml = choices
       .map((c, idx) => {
+        const curLv = currentStacks[c.id] ?? 0;
+        const lvHtml = curLv > 0 ? `<span class="upg-lv">LV ${curLv}→${curLv + 1}</span>` : '';
         const evolves = getPotentialSynergiesForUpgrade(currentStacks, c.id);
         const evolveHtml =
           evolves.length > 0
@@ -398,6 +400,7 @@ export class HudController {
             : '';
         return `
       <button type="button" class="upgrade-card" data-upg="${c.id}" style="--accent:${c.accent}">
+        ${lvHtml}
         <span class="upg-key">${idx + 1}</span>
         <div class="upg-icon">${getUpgradeIcon(c.icon)}</div>
         <div class="upg-name">${c.name}</div>
