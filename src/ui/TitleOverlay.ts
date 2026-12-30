@@ -38,6 +38,7 @@ export class TitleOverlay {
   private handleKey = (e: KeyboardEvent): void => {
     const tgt = e.target as HTMLElement | null;
     if (tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA')) return;
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
     if (this.root.classList.contains('hidden')) return;
     if (document.querySelector('.dossier-backdrop:not(.hidden)')) return;
     if (this.loadoutOpen) {
@@ -311,7 +312,7 @@ export class TitleOverlay {
 
     const hint = document.createElement('div');
     hint.className = 'title-hint';
-    hint.textContent = 'WASD MOVE · LMB STRIKE · RMB DEFLECT · SPACE DASH · TAB MAP';
+    hint.textContent = 'WASD MOVE · LMB STRIKE · RMB DEFLECT · SPACE DASH · Q PULSE · TAB MAP · M MUTE';
 
     this.renderLoadout();
     this.loadoutBackdrop.classList.toggle('hidden', !this.loadoutOpen);
