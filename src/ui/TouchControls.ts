@@ -36,7 +36,7 @@ export class TouchControls {
     const deflectBtn = this.makeBtn('touch-btn deflect', UI_ICONS.shield, 'DEFLECT');
     const strikeBtn = this.makeBtn('touch-btn strike', UI_ICONS.strike, 'STRIKE');
     const dashBtn = this.makeBtn('touch-btn dash', UI_ICONS.dash, 'DASH');
-    this.pulseBtn = this.makeBtn('touch-btn pulse hidden', UI_ICONS.trophy, 'PULSE');
+    this.pulseBtn = this.makeBtn('touch-btn pulse hidden', UI_ICONS.pulse, 'PULSE');
 
     cluster.append(this.pulseBtn, deflectBtn, dashBtn, strikeBtn);
     this.root.append(this.joyZone, cluster);

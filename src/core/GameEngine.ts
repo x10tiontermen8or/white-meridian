@@ -1460,6 +1460,7 @@ export class GameEngine {
       combo: this.combo,
       bestScore: this.persistence.getBestScore(this.persistence.state.runMode),
       isDarkSector: this.theme.index >= 3,
+      sessionMode: this.sessionMode,
       botStatus: !this.bot
         ? 'offline'
         : this.bot.state === 'disabled'

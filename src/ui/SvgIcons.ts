@@ -14,6 +14,7 @@ export const UI_ICONS = {
   strike: `<svg ${SVG_ATTR}><path d="M4 20L19 5"/><path d="M14 4h6v6"/><path d="M5 14l5 5"/></svg>`,
   trophy: `<svg ${SVG_ATTR}><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3"/><path d="M17 6h3v2a3 3 0 0 1-3 3"/></svg>`,
   dossier: `<svg ${SVG_ATTR}><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="16" y2="7"/><line x1="9" y1="11" x2="14" y2="11"/></svg>`,
+  pulse: `<svg ${SVG_ATTR}><circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="10.5" stroke-dasharray="3 3"/></svg>`,
 };
 
 export function getUpgradeIcon(id: UpgradeId): string {

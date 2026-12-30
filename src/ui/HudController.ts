@@ -1,4 +1,4 @@
-import type { AccessibilitySettings, GameState, RunMode, RunStats } from '../core/types';
+import type { AccessibilitySettings, GameState, RunMode, RunStats, SessionMode } from '../core/types';
 import type { UnlockEvaluation } from '../gameplay/Unlocks';
 import type { UpgradeDef } from '../gameplay/Upgrades';
 import { getPotentialSynergiesForUpgrade } from '../gameplay/Upgrades';
@@ -161,6 +161,7 @@ export class HudController {
     bestScore: number;
     isDarkSector: boolean;
     realDt: number;
+    sessionMode?: SessionMode;
     botStatus?: 'offline' | 'active' | 'intercept' | 'disabled';
     players?: Array<{
       label: string;
@@ -177,7 +178,14 @@ export class HudController {
     this.topHud.classList.toggle('hidden', !showTop);
     this.topHud.classList.toggle('dark-theme', opts.isDarkSector);
 
-    this.sectorBadge.textContent = `S0${opts.sectorIndex + 1}`;
+    const modeTag =
+      opts.sessionMode === 'DAILY'
+        ? ' · DAILY'
+        : opts.sessionMode === 'BOSS_RUSH'
+          ? ' · RUSH'
+          : '';
+    this.sectorBadge.textContent =
+      opts.sessionMode === 'TRAINING' ? 'RNG 00' : `S0${opts.sectorIndex + 1}${modeTag}`;
     const rIdx = opts.roomIndex ?? 0;
     this.roomPipsEl.innerHTML = [0, 1, 2, 3]
       .map(
