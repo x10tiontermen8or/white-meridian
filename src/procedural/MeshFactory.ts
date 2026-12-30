@@ -742,7 +742,7 @@ export class MeshFactory {
     return { group, glow, glowMat, fill };
   }
 
-  private buildBarrelMesh(barrel: BarrelDef): THREE.Group {
+  public buildBarrelMesh(barrel: BarrelDef): THREE.Group {
     const g = new THREE.Group();
     g.position.set(barrel.x, 0, barrel.z);
     g.add(this.createContactShadow(barrel.radius * 1.05));

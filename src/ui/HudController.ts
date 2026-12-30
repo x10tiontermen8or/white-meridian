@@ -593,7 +593,7 @@ export class HudController {
         ${newBestHtml}
         <div class="stats-grid">
           <div class="stat"><span>SCORE</span><strong>${Math.round(stats.score).toLocaleString()}</strong></div>
-          <div class="stat"><span>SECTOR</span><strong>0${stats.sectorReached}/05</strong></div>
+          <div class="stat"><span>${stats.sessionMode === 'ENDLESS' ? 'WAVE' : 'SECTOR'}</span><strong>${stats.sessionMode === 'ENDLESS' ? `W${String(stats.sectorReached).padStart(2, '0')}` : `0${stats.sectorReached}/05`}</strong></div>
           <div class="stat"><span>TIME</span><strong>${mins}:${secs}</strong></div>
           <div class="stat"><span>PARRIES</span><strong>${stats.perfectDeflects} (${stats.maxDeflectChain}×)</strong></div>
           ${stats.rankCode ? `<div class="stat"><span>RANK</span><strong>${stats.rankCode}</strong></div>` : ''}
@@ -601,12 +601,12 @@ export class HudController {
           ${stats.elitesSlain !== undefined ? `<div class="stat"><span>ELITES</span><strong>${stats.elitesSlain}</strong></div>` : ''}
           ${stats.peakStyleRank ? `<div class="stat"><span>STYLE</span><strong>${stats.peakStyleRank}</strong></div>` : ''}
         </div>
-        <div class="end-sector-track">${[1, 2, 3, 4, 5]
+        ${stats.sessionMode === 'ENDLESS' ? '' : `<div class="end-sector-track">${[1, 2, 3, 4, 5]
           .map(
             (n) =>
               `<span class="est-seg ${n < stats.sectorReached || stats.victory ? 'cleared' : n === stats.sectorReached ? 'reached' : ''}">S0${n}</span>`
           )
-          .join('')}</div>
+          .join('')}</div>`}
         ${
           splitBadges.length > 0
             ? `<div class="split-row">${splitBadges

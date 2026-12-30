@@ -1,5 +1,6 @@
 import type { CoopMode, LoadoutSelection, RunMode, SessionMode } from '../core/types';
 import { getDailyChallenge } from '../gameplay/DailyChallenge';
+import { getDailyBounties } from '../gameplay/Bounties';
 import {
   BOT_BEHAVIORS,
   STARTING_PERKS,
@@ -134,8 +135,19 @@ export class TitleOverlay {
     dossierBtn.type = 'button';
     dossierBtn.className = 'icon-btn ui-interactive';
     dossierBtn.setAttribute('aria-label', 'Open field dossier');
-    dossierBtn.title = 'Field Dossier & Suits';
+    const dailyLeft = getDailyBounties().filter(
+      (b) => !(state.claimedBounties ?? []).includes(b.id)
+    ).length;
+    dossierBtn.title =
+      dailyLeft > 0 ? `Field Dossier · ${dailyLeft} Daily Contract${dailyLeft > 1 ? 's' : ''} open` : 'Field Dossier & Suits';
     dossierBtn.innerHTML = UI_ICONS.dossier;
+    if (dailyLeft > 0) {
+      const pip = document.createElement('span');
+      pip.style.cssText =
+        'position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:999px;background:#f59e0b;box-shadow:0 0 6px #f59e0b;';
+      dossierBtn.style.position = 'relative';
+      dossierBtn.appendChild(pip);
+    }
     dossierBtn.onclick = () => this.cb.onOpenDossier();
 
     const unlockBtn = document.createElement('button');

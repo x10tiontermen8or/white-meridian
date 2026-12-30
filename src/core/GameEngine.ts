@@ -240,6 +240,7 @@ export class GameEngine {
   private coopTetherLine: THREE.Line | null = null;
   private lowStamWarnCooldown = [0, 0];
   private overclockTimers = [0, 0];
+  private shrineTickTimer = 0;
   private pendingBarrelBlasts: Array<{ barrel: BarrelEntity; timer: number }> = [];
   private flashTint = 'rgba(255, 255, 255, 0.85)';
   private fpsEma = 60;
@@ -2078,6 +2079,15 @@ export class GameEngine {
         const res = stepSignalShrine(this.signalShrine, dt, this.players);
         this.shrineVisual.fill.scale.setScalar(Math.max(0.01, this.signalShrine.progress));
         this.shrineVisual.ringMat.opacity = res.capturing ? 0.95 : 0.55 + Math.sin(this.elapsedSeconds * 4) * 0.15;
+        if (res.capturing) {
+          this.shrineTickTimer += realDt;
+          if (this.shrineTickTimer >= 0.28) {
+            this.shrineTickTimer = 0;
+            this.audio.playShrineTick(this.signalShrine.progress);
+          }
+        } else {
+          this.shrineTickTimer = 0;
+        }
         if (res.claimedNow) {
           this.addScore(450);
           for (const pl of this.players) {
@@ -2883,6 +2893,7 @@ export class GameEngine {
           const wasActive = (this.overclockTimers[p.id] ?? 0) > 0;
           this.overclockTimers[p.id] = 2.6;
           if (!wasActive) {
+            this.audio.playOverclockSurge();
             this.spawnShockwave(p.x, p.z, 3.8, 0xfef08a, 0.4);
             this.spawnFloatingLabel(p.x, 2.75, p.z, 'OVERCLOCK!', '#fef08a');
           }
@@ -3373,6 +3384,19 @@ export class GameEngine {
       isEndlessBossWave(wave) ? '#f43f5e' : '#38bdf8'
     );
     this.spawnShockwave(br.centerX, br.centerZ, 12, isEndlessBossWave(wave) ? 0xf43f5e : 0x38bdf8, 0.55);
+    const liveBarrels = this.barrels.filter((b) => !b.exploded && b.roomIndex === br.index).length;
+    if (wave >= 2 && wave % 2 === 0 && liveBarrels < 2) {
+      const ang = this.rng.range(0, Math.PI * 2);
+      const bx = br.centerX + Math.cos(ang) * 5.2;
+      const bz = br.centerZ + Math.sin(ang) * 5.2;
+      const kind: 'fuel' | 'cryo' = wave % 4 === 0 ? 'cryo' : 'fuel';
+      const bId = `end_b_${wave}`;
+      const def = { id: bId, kind, x: bx, z: bz, radius: 0.48, roomIndex: br.index };
+      this.barrels.push({ ...def, hp: 20, exploded: false });
+      const bMesh = this.meshFactory.buildBarrelMesh(def);
+      this.entityGroup.add(bMesh);
+      this.barrelMeshes.set(bId, bMesh);
+    }
   }
 
   private openSectorClearCard(): void {
@@ -3430,7 +3454,7 @@ export class GameEngine {
       seedCode: this.seedCode,
       seedNumber: this.runSeed,
       score: Math.round(this.score),
-      sectorReached: this.sectorIndex + 1,
+      sectorReached: this.sessionMode === 'ENDLESS' ? this.endlessWave : this.sectorIndex + 1,
       elapsedSeconds: this.elapsedSeconds,
       kills: this.totalKills,
       perfectDeflects: this.totalPerfectDeflects,

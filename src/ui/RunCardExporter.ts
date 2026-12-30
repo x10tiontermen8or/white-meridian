@@ -62,8 +62,14 @@ export function exportRunCardPng(stats: RunStats): void {
     .filter(Boolean)
     .join(' · ');
   const mutLabel = stats.mutator ? ` · ${stats.mutator.toUpperCase().replace('_', ' ')}` : '';
+  const stageLabel =
+    stats.sessionMode === 'ENDLESS'
+      ? `ENDLESS · WAVE ${String(stats.sectorReached).padStart(2, '0')}`
+      : stats.sessionMode === 'BOSS_RUSH'
+        ? `BOSS RUSH · 0${stats.sectorReached}/05`
+        : `0${stats.sectorReached}/05${mutLabel}`;
   const rows: Array<[string, string]> = [
-    ['SECTOR', `0${stats.sectorReached}/05${mutLabel}`],
+    [stats.sessionMode === 'ENDLESS' ? 'MODE / WAVE' : 'SECTOR', stageLabel],
     ['TIME', `${mins}:${secs}${splits ? `  (${splits})` : ''}`],
     ['PARRIES / STYLE', `${stats.perfectDeflects} (×${stats.maxDeflectChain}) · PEAK ${stats.peakStyleRank ?? 'D'}`],
     ['ELITES / EMP', `${stats.elitesSlain ?? 0} ELITES · ${stats.empOverrides ?? 0} EMP · ${stats.logsCollected ?? 0}/10 LOGS`],
