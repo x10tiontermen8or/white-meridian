@@ -78,9 +78,6 @@ export class TitleOverlay {
       const idx = (order.indexOf(this.persistence.state.coopMode) + 1) % order.length;
       this.cb.onCoopChange(order[idx]);
       this.render();
-    } else if ((e.key === 'm' || e.key === 'M') && !e.repeat) {
-      e.preventDefault();
-      this.cb.onToggleMute();
     }
   };
 
