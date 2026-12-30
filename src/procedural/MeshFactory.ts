@@ -416,6 +416,51 @@ export class MeshFactory {
           cm.receiveShadow = true;
           group.add(cm);
         }
+      } else if (theme.index === 2) {
+        // Sector 3 Listening Silo Ring parity: weathered dam apron lip & slanted concrete spillway chutes!
+        const apronMat = this.m(new THREE.MeshStandardMaterial({ color: 0x627082, roughness: 0.88 }));
+        const chuteMat = this.m(new THREE.MeshStandardMaterial({ color: 0x455263, roughness: 0.82, flatShading: true }));
+        const lip = new THREE.Mesh(this.g(makeChamferedBoxGeometry(room.width + 3.25, 0.34, room.depth + 3.25, 0.08, 0.25)), apronMat);
+        lip.position.set(room.centerX, -0.34, room.centerZ);
+        lip.receiveShadow = true;
+        group.add(lip);
+        for (const side of [-1, 1]) {
+          for (const zFrac of [-0.28, 0.28]) {
+            const chute = new THREE.Mesh(this.g(makeChamferedBoxGeometry(2.6, 2.4, 3.2, 0.06, 0.1)), chuteMat);
+            chute.position.set(room.centerX + side * (room.width * 0.5 + 2.05), -1.65, room.centerZ + room.depth * zFrac);
+            chute.rotation.z = side * -0.42;
+            chute.receiveShadow = true;
+            group.add(chute);
+          }
+        }
+        // Subtle north-wall floodlight gantry bar with muted coral warning marker
+        const gantry = new THREE.Mesh(this.g(new THREE.BoxGeometry(room.width * 0.42, 0.16, 0.2)), chuteMat);
+        gantry.position.set(room.centerX, 2.55, room.centerZ - room.depth * 0.5 - 0.5);
+        const gLight = new THREE.Mesh(
+          this.g(new THREE.BoxGeometry(1.1, 0.1, 0.14)),
+          this.m(new THREE.MeshBasicMaterial({ color: 0xffb347 }))
+        );
+        gLight.position.set(room.centerX, 2.46, room.centerZ - room.depth * 0.5 - 0.38);
+        group.add(gantry, gLight);
+      } else if (theme.index === 4) {
+        // Sector 5 Signal Vault parity: beveled obsidian apron, 4 floating anchor piers & molten fissure seams!
+        const obsMat = this.m(new THREE.MeshStandardMaterial({ color: 0x2b2434, roughness: 0.48, metalness: 0.45 }));
+        const fissureMat = this.m(new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.72 }));
+        const lip = new THREE.Mesh(this.g(makeChamferedBoxGeometry(room.width + 3.2, 0.36, room.depth + 3.2, 0.08, 0.18)), obsMat);
+        lip.position.set(room.centerX, -0.36, room.centerZ);
+        lip.receiveShadow = true;
+        group.add(lip);
+        for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          const pier = new THREE.Mesh(this.g(makeChamferedBoxGeometry(2.1, 5.2, 2.1, 0.08, 0.16)), obsMat);
+          pier.position.set(room.centerX + sx * (room.width * 0.5 + 2.4), -3.2, room.centerZ + sz * (room.depth * 0.5 + 2.4));
+          group.add(pier);
+          const seam = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.14, 3.6, 2.18)), fissureMat);
+          seam.position.set(room.centerX + sx * (room.width * 0.5 + 2.4), -2.4, room.centerZ + sz * (room.depth * 0.5 + 2.4));
+          group.add(seam);
+        }
+        const rimGlow = new THREE.Mesh(this.g(new THREE.BoxGeometry(room.width + 0.9, 0.12, room.depth + 0.9)), fissureMat);
+        rimGlow.position.set(room.centerX, -2.05, room.centerZ);
+        group.add(rimGlow);
       }
 
       const floorGeo = this.g(new THREE.BoxGeometry(room.width + 0.6, 0.12, room.depth + 0.6));

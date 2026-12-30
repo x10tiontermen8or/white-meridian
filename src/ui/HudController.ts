@@ -705,8 +705,20 @@ export class HudController {
           : ''
       : '';
 
+    const endingId = stats.victory ? storyOutcome?.ending?.id ?? '' : '';
+    const endingClass = endingId ? `ending-${endingId}` : '';
+    const endingCrest =
+      endingId === 'white_silence'
+        ? '<svg class="ending-crest" viewBox="0 0 64 64" width="38" height="38" aria-hidden="true"><path d="M32 6 L52 32 L32 58 L12 32 Z" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="32" cy="32" r="5" fill="currentColor"/></svg>'
+        : endingId === 'two_voices'
+          ? '<svg class="ending-crest" viewBox="0 0 64 64" width="38" height="38" aria-hidden="true"><circle cx="24" cy="32" r="14" fill="none" stroke="#38bdf8" stroke-width="3"/><circle cx="40" cy="32" r="14" fill="none" stroke="#fb7185" stroke-width="3"/></svg>'
+          : endingId === 'second_broadcast'
+            ? '<svg class="ending-crest" viewBox="0 0 64 64" width="38" height="38" aria-hidden="true"><circle cx="32" cy="32" r="24" fill="none" stroke="#f59e0b" stroke-width="2.5"/><circle cx="32" cy="32" r="14" fill="none" stroke="#f43f5e" stroke-width="3"/><circle cx="32" cy="32" r="5" fill="#fef08a"/></svg>'
+            : '';
+
     this.modalLayer.innerHTML = `
-      <div class="modal-card wide ui-interactive">
+      <div class="modal-card wide ui-interactive ${endingClass}">
+        ${endingCrest}
         <div class="modal-eyebrow">${stats.runMode === 'PURE_SKILL' ? 'PURE SKILL' : 'STANDARD'} · SEED ${stats.seedCode}</div>
         <h2 class="modal-title ${stats.victory ? 'victory-tint' : ''}">${stats.victory ? (storyOutcome?.ending?.title ?? 'BROADCAST TERMINATED') : 'SIGNAL LOST'}</h2>
         ${newBestHtml}

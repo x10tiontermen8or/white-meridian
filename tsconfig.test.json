@@ -16,6 +16,7 @@
     "src/core/StateMachine.ts",
     "src/core/types.ts",
     "src/procedural/SectorGenerator.ts",
+    "src/procedural/SectorThemes.ts",
     "src/gameplay/Combat.ts",
     "src/gameplay/CharacterLore.ts",
     "src/gameplay/Achievements.ts",
@@ -26,6 +27,7 @@
     "src/gameplay/Persistence.ts",
     "src/gameplay/Entities.ts",
     "src/ai/EnemyAI.ts",
+    "src/ai/BossAI.ts",
     "src/ai/KestrelBotAI.ts",
     "tests/**/*.ts"
   ]

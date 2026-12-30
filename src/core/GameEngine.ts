@@ -29,6 +29,7 @@ import { DioramaPropsEnhancer } from '../procedural/DioramaPropsEnhancer';
 import { FootprintSystem } from '../procedural/FootprintSystem';
 import { DynamicSnowCanvas } from '../procedural/DynamicSnowCanvas';
 import { WeaponSlashFX } from '../procedural/WeaponSlashFX';
+import { ChainBoltFX } from '../procedural/ChainBoltFX';
 import { ProjectileTrailSystem } from '../procedural/ProjectileTrailSystem';
 import { animateBossRig } from '../procedural/BossAnimator';
 import { createSignalSurgeState, stepSignalSurge } from '../gameplay/SignalSurge';
@@ -248,6 +249,7 @@ export class GameEngine {
   private footprints: FootprintSystem;
   private snowTrails: DynamicSnowCanvas;
   private slashFx: WeaponSlashFX;
+  private chainBolts: ChainBoltFX;
   private projTrails: ProjectileTrailSystem;
   private signalSurge = createSignalSurgeState();
   private parryGlintCooldown = 0;
@@ -460,6 +462,8 @@ export class GameEngine {
     this.scene.add(this.snowTrails.mesh);
     this.slashFx = new WeaponSlashFX();
     this.scene.add(this.slashFx.group);
+    this.chainBolts = new ChainBoltFX();
+    this.scene.add(this.chainBolts.group);
     this.projTrails = new ProjectileTrailSystem();
     this.scene.add(this.projTrails.group);
 
@@ -812,6 +816,7 @@ export class GameEngine {
     this.footprints.dispose();
     this.snowTrails.dispose();
     this.slashFx.dispose();
+    this.chainBolts.dispose();
     this.projTrails.clear();
     this.ghostMesh.geometry.dispose();
     (this.ghostMesh.material as THREE.Material).dispose();
@@ -1238,6 +1243,7 @@ export class GameEngine {
     this.dioramaProps.clear();
     this.footprints.clear();
     this.slashFx.clear();
+    this.chainBolts.clear();
     this.projTrails.clear();
     this.meshFactory.dispose();
     this.texFactory.dispose();
@@ -2116,6 +2122,7 @@ export class GameEngine {
     this.dioramaProps.update(realDt, this.boss?.active ? 0.55 + this.boss.phase * 0.25 : 0.35);
     this.footprints.update(dt);
     this.slashFx.update(realDt);
+    this.chainBolts.update(realDt);
     for (const pl of this.players) {
       if (!pl.downed && pl.hp > 0) {
         this.footprints.trackEntity(`p_${pl.id}`, pl.x, pl.z, pl.vx, pl.vz, 1.0, 0.72);
@@ -2496,6 +2503,17 @@ export class GameEngine {
         this.hitstopTimer = Math.max(this.hitstopTimer, 0.075);
         this.flareWash = 0.72;
         this.impactFramePulse = 1.0;
+        for (let k = 0; k < 4; k++) {
+          const ang = (k / 4) * Math.PI * 2 + this.elapsedSeconds;
+          this.chainBolts.spawn(
+            this.boss.x,
+            this.boss.z,
+            this.boss.x + Math.cos(ang) * 5.2,
+            this.boss.z + Math.sin(ang) * 5.2,
+            this.boss.phase >= 3 ? 0xf43f5e : 0xfef08a,
+            1.4
+          );
+        }
         this.flareLight.position.set(this.boss.x, 5.2, this.boss.z);
         this.flareLight.color.setHex(this.boss.phase >= 3 ? 0xf43f5e : 0xf59e0b);
         this.flareLight.intensity = 6.8;
@@ -2952,6 +2970,8 @@ export class GameEngine {
             this.checkAchievements({ stealthKillJustNow: true });
           } else if (back) {
             this.spawnFloatingLabel(e.x, 2.55, e.z, 'BACKSTAB!', '#34d399');
+            this.cameraRig.addZoomPunch(0.52);
+            this.impactFramePulse = Math.max(this.impactFramePulse, 0.55);
           }
         }
         this.spawnParticles(e.x, 0.85, e.z, isFinisher ? 0xfbbf24 : vane.bladeColor, isFinisher ? 12 : 7, 'spark');
@@ -3510,12 +3530,27 @@ export class GameEngine {
     this.audio.playBossDefeatChord();
     this.audio.playExplosion();
     this.hitstopTimer = 0.08;
+    this.impactFramePulse = 1.0;
+    this.flareWash = 0.82;
+    this.cameraRig.addZoomPunch(1.05);
     this.flashTint = 'rgba(255, 255, 255, 0.85)';
     this.flashAlpha = 0.6;
     this.shake(0.95);
     this.spawnShockwave(this.boss.x, this.boss.z, 8.5, 0xfbbf24, 0.72);
-    this.destructibles.spawnRubble(this.boss.x, 1.4, this.boss.z, 0xf59e0b, 18);
-    this.spawnParticles(this.boss.x, 1.4, this.boss.z, 0xf59e0b, 38, 'shard');
+    this.spawnShockwave(this.boss.x, this.boss.z, 12.5, 0xffffff, 0.42);
+    for (let k = 0; k < 5; k++) {
+      const ang = (k / 5) * Math.PI * 2;
+      this.chainBolts.spawn(
+        this.boss.x,
+        this.boss.z,
+        this.boss.x + Math.cos(ang) * 6.8,
+        this.boss.z + Math.sin(ang) * 6.8,
+        0xfef08a,
+        1.5
+      );
+    }
+    this.destructibles.spawnRubble(this.boss.x, 1.4, this.boss.z, 0xf59e0b, 22);
+    this.spawnParticles(this.boss.x, 1.4, this.boss.z, 0xf59e0b, 46, 'shard');
     if (this.bossRig) {
       this.bossRig.root.visible = false;
       if (this.bossRig.partnerGroup) this.bossRig.partnerGroup.visible = false;
@@ -4324,6 +4359,7 @@ export class GameEngine {
                 (o) => o.id !== e.id && o.roomIndex === this.currentRoomIndex && o.hp > 0 && Math.hypot(o.x - e.x, o.z - e.z) < 9
               );
               if (next) {
+                this.chainBolts.spawn(e.x, e.z, next.x, next.z, 0xfef08a, 0.92);
                 const spd = Math.hypot(proj.vx, proj.vz);
                 const ang = Math.atan2(next.z - proj.z, next.x - proj.x);
                 proj.vx = Math.cos(ang) * spd;
