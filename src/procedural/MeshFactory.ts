@@ -11,6 +11,7 @@ import type {
 } from '../core/types';
 import type { SectorTheme } from './SectorThemes';
 import { TextureFactory } from './TextureFactory';
+import { batchStaticGroup } from './StaticBatcher';
 import { createResonanceShieldMaterial } from '../shaders/ResonanceShieldShader';
 import {
   createDiegeticPlayerRingMaterial,
@@ -576,6 +577,22 @@ export class MeshFactory {
     return { group, obstacleMeshes, ventMeshes, barrelMeshes, radarDishes, shaderMaterials };
   }
 
+  /**
+   * Batches ALL static room geometry + exterior props + static shadow decals across the entire sector!
+   */
+  batchSectorStatic(
+    sectorGroup: THREE.Group,
+    excludeObjects: Set<THREE.Object3D>,
+    keepSeparateGroups: Set<THREE.Object3D>
+  ): number {
+    return batchStaticGroup(sectorGroup, {
+      excludeObjects,
+      keepSeparateGroups,
+      outGeos: this.geometries,
+      outMats: this.materials,
+    });
+  }
+
   private buildObstacleMesh(
     obs: ObstacleBox,
     theme: SectorTheme,
@@ -913,23 +930,29 @@ export class MeshFactory {
       g.add(mesh);
 
       if (obs.kind === 'crate') {
-        // Irregular folded weathered tarp + stencil tape mark + snow dusting cap on top!
+        // Irregular folded weathered tarp + stencil tape mark + snow dusting cap on top (zero coplanar faces!)
+        const lidTop = 0.08 + obs.h * 0.92;
         const tarpMat = this.m(new THREE.MeshStandardMaterial({ color: 0x46525e, roughness: 0.88 }));
-        const tarp = new THREE.Mesh(this.g(makeChamferedBoxGeometry(obs.w * 0.56, 0.16, obs.d * 0.74, 0.04, 0.06)), tarpMat);
-        tarp.position.set(hHash > 0.5 ? 0.18 : -0.18, obs.h * 0.92 + 0.02, 0);
-        tarp.rotation.y = (hHash - 0.5) * 0.25;
-        g.add(tarp);
         if (theme.index === 0) {
           const cap = new THREE.Mesh(
-            this.g(makeChamferedBoxGeometry(obs.w * 0.96, 0.12, obs.d * 0.96, 0.03, 0.08)),
+            this.g(makeChamferedBoxGeometry(obs.w * 0.97, 0.09, obs.d * 0.97, 0.025, 0.08)),
             wallCapMat
           );
-          cap.position.y = obs.h * 0.92 + 0.06;
+          cap.position.y = lidTop - 0.005;
           cap.receiveShadow = true;
           g.add(cap);
         }
-        const stencil = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.45, 0.08, 0.03)), accentMat);
-        stencil.position.set(obs.w * 0.14, obs.h * 0.52, obs.d * 0.5 + 0.01);
+        const tarp = new THREE.Mesh(
+          this.g(makeChamferedBoxGeometry(obs.w * 0.54, theme.index === 0 ? 0.19 : 0.14, obs.d * 0.72, 0.035, 0.06)),
+          tarpMat
+        );
+        tarp.position.set(hHash > 0.5 ? 0.18 : -0.18, lidTop + (theme.index === 0 ? 0.015 : 0.004), 0);
+        tarp.rotation.y = (hHash - 0.5) * 0.25;
+        tarp.castShadow = true;
+        tarp.receiveShadow = true;
+        g.add(tarp);
+        const stencil = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.45, 0.08, 0.024)), accentMat);
+        stencil.position.set(obs.w * 0.14, obs.h * 0.52, obs.d * 0.5 + 0.022);
         g.add(stencil);
       } else {
         const stripe = new THREE.Mesh(this.g(new THREE.BoxGeometry(obs.w + 0.04, 0.14, obs.d + 0.04)), accentMat);

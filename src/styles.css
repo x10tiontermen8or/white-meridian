@@ -428,7 +428,7 @@ body {
   letter-spacing: 0.14em;
   border: none;
   box-shadow: none;
-  text-shadow: 0 1px 4px rgba(255, 255, 255, 0.9);
+  text-shadow: 0 1px 6px rgba(255, 255, 255, 0.94), 0 0 12px rgba(255, 255, 255, 0.65);
 }
 
 .hud-sector {
@@ -458,6 +458,7 @@ body {
   background: transparent;
   box-shadow: none;
   color: #162436;
+  filter: drop-shadow(0 1px 3px rgba(255, 255, 255, 0.9));
 }
 
 .hud-top .icon-btn.sm:hover {
@@ -470,6 +471,7 @@ body {
   color: #f1f5f9;
   border: none;
   box-shadow: none;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.85));
 }
 
 .hud-top.dark-theme .icon-btn.sm:hover {

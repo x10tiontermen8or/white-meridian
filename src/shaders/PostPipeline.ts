@@ -29,6 +29,7 @@ export class PostPipeline {
   private dioramaPass: ShaderPass | null = null;
   private enabled = true;
   private quality: 'high' | 'balanced' | 'fast' = 'high';
+  public lastDrawCalls = 0;
 
   constructor(
     renderer: THREE.WebGLRenderer,
@@ -38,6 +39,7 @@ export class PostPipeline {
     height: number
   ) {
     this.renderer = renderer;
+    this.renderer.info.autoReset = false;
     try {
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const rt = new THREE.WebGLRenderTarget(
@@ -79,6 +81,7 @@ export class PostPipeline {
   }
 
   render(scene: THREE.Scene, camera: THREE.Camera, u: PostFrameUniforms): void {
+    this.renderer.info.reset();
     if (this.quality !== 'fast' && this.enabled && this.composer && this.dioramaPass) {
       this.dioramaPass.uniforms.uTime.value = u.time;
       this.dioramaPass.uniforms.uSlowFactor.value = u.slowFactor;
@@ -91,12 +94,15 @@ export class PostPipeline {
       this.dioramaPass.uniforms.uMotionBlurStrength.value = u.motionBlurStrength;
       this.dioramaPass.uniforms.uLetterbox.value = u.letterbox;
       this.composer.render();
+      this.lastDrawCalls = this.renderer.info.render.calls;
       return;
     }
     this.renderer.render(scene, camera);
+    this.lastDrawCalls = this.renderer.info.render.calls;
   }
 
   dispose(): void {
+    this.renderer.info.autoReset = true;
     this.composer?.dispose();
     this.composer = null;
   }

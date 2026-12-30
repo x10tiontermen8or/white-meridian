@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { RoomDef } from '../core/types';
 import type { SectorTheme } from './SectorThemes';
+import { batchStaticGroup } from './StaticBatcher';
 
 function makeHelipadTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -500,6 +501,24 @@ export class DioramaPropsEnhancer {
         this.group.add(ray);
       }
     }
+
+    // Batch static architectural micro-props (planters, cooling fins, mullions, monoliths) cleanly!
+    const excludeObjects = new Set<THREE.Object3D>([
+      ...this.spinners.map((s) => s.obj),
+      ...this.steamRings.map((s) => s.mesh),
+      ...this.signalRings.map((s) => s.mesh),
+      ...this.gliders.map((s) => s.mesh),
+      ...this.flags.map((s) => s.mesh),
+      ...this.satellites.map((s) => s.mesh),
+      ...this.motes.map((s) => s.mesh),
+    ]);
+    const excludeMaterials = new Set<THREE.Material>(this.pulsingMats.map((p) => p.mat));
+    batchStaticGroup(this.group, {
+      excludeObjects,
+      excludeMaterials,
+      outGeos: this.geometries,
+      outMats: this.materials,
+    });
   }
 
   update(realDt: number, intensity = 0.5): void {

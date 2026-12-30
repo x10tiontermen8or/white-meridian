@@ -148,7 +148,9 @@ import { TouchControls } from '../ui/TouchControls';
 import { TutorialCues, type TutorialCueStatus } from '../ui/TutorialCues';
 
 interface ActiveParticle {
-  mesh: THREE.Mesh;
+  x: number;
+  y: number;
+  z: number;
   vx: number;
   vy: number;
   vz: number;
@@ -156,6 +158,7 @@ interface ActiveParticle {
   maxLife: number;
   gravity: number;
   scale0: number;
+  color: THREE.Color;
   kind: 'spark' | 'smoke' | 'shard' | 'ghost' | 'ambient';
 }
 
@@ -370,6 +373,12 @@ export class GameEngine {
   private botAimLine: THREE.Line | null = null;
 
   private particles: ActiveParticle[] = [];
+  private particleMesh: THREE.InstancedMesh;
+  private particleMat: THREE.MeshBasicMaterial;
+  private tmpMat4 = new THREE.Matrix4();
+  private tmpQuat = new THREE.Quaternion();
+  private tmpScale = new THREE.Vector3();
+  private tmpColor = new THREE.Color();
   private shockwaves: ActiveShockwave[] = [];
   private decals: ActiveDecal[] = [];
   private floatingLabels: ActiveFloatingLabel[] = [];
@@ -450,6 +459,14 @@ export class GameEngine {
     this.scene.add(this.slashFx.group);
     this.projTrails = new ProjectileTrailSystem();
     this.scene.add(this.projTrails.group);
+
+    this.particleMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    this.particleMesh = new THREE.InstancedMesh(this.sparkGeo, this.particleMat, MAX_PARTICLES);
+    this.particleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.particleMesh.frustumCulled = false;
+    this.particleMesh.count = 0;
+    this.particleMesh.setColorAt(0, this.tmpColor.setHex(0xffffff));
+    this.scene.add(this.particleMesh);
 
     // Translucent cyan ghost replay silhouette racing along your best run's path!
     this.ghostMesh = new THREE.Mesh(
@@ -613,7 +630,11 @@ export class GameEngine {
         if (next.graphicsQuality) {
           this.postPipeline.setQuality(next.graphicsQuality);
         }
-        this.hud.setFpsReadout(Boolean(this.persistence.state.settings.showFps), this.fpsEma);
+        this.hud.setFpsReadout(
+          this.devMetricsVisible || Boolean(this.persistence.state.settings.showFps),
+          this.fpsEma,
+          this.postPipeline.lastDrawCalls
+        );
         this.audio.playUiClick();
       },
       onOpenDossier: () => {
@@ -755,7 +776,11 @@ export class GameEngine {
     } else if (e.code === 'F3') {
       e.preventDefault();
       this.devMetricsVisible = !this.devMetricsVisible;
-      this.hud.setFpsReadout(this.devMetricsVisible, this.fpsEma, this.renderer.info.render.calls);
+      this.hud.setFpsReadout(
+        this.devMetricsVisible || Boolean(this.persistence.state.settings.showFps),
+        this.fpsEma,
+        this.postPipeline.lastDrawCalls
+      );
     }
   };
 
@@ -801,6 +826,8 @@ export class GameEngine {
     this.aimReticleMat.dispose();
     this.meshFactory.dispose();
     this.texFactory.dispose();
+    this.particleMesh.dispose();
+    this.particleMat.dispose();
     this.sparkGeo.dispose();
     this.projSphereGeo.dispose();
     this.projRailGeo.dispose();
@@ -1084,10 +1111,8 @@ export class GameEngine {
     this.clearGroup(this.projGroup);
     this.clearGroup(this.fxGroup);
 
-    for (const p of this.particles) {
-      (p.mesh.material as THREE.Material).dispose();
-    }
     this.particles.length = 0;
+    this.particleMesh.count = 0;
     for (const sw of this.shockwaves) {
       (sw.mesh.material as THREE.Material).dispose();
     }
@@ -1345,6 +1370,30 @@ export class GameEngine {
     for (const prop of this.layout.props) {
       this.sectorGroup.add(this.meshFactory.buildPropMesh(prop, this.theme, this.radarDishes));
     }
+
+    // Batch ALL static geometry across all rooms + exterior spruce groves, boulders, dishes & decals in one pass!
+    const staticExclude = new Set<THREE.Object3D>(this.radarDishes);
+    for (const v of this.ventMeshes.values()) {
+      staticExclude.add(v.glow);
+      staticExclude.add(v.fill);
+    }
+    for (const dm of this.loreMeshes.values()) staticExclude.add(dm.group);
+    for (const em of this.empMeshes.values()) staticExclude.add(em.group);
+    for (const d of this.doors) {
+      staticExclude.add(d.leftLeaf);
+      staticExclude.add(d.rightLeaf);
+      if (d.leftLeaf.parent) staticExclude.add(d.leftLeaf.parent);
+    }
+    const staticKeepSeparate = new Set<THREE.Object3D>(this.barrelMeshes.values());
+    for (const room of this.layout.rooms) {
+      for (const obs of room.obstacles) {
+        if (obs.destructible || obs.dynamicY !== undefined) {
+          const og = this.obstacleMeshes.get(obs.id);
+          if (og) staticKeepSeparate.add(og);
+        }
+      }
+    }
+    this.meshFactory.batchSectorStatic(this.sectorGroup, staticExclude, staticKeepSeparate);
 
     // Wayfinding meridian beacon chevron (points north when room is cleared!)
     const chevGeo = new THREE.ConeGeometry(0.55, 1.15, 3);
@@ -1841,9 +1890,9 @@ export class GameEngine {
       if (this.fpsUiTimer >= 0.35) {
         this.fpsUiTimer = 0;
         this.hud.setFpsReadout(
-          this.devMetricsVisible,
+          this.devMetricsVisible || Boolean(this.persistence.state.settings.showFps),
           this.fpsEma,
-          this.renderer.info.render.calls
+          this.postPipeline.lastDrawCalls
         );
       }
     }
@@ -3358,6 +3407,7 @@ export class GameEngine {
     this.destructibles.spawnRubble(e.x, 0.75, e.z, 0x64748b, 7);
     this.spawnParticles(e.x, 0.72, e.z, 0xfbbf24, 16, 'spark');
     this.spawnDecal(e.x, e.z, 0.75, 'scorch', Math.random() * Math.PI * 2);
+    this.snowTrails.stampScorch(e.x, e.z, 9);
     this.spawnShockwave(e.x, e.z, 1.8, 0xf97316, 0.25);
   }
 
@@ -3858,6 +3908,13 @@ export class GameEngine {
       if (isInsideRoom(room, lead.x, lead.z, 0.2)) {
         if (room.index !== this.currentRoomIndex) {
           this.currentRoomIndex = room.index;
+          this.snowTrails.configureRoom(
+            room.centerX,
+            room.centerZ,
+            room.width,
+            room.depth,
+            this.theme.index === 0
+          );
         }
         break;
       }
@@ -4459,6 +4516,7 @@ export class GameEngine {
     this.spawnShockwave(b.x, b.z, radius, color, 0.38);
     this.spawnParticles(b.x, 0.7, b.z, color, 24, 'shard');
     this.spawnDecal(b.x, b.z, 1.85, b.kind === 'cryo' ? 'frost' : 'scorch', 0);
+    if (b.kind !== 'cryo') this.snowTrails.stampScorch(b.x, b.z, 18);
     // Persistent interactive cryo-frost or fuel-burn pool rewarding positional combat!
     const poolKind = b.kind === 'cryo' ? 'frost' : 'burn';
     const poolGeo = new THREE.CircleGeometry(radius * 0.72, 24);
@@ -4795,6 +4853,9 @@ export class GameEngine {
   private syncEnemyVisual(e: EnemyEntity): void {
     const rig = this.enemyRigs.get(e.id);
     if (!rig) return;
+    const nearRoom = Math.abs(e.roomIndex - this.currentRoomIndex) <= 1;
+    rig.root.visible = nearRoom;
+    if (!nearRoom) return;
     rig.root.position.set(e.x, e.y, e.z);
     rig.body.rotation.y = -e.facing;
     animateEnemyBody(
@@ -4999,21 +5060,15 @@ export class GameEngine {
   ): void {
     for (let i = 0; i < count; i++) {
       if (this.particles.length >= MAX_PARTICLES) {
-        const old = this.particles.shift()!;
-        this.fxGroup.remove(old.mesh);
-        (old.mesh.material as THREE.Material).dispose();
+        this.particles.shift();
       }
-      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92 });
-      const mesh = new THREE.Mesh(this.sparkGeo, mat);
       const scale0 = kind === 'shard' ? 1.4 : kind === 'ghost' ? 2.4 : kind === 'smoke' ? 2.0 : 0.9;
-      mesh.scale.setScalar(scale0);
-      mesh.position.set(x, y, z);
-      this.fxGroup.add(mesh);
-
       const ang = Math.random() * Math.PI * 2;
       const spd = kind === 'ghost' ? 0.1 : kind === 'smoke' ? 0.8 + Math.random() * 1.2 : 2.5 + Math.random() * 5.8;
       this.particles.push({
-        mesh,
+        x,
+        y,
+        z,
         vx: Math.cos(ang) * spd,
         vy: kind === 'smoke' ? 2.4 : kind === 'ghost' ? 0.4 : 2.2 + Math.random() * 4.5,
         vz: Math.sin(ang) * spd,
@@ -5021,6 +5076,7 @@ export class GameEngine {
         maxLife: kind === 'ghost' ? 0.22 : kind === 'smoke' ? 0.6 : 0.55,
         gravity: kind === 'smoke' || kind === 'ghost' ? 0 : 16,
         scale0,
+        color: new THREE.Color(color),
         kind,
       });
     }
@@ -5390,22 +5446,31 @@ export class GameEngine {
   }
 
   private updateParticlesAndFx(dt: number): void {
+    let writeIdx = 0;
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;
       if (p.life <= 0) {
-        this.fxGroup.remove(p.mesh);
-        (p.mesh.material as THREE.Material).dispose();
         this.particles.splice(i, 1);
         continue;
       }
       p.vy -= p.gravity * dt;
-      p.mesh.position.x += p.vx * dt;
-      p.mesh.position.y = Math.max(0.05, p.mesh.position.y + p.vy * dt);
-      p.mesh.position.z += p.vz * dt;
-      const r = p.life / p.maxLife;
-      (p.mesh.material as THREE.MeshBasicMaterial).opacity = r * (p.kind === 'ambient' ? 0.68 : 0.92);
-      p.mesh.scale.setScalar(p.scale0 * (p.kind === 'smoke' ? 1.6 - r * 0.6 : r));
+      p.x += p.vx * dt;
+      p.y = Math.max(0.05, p.y + p.vy * dt);
+      p.z += p.vz * dt;
+      const r = Math.max(0.001, p.life / p.maxLife);
+      const sc = p.scale0 * (p.kind === 'smoke' ? (1.45 - r * 0.5) * r : r);
+      this.tmpVec.set(p.x, p.y, p.z);
+      this.tmpScale.setScalar(sc);
+      this.tmpMat4.compose(this.tmpVec, this.tmpQuat, this.tmpScale);
+      this.particleMesh.setMatrixAt(writeIdx, this.tmpMat4);
+      this.particleMesh.setColorAt(writeIdx, p.color);
+      writeIdx++;
+    }
+    this.particleMesh.count = writeIdx;
+    if (writeIdx > 0) {
+      this.particleMesh.instanceMatrix.needsUpdate = true;
+      if (this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
     }
 
     for (let i = this.shockwaves.length - 1; i >= 0; i--) {

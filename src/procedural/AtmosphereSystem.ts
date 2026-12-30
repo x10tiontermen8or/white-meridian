@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { SectorTheme } from './SectorThemes';
 import { TextureFactory } from './TextureFactory';
 import { createVolumetricShaftMaterial } from '../shaders/SurfaceFXShaders';
+import { batchStaticGroup } from './StaticBatcher';
 
 /**
  * Builds surrounding miniature diorama horizon architecture, layered Himalayan ridges,
@@ -254,6 +255,16 @@ export class AtmosphereSystem {
     this.positions = pos;
     this.speeds = spd;
     this.group.add(this.points);
+
+    // Batch distant mountain peaks, snow caps, basalt columns, and monolithic shards into ~2–4 draw calls!
+    const excludeObjects = new Set<THREE.Object3D>([...this.orbitingRings, this.points]);
+    const excludeMaterials = new Set<THREE.Material>([...this.shaftMats, ...this.beaconMats]);
+    batchStaticGroup(this.group, {
+      excludeObjects,
+      excludeMaterials,
+      outGeos: this.geometries,
+      outMats: this.materials,
+    });
   }
 
   update(dt: number, realDt: number, focusX: number, focusZ: number): void {
