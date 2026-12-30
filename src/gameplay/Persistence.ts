@@ -37,6 +37,7 @@ export interface PersistedData {
   standardBest: LeaderboardEntry[];
   pureSkillBest: LeaderboardEntry[];
   bossRushBest?: number;
+  bestSectorSplits?: number[];
   bestGhost?: GhostSample[];
 }
 
@@ -119,6 +120,20 @@ function sanitizeEntries(raw: unknown): LeaderboardEntry[] {
       );
     })
     .slice(0, MAX_LEADERBOARD_ENTRIES);
+}
+
+export function formatSplitDelta(
+  currentSec: number,
+  prevBestSec?: number
+): { label: string; tone: 'faster' | 'slower' | 'new' } {
+  const cur = Math.max(0, Math.round(currentSec));
+  if (prevBestSec === undefined || !Number.isFinite(prevBestSec) || prevBestSec <= 0) {
+    return { label: 'NEW PB', tone: 'new' };
+  }
+  const diff = cur - Math.round(prevBestSec);
+  if (diff < 0) return { label: `${diff}s`, tone: 'faster' };
+  if (diff === 0) return { label: 'EVEN', tone: 'faster' };
+  return { label: `+${diff}s`, tone: 'slower' };
 }
 
 export class Persistence {
@@ -210,6 +225,11 @@ export class Persistence {
         standardBest: sanitizeEntries(parsed.standardBest),
         pureSkillBest: sanitizeEntries(parsed.pureSkillBest),
         bossRushBest: typeof parsed.bossRushBest === 'number' ? parsed.bossRushBest : undefined,
+        bestSectorSplits: Array.isArray(parsed.bestSectorSplits)
+          ? parsed.bestSectorSplits
+              .slice(0, 5)
+              .map((n) => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.round(n) : 0))
+          : [],
         bestGhost: Array.isArray(parsed.bestGhost) ? parsed.bestGhost.slice(0, 600) : [],
       };
     } catch {
@@ -376,6 +396,22 @@ export class Persistence {
       this.data.bossRushBest = t;
       this.save();
     }
+  }
+
+  recordSectorSplit(
+    sectorIndex: number,
+    elapsedSeconds: number
+  ): { label: string; tone: 'faster' | 'slower' | 'new' } {
+    const idx = Math.max(0, Math.min(4, sectorIndex));
+    const cur = Math.max(1, Math.round(elapsedSeconds));
+    const arr = (this.data.bestSectorSplits ??= []);
+    const prev = arr[idx] && arr[idx] > 0 ? arr[idx] : undefined;
+    const res = formatSplitDelta(cur, prev);
+    if (prev === undefined || cur < prev) {
+      arr[idx] = cur;
+      this.save();
+    }
+    return res;
   }
 
   async syncOptionalOnlineLeaderboard(stats: RunStats): Promise<boolean> {

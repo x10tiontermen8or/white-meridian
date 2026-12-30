@@ -21,9 +21,10 @@ A 2.5D tilt-shift tactical roguelite survival diorama built with **Vite + TypeSc
 ## Character Progression, Modes & Replayability
 
 - **Playable Leads:** Switch live between **Vera Lindholm (`VERA // P1`)** and **Tomasz Kova (`KOVA // P2`)** inside the Field Dossier.
-- **Field Dossier:** `CREW` bios & Mastery Ranks (`R01–R10`), **4 Suit Skins**, **10 Collectible Field Logs (`REC-01`–`REC-10`)**, **5 Boss Dossiers**, and **12 Medals / Achievements**.
-- **Modes:** `CAMPAIGN`, `DAILY` (UTC seeded with mutators), `BOSS RUSH`, and `RANGE 00` practice chamber — across `1P + BOT` (KESTREL-4), `1P SOLO`, `2P CO-OP`, `STANDARD`, and `PURE SKILL`.
-- **12 Upgrades & 6 Synergies:** Stack augments to evolve *Resonant Wake*, *Prism Volley*, *Absolute Zero*, *Sonic Lance*, *Iron Front*, and *Nova Step*.
+- **Field Dossier:** `CREW` bios & Mastery Ranks (`R01–R10`), **4 Suit Skins**, **10 Collectible Field Logs (`REC-01`–`REC-10`)**, **5 Boss Dossiers**, **`INTEL` Enemy Bestiary**, and **12 Medals / Achievements**.
+- **Modes:** `CAMPAIGN`, `DAILY` (UTC seeded with 6 mutators), `BOSS RUSH`, and `RANGE 00` practice chamber — across `1P + BOT` (KESTREL-4), `1P SOLO`, `2P CO-OP`, `STANDARD`, and `PURE SKILL`.
+- **12 Upgrades & 6 Synergies:** Stack augments (`[1–3]` hotkeys + live `EVOLVES:` synergy badges) to evolve *Resonant Wake*, *Prism Volley*, *Absolute Zero*, *Sonic Lance*, *Iron Front*, and *Nova Step*.
+- **Tactical HUD & Audio:** `Tab` blueprint mini-map radar, falling mortar shells, burn/chill surface pools, segmented boss phase ticks with delayed damage drain trail, sector-split PB deltas, per-sector ambient harmonic drones, and convolution reverb.
 - **Accessibility & Sharing:** Persisted Music/SFX volume sliders, `SHAKE` scale (`0% / 50% / 100%`), `REDUCED FX`, `HI-CONTRAST` colorblind telegraphs, ghost replay, downloadable PNG run cards, and `?seed=` challenge URLs.
 
 ## Controls
@@ -37,6 +38,7 @@ A 2.5D tilt-shift tactical roguelite survival diorama built with **Vite + TypeSc
 | Dash | `Space` / `Shift` | `Shift` (P2: `RCtrl` / `M`) | `A` |
 | Meridian Pulse | `Q` / `E` | `Q` / `E` | — |
 | Tactical Ping | `C` / `V` | `C` / `V` | — |
+| Mini-Map Radar | `Tab` | `Tab` | — |
 | Preview Sectors (Title) | `1`–`5` | `1`–`5` | — |
 | Pause / Restart | `Esc` / `P`, `R` | `Esc` / `P`, `R` | `Start`, `A` |
 
@@ -48,5 +50,5 @@ Touch devices automatically display a virtual joystick and action cluster.
 npm install
 npm run dev       # Start dev server (http://localhost:5173)
 npm run build     # Typecheck and build vendor-split production bundle
-npm test          # Run unit tests (43 tests, incl. 500-layout stress suite)
+npm test          # Run unit tests (48 tests, incl. 500-layout stress suite)
 ```

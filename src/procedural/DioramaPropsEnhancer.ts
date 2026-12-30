@@ -73,6 +73,7 @@ export class DioramaPropsEnhancer {
   private spinners: Array<{ obj: THREE.Object3D; speed: number; axis: 'y' | 'z' }> = [];
   private pulsingMats: Array<{ mat: THREE.MeshBasicMaterial; base: number; phase: number }> = [];
   private steamRings: Array<{ mesh: THREE.Mesh; baseX: number; baseZ: number; phase: number }> = [];
+  private signalRings: Array<{ mesh: THREE.Mesh; phase: number; maxScale: number }> = [];
   private time = 0;
 
   private tg<T extends THREE.BufferGeometry>(g: T): T {
@@ -123,6 +124,25 @@ export class DioramaPropsEnhancer {
         base.add(rotor);
         this.group.add(base);
         this.spinners.push({ obj: rotor, speed: 3.4 * side, axis: 'y' });
+      }
+
+      // Live expanding concentric Radio Signal wave rings over Sector 1 staging ridge
+      const sigGeo = this.tg(new THREE.RingGeometry(0.9, 1.05, 48));
+      sigGeo.rotateX(-Math.PI / 2);
+      const r0 = rooms[0];
+      for (let i = 0; i < 3; i++) {
+        const sMat = this.tm(
+          new THREE.MeshBasicMaterial({
+            color: i === 1 ? 0xea6a34 : 0x2563eb,
+            transparent: true,
+            opacity: 0.22,
+            depthWrite: false,
+          })
+        );
+        const sm = new THREE.Mesh(sigGeo, sMat);
+        sm.position.set(r0.centerX + 3.2, 3.6, r0.centerZ - 4.4);
+        this.group.add(sm);
+        this.signalRings.push({ mesh: sm, phase: i / 3, maxScale: 10.5 });
       }
     } else if (theme.index === 1) {
       // Sector 2: Conservatory potted bioluminescent fern planters flanking boss room edges
@@ -244,6 +264,11 @@ export class DioramaPropsEnhancer {
       sr.mesh.scale.setScalar(0.6 + cyc * 1.45);
       (sr.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - cyc) * 0.18;
     }
+    for (const sig of this.signalRings) {
+      const cyc = (this.time * 0.22 + sig.phase) % 1;
+      sig.mesh.scale.setScalar(0.4 + cyc * sig.maxScale);
+      (sig.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - cyc) * (1 - cyc) * 0.24;
+    }
   }
 
   clear(): void {
@@ -257,5 +282,6 @@ export class DioramaPropsEnhancer {
     this.spinners.length = 0;
     this.pulsingMats.length = 0;
     this.steamRings.length = 0;
+    this.signalRings.length = 0;
   }
 }

@@ -224,6 +224,8 @@ export class GameEngine {
   private elitesSlain = 0;
   private empOverrides = 0;
   private peakCombo = 1;
+  private sectorSplits: number[] = [];
+  private splitBadges: Array<{ sector: number; timeLabel: string; deltaLabel: string; tone: 'faster' | 'slower' | 'new' }> = [];
   private animStates: SweeperAnimState[] = [createSweeperAnimState(), createSweeperAnimState()];
   private cratesBroken = 0;
   private lastBossPhase = 1;
@@ -796,6 +798,8 @@ export class GameEngine {
     this.elitesSlain = 0;
     this.empOverrides = 0;
     this.peakCombo = 1;
+    this.sectorSplits = [];
+    this.splitBadges = [];
     this.lastBossPhase = 1;
     this.lastBarkTime = -10;
     this.animStates = [createSweeperAnimState(), createSweeperAnimState()];
@@ -2806,6 +2810,21 @@ export class GameEngine {
     this.bossCloneMeshes.clear();
     this.cameraRig.clearCinematics();
     this.addScore(1000 + this.sectorIndex * 450);
+    if (this.sessionMode === 'CAMPAIGN' || this.sessionMode === 'DAILY') {
+      const spSec = Math.max(1, Math.round(this.elapsedSeconds));
+      const delta = this.persistence.recordSectorSplit(this.sectorIndex, spSec);
+      this.sectorSplits[this.sectorIndex] = spSec;
+      const m = Math.floor(spSec / 60);
+      const s = String(spSec % 60).padStart(2, '0');
+      const timeLabel = `${m}:${s}`;
+      this.splitBadges.push({
+        sector: this.sectorIndex + 1,
+        timeLabel,
+        deltaLabel: delta.label,
+        tone: delta.tone,
+      });
+      this.hud.showRadioLog(`S0${this.sectorIndex + 1} SPLIT`, `${timeLabel} · ${delta.label}`, 'Sector telemetry logged.');
+    }
     this.audio.playBossDefeatChord();
     this.audio.playExplosion();
     this.hitstopTimer = 0.08;
@@ -2956,6 +2975,7 @@ export class GameEngine {
       elitesSlain: this.elitesSlain,
       empOverrides: this.empOverrides,
       peakStyleRank: getComboStyleRank(this.peakCombo).label,
+      sectorSplits: this.sectorSplits.length > 0 ? [...this.sectorSplits] : undefined,
       victory,
     };
 
@@ -2969,7 +2989,13 @@ export class GameEngine {
       this.persistence.addUnlocks(newlyEarned.map((u) => u.unlockId));
     }
 
-    this.hud.showEndModal(stats, newlyEarned, board, getActiveSynergies(this.upgradeStacks));
+    this.hud.showEndModal(
+      stats,
+      newlyEarned,
+      board,
+      getActiveSynergies(this.upgradeStacks),
+      this.splitBadges
+    );
   }
 
   private addScore(points: number): void {

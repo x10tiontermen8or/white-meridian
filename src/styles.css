@@ -1775,6 +1775,35 @@ body {
   letter-spacing: 0.08em;
 }
 
+.split-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.split-chip {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #cbd5e1;
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.split-chip.faster {
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.5);
+}
+
+.split-chip.slower {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.5);
+}
+
 .minimap-card {
   position: absolute;
   right: 18px;

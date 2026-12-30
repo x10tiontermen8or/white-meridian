@@ -454,7 +454,8 @@ export class HudController {
     stats: RunStats,
     newUnlocks: UnlockEvaluation[],
     board: LeaderboardEntry[],
-    synergies: Array<{ name: string; accent: string }> = []
+    synergies: Array<{ name: string; accent: string }> = [],
+    splitBadges: Array<{ sector: number; timeLabel: string; deltaLabel: string; tone: 'faster' | 'slower' | 'new' }> = []
   ): void {
     this.clearModalKeyHandler();
     this.modalState = stats.victory ? 'VICTORY' : 'GAMEOVER';
@@ -507,6 +508,16 @@ export class HudController {
               `<span class="est-seg ${n < stats.sectorReached || stats.victory ? 'cleared' : n === stats.sectorReached ? 'reached' : ''}">S0${n}</span>`
           )
           .join('')}</div>
+        ${
+          splitBadges.length > 0
+            ? `<div class="split-row">${splitBadges
+                .map(
+                  (sb) =>
+                    `<span class="split-chip ${sb.tone}">S0${sb.sector} ${sb.timeLabel} · ${sb.deltaLabel}</span>`
+                )
+                .join('')}</div>`
+            : ''
+        }
         ${stats.victory ? `<div class="modal-log">“Vera Lindholm confirmed silence on Ridge 04. First Broadcast terminated — standing by for extract.”</div>` : ''}
         ${synHtml}
         ${unlockHtml}

@@ -22,6 +22,9 @@ export class AudioEngine {
   private ambienceGain: GainNode | null = null;
   private ambienceFilter: BiquadFilterNode | null = null;
   private ambienceSource: AudioBufferSourceNode | null = null;
+  private droneOsc: OscillatorNode | null = null;
+  private droneFilter: BiquadFilterNode | null = null;
+  private droneGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private sequencer: ChiptuneSequencer | null = null;
 
@@ -70,6 +73,14 @@ export class AudioEngine {
     if (this.ambienceFilter) {
       const cutoff = sectorIndex <= 1 ? 680 : sectorIndex === 2 ? 420 : 190;
       this.ambienceFilter.frequency.setTargetAtTime(cutoff, this.ctx.currentTime, 0.25);
+    }
+
+    if (this.droneOsc && this.droneFilter) {
+      const freqs = [110, 130.8, 98, 65.4, 55];
+      const cuts = [240, 290, 220, 180, 200];
+      const i = Math.max(0, Math.min(4, sectorIndex));
+      this.droneOsc.frequency.setTargetAtTime(freqs[i], this.ctx.currentTime, 0.35);
+      this.droneFilter.frequency.setTargetAtTime(cuts[i], this.ctx.currentTime, 0.35);
     }
   }
 
@@ -149,6 +160,20 @@ export class AudioEngine {
       this.ambienceGain.connect(this.compressor);
       this.ambienceSource.start();
 
+      // Per-sector tonal ambient drone bed (sub-glacial rumble / alpine shimmer / vault hum)
+      this.droneOsc = this.ctx.createOscillator();
+      this.droneOsc.type = 'triangle';
+      this.droneOsc.frequency.value = 110;
+      this.droneFilter = this.ctx.createBiquadFilter();
+      this.droneFilter.type = 'lowpass';
+      this.droneFilter.frequency.value = 240;
+      this.droneGain = this.ctx.createGain();
+      this.droneGain.gain.value = 0.022;
+      this.droneOsc.connect(this.droneFilter);
+      this.droneFilter.connect(this.droneGain);
+      this.droneGain.connect(this.compressor);
+      this.droneOsc.start();
+
       this.sequencer = new ChiptuneSequencer(this.ctx, this.musicFilter);
       if (this.pendingTheme) {
         this.sequencer.setSector(this.pendingTheme);
@@ -202,6 +227,13 @@ export class AudioEngine {
     if (this.ambienceGain) {
       const windVol = isPlaying ? 0.032 + (1 - worldTimeScale) * 0.025 : 0.024;
       this.ambienceGain.gain.setTargetAtTime(windVol, this.ctx.currentTime, 0.12);
+    }
+
+    if (this.droneGain && this.droneFilter) {
+      const dVol = (isPlaying ? 0.024 + (1 - worldTimeScale) * 0.018 : 0.018) * this.musicVol;
+      this.droneGain.gain.setTargetAtTime(dVol, this.ctx.currentTime, 0.18);
+      const baseCut = this.currentSectorIndex <= 1 ? 260 : 190;
+      this.droneFilter.frequency.setTargetAtTime(baseCut + worldTimeScale * 120, this.ctx.currentTime, 0.15);
     }
 
     this.sequencer?.setActive(isPlaying || !this.muted);

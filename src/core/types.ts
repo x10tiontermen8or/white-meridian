@@ -207,6 +207,7 @@ export interface RunStats {
   elitesSlain?: number;
   empOverrides?: number;
   peakStyleRank?: string;
+  sectorSplits?: number[];
   victory: boolean;
   mutator?: DailyMutatorId;
 }
