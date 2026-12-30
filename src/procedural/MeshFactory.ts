@@ -929,6 +929,22 @@ export class MeshFactory {
 
     root.add(this.createContactShadow(0.56, 0.56));
 
+    // AAA Occlusion X-Ray Silhouette (renders ONLY pixels hidden behind cabins, walls, or pillars!)
+    const xrayMat = this.m(
+      new THREE.MeshBasicMaterial({
+        color: trimColor,
+        transparent: true,
+        opacity: 0.44,
+        depthTest: true,
+        depthWrite: false,
+        depthFunc: THREE.GreaterDepth,
+      })
+    );
+    const xrayMesh = new THREE.Mesh(this.g(new THREE.CapsuleGeometry(0.32, 0.72, 4, 8)), xrayMat);
+    xrayMesh.position.y = 0.74;
+    xrayMesh.renderOrder = 95;
+    root.add(xrayMesh);
+
     // GPU anti-aliased diegetic HP arc + Bleed wave + Aim notch ground ring
     const ringGeo = this.g(new THREE.PlaneGeometry(2.08, 2.08));
     ringGeo.rotateX(-Math.PI / 2);
@@ -1236,6 +1252,22 @@ export class MeshFactory {
     const root = new THREE.Group();
     const radius = archetype === 'breacher' ? 0.56 : archetype === 'turret' ? 0.54 : archetype === 'parasite' ? 0.34 : 0.44;
     root.add(this.createContactShadow(radius * 1.12));
+
+    // Subtle enemy X-ray outline ONLY behind tall cover/cabins (zero clutter in open sightlines!)
+    const exMat = this.m(
+      new THREE.MeshBasicMaterial({
+        color: archetype === 'shield_beacon' ? 0x2dd4bf : 0xf43f5e,
+        transparent: true,
+        opacity: 0.26,
+        depthTest: true,
+        depthWrite: false,
+        depthFunc: THREE.GreaterDepth,
+      })
+    );
+    const exMesh = new THREE.Mesh(this.g(new THREE.CapsuleGeometry(radius * 0.62, 0.56, 3, 6)), exMat);
+    exMesh.position.y = 0.68;
+    exMesh.renderOrder = 94;
+    root.add(exMesh);
 
     const body = new THREE.Group();
     root.add(body);

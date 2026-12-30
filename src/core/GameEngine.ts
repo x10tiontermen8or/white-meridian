@@ -2259,14 +2259,12 @@ export class GameEngine {
       if (this.boss.phase !== this.lastBossPhase) {
         this.lastBossPhase = this.boss.phase;
         this.audio.setBossPhaseTempo(this.boss.phase);
-        this.audio.playBossHorn();
         this.hitstopTimer = Math.max(this.hitstopTimer, 0.075);
         this.flareWash = 0.72;
         this.flareLight.position.set(this.boss.x, 5.2, this.boss.z);
         this.flareLight.color.setHex(this.boss.phase >= 3 ? 0xf43f5e : 0xf59e0b);
         this.flareLight.intensity = 6.8;
         this.spawnShockwave(this.boss.x, this.boss.z, 13, this.boss.phase >= 3 ? 0xf43f5e : 0xf59e0b, 0.7);
-        this.spawnFloatingLabel(this.boss.x, 3.0, this.boss.z, `PHASE ${this.boss.phase}`, '#fef08a');
         this.motionGraphics.triggerSectorStinger(
           this.sectorIndex,
           this.boss.name,
@@ -4441,6 +4439,10 @@ export class GameEngine {
     el.style.cssText = `position:absolute;font-family:var(--font-mono);font-size:11px;font-weight:900;letter-spacing:0.08em;color:${color};text-shadow:0 2px 6px rgba(0,0,0,0.75);white-space:nowrap;transform:translate(-50%,-50%);`;
     this.tickLayer.appendChild(el);
     this.floatingLabels.push({ el, x, y, z, life: 0.85, maxLife: 0.85 });
+    while (this.floatingLabels.length > 24) {
+      const oldest = this.floatingLabels.shift()!;
+      oldest.el.remove();
+    }
   }
 
   private maybeBark(p: PlayerEntity, event: Parameters<typeof pickCharacterBark>[0], color: string): void {
