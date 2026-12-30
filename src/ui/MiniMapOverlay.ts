@@ -93,12 +93,32 @@ export class MiniMapOverlay {
       ctx.fillRect(tx(o.x) - (o.w * scale) * 0.5, tz(o.z) - (o.d * scale) * 0.5, o.w * scale, o.d * scale);
     }
 
-    // Thermal vents
+    // Subtle rotating radar scan sweep wedge
+    const sweepAng = (performance.now() * 0.0018) % (Math.PI * 2);
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+    ctx.beginPath();
+    ctx.moveTo(W * 0.5, H * 0.5);
+    ctx.arc(W * 0.5, H * 0.5, Math.min(W, H) * 0.45, sweepAng - 0.35, sweepAng);
+    ctx.closePath();
+    ctx.fill();
+
+    // Thermal vents (emerald cross inside ring when ready)
     for (const v of snap.vents) {
+      const vx = tx(v.x);
+      const vz = tz(v.z);
       ctx.strokeStyle = v.ready ? '#34d399' : 'rgba(148,163,184,0.35)';
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.arc(tx(v.x), tz(v.z), 3.6, 0, Math.PI * 2);
+      ctx.arc(vx, vz, 3.8, 0, Math.PI * 2);
       ctx.stroke();
+      if (v.ready) {
+        ctx.beginPath();
+        ctx.moveTo(vx - 2, vz);
+        ctx.lineTo(vx + 2, vz);
+        ctx.moveTo(vx, vz - 2);
+        ctx.lineTo(vx, vz + 2);
+        ctx.stroke();
+      }
     }
 
     // Hazard barrels
@@ -109,12 +129,19 @@ export class MiniMapOverlay {
       ctx.fill();
     }
 
-    // Signal Cache Shrine
+    // Signal Cache Shrine (pulsing amber diamond!)
     if (snap.shrine) {
+      const sx = tx(snap.shrine.x);
+      const sz = tz(snap.shrine.z);
+      const sPulse = 4.6 + 1.2 * Math.sin(performance.now() * 0.008);
       ctx.strokeStyle = '#fbbf24';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(tx(snap.shrine.x), tz(snap.shrine.z), 4.6, 0, Math.PI * 2);
+      ctx.moveTo(sx, sz - sPulse);
+      ctx.lineTo(sx + sPulse, sz);
+      ctx.lineTo(sx, sz + sPulse);
+      ctx.lineTo(sx - sPulse, sz);
+      ctx.closePath();
       ctx.stroke();
     }
 

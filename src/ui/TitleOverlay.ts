@@ -130,6 +130,20 @@ export class TitleOverlay {
       previewDots.appendChild(dot);
     }
     topLeftWrap.append(bestPill, previewDots);
+    const activePacts = state.customMutators ?? [];
+    if (activePacts.length > 0) {
+      const pactBadge = document.createElement('button');
+      pactBadge.type = 'button';
+      pactBadge.className = 'best-pill pact-pill ui-interactive';
+      pactBadge.title = 'Click to configure Challenge Pacts';
+      pactBadge.textContent = `${activePacts.length} PACT${activePacts.length > 1 ? 'S' : ''} · ×${computePactScoreMultiplier(activePacts).toFixed(2)}`;
+      pactBadge.onclick = () => {
+        this.loadoutOpen = true;
+        this.renderLoadout();
+        this.loadoutBackdrop.classList.remove('hidden');
+      };
+      topLeftWrap.appendChild(pactBadge);
+    }
 
     const topActions = document.createElement('div');
     topActions.className = 'title-top-actions';

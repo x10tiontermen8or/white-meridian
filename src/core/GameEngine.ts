@@ -117,6 +117,7 @@ import {
   type UpgradeModifiers,
 } from '../gameplay/Upgrades';
 import {
+  computeNextUnlockHint,
   evaluateNewUnlocks,
   getBotBehavior,
   getVaneVariant,
@@ -3628,7 +3629,8 @@ export class GameEngine {
       newlyEarned,
       board,
       getActiveSynergies(this.upgradeStacks),
-      this.splitBadges
+      this.splitBadges,
+      computeNextUnlockHint(stats, new Set(this.persistence.state.unlocks))
     );
   }
 

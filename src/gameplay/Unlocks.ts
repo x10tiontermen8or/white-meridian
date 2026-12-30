@@ -175,3 +175,31 @@ export function getVaneVariant(id: VaneVariantId): VaneVariantDef {
 export function getBotBehavior(id: BotBehaviorId): BotBehaviorDef {
   return BOT_BEHAVIORS.find((b) => b.id === id) ?? BOT_BEHAVIORS[0];
 }
+
+export function computeNextUnlockHint(
+  stats: RunStats,
+  existing: Set<string>
+): string | null {
+  if (!existing.has('vane:razor')) {
+    const need = Math.max(1, 3 - stats.maxDeflectChain);
+    return `NEXT UNLOCK: ${need} more chained deflect${need > 1 ? 's' : ''} → Twin-Edge Razor`;
+  }
+  if (!existing.has('perk:field_battery')) {
+    const need = Math.max(1, 8 - stats.perfectDeflects);
+    return `NEXT UNLOCK: ${need} more deflect${need > 1 ? 's' : ''} in 1 run → Field Battery`;
+  }
+  if (!existing.has('bot:interceptor') || !existing.has('vane:bastion')) {
+    return 'NEXT UNLOCK: Clear Sector 01 Boss → Heavy Bastion & Interceptor';
+  }
+  if (!existing.has('perk:phase_liner')) {
+    const need = Math.max(1, 4 - stats.bleedPurged);
+    return `NEXT UNLOCK: Purge ${need} more bleed HP → Phase Liner`;
+  }
+  if (!existing.has('bot:siphon')) {
+    return 'NEXT UNLOCK: Reach Sector 04 → KESTREL Siphon-Relay';
+  }
+  if (!existing.has('perk:acoustic_lens')) {
+    return 'NEXT UNLOCK: Terminate Volkov in Sector 05 → Acoustic Lens';
+  }
+  return null;
+}

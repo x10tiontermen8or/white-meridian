@@ -318,7 +318,12 @@ export class HudController {
 
   showRadioLog(code: string, title: string, line: string): void {
     this.radioToast.innerHTML = `
-      <div class="rt-code">${code} — ${title}</div>
+      <div class="rt-head">
+        <span class="rt-code">${code} — ${title}</span>
+        <svg class="rt-wave" viewBox="0 0 44 12" width="44" height="12" aria-hidden="true">
+          <polyline fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="1,6 7,6 10,2 14,10 18,3 22,9 26,1 30,11 34,4 37,6 43,6"/>
+        </svg>
+      </div>
       <div class="rt-line">“${line}”</div>
     `;
     this.radioToast.classList.remove('hidden');
@@ -552,7 +557,8 @@ export class HudController {
     newUnlocks: UnlockEvaluation[],
     board: LeaderboardEntry[],
     synergies: Array<{ name: string; accent: string }> = [],
-    splitBadges: Array<{ sector: number; timeLabel: string; deltaLabel: string; tone: 'faster' | 'slower' | 'new' }> = []
+    splitBadges: Array<{ sector: number; timeLabel: string; deltaLabel: string; tone: 'faster' | 'slower' | 'new' }> = [],
+    nextUnlockHint: string | null = null
   ): void {
     this.clearModalKeyHandler();
     this.modalState = stats.victory ? 'VICTORY' : 'GAMEOVER';
@@ -621,6 +627,13 @@ export class HudController {
             : ''
         }
         <div class="modal-log">${buildContextualRunTip(stats)}</div>
+        ${nextUnlockHint ? `<div class="next-unlock-pill">${nextUnlockHint}</div>` : ''}
+        <div class="breakdown-row">
+          <span class="bd-item"><i>KILLS</i><b style="width:${Math.min(100, stats.kills * 2.5).toFixed(0)}%;background:#f43f5e"></b><em>${stats.kills}</em></span>
+          <span class="bd-item"><i>DEFLECTS</i><b style="width:${Math.min(100, stats.perfectDeflects * 8).toFixed(0)}%;background:#fbbf24"></b><em>${stats.perfectDeflects}</em></span>
+          <span class="bd-item"><i>PURGED</i><b style="width:${Math.min(100, stats.bleedPurged * 4).toFixed(0)}%;background:#34d399"></b><em>${Math.round(stats.bleedPurged)}</em></span>
+          <span class="bd-item"><i>DMG IN</i><b style="width:${Math.min(100, stats.damageTaken * 0.6).toFixed(0)}%;background:#60a5fa"></b><em>${Math.round(stats.damageTaken)}</em></span>
+        </div>
         ${synHtml}
         ${unlockHtml}
         ${board.length > 0 ? `<div class="modal-eyebrow" style="margin-top:8px">${stats.runMode === 'PURE_SKILL' ? 'PURE SKILL LEADERBOARD' : 'STANDARD LEADERBOARD'}</div><div class="lb-list">${boardRows}</div>` : ''}
