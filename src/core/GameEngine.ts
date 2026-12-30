@@ -1869,7 +1869,13 @@ export class GameEngine {
 
     // PostPipeline handles vignette, desaturation, grain & bleed edge pulse on the GPU!
     this.vignetteEl.style.opacity = '0';
-    this.bleedEl.style.opacity = '0';
+    if (maxBleed > 0) {
+      const hz = maxBleed >= 3 ? 11.2 : maxBleed === 2 ? 8.0 : 5.9;
+      const pulse = 0.5 + 0.5 * Math.sin(this.elapsedSeconds * hz);
+      this.bleedEl.style.opacity = (0.1 + maxBleed * 0.08 + pulse * 0.14).toFixed(2);
+    } else {
+      this.bleedEl.style.opacity = '0';
+    }
     this.canvas.style.filter = 'none';
     this.flashAlpha = Math.max(0, this.flashAlpha - realDt * 4.2);
     this.flashEl.style.background = this.flashTint;
@@ -1958,12 +1964,22 @@ export class GameEngine {
       if (readyVent) {
         this.spawnShockwave(readyVent.x, readyVent.z, 3.6, 0x34d399, 0.55);
         this.spawnFloatingLabel(readyVent.x, 2.15, readyVent.z, 'VENT!', '#34d399');
+        if (this.bot && this.bot.state !== 'disabled') {
+          this.spawnFloatingLabel(this.bot.x, 1.9, this.bot.z, 'COVERING!', '#38bdf8');
+        }
       } else if (farSniper) {
+        farSniper.paintedTimer = Math.max(farSniper.paintedTimer, 4.0);
         this.spawnShockwave(farSniper.x, farSniper.z, 3.0, 0xf43f5e, 0.5);
         this.spawnFloatingLabel(farSniper.x, 2.25, farSniper.z, 'SNIPER!', '#f43f5e');
+        if (this.bot && this.bot.state !== 'disabled') {
+          this.spawnFloatingLabel(this.bot.x, 1.9, this.bot.z, 'PAINTED!', '#38bdf8');
+        }
       } else {
         this.spawnShockwave(p0.x, p0.z, 3.8, 0x38bdf8, 0.42);
         this.spawnFloatingLabel(p0.x, 2.15, p0.z, pickCharacterBark('emote_push'), '#38bdf8');
+        if (this.bot && this.bot.state !== 'disabled') {
+          this.spawnFloatingLabel(this.bot.x, 1.9, this.bot.z, 'ON IT!', '#38bdf8');
+        }
       }
     }
 
@@ -2982,6 +2998,9 @@ export class GameEngine {
       if (!target.downed || rescuer.downed) continue;
       if (Math.hypot(rescuer.x - target.x, rescuer.z - target.z) < 1.85) {
         target.reviveProgress += realDt * 0.48;
+        if (Math.random() < realDt * 3.5) {
+          this.spawnParticles(target.x, 0.5, target.z, 0x34d399, 1, 'spark');
+        }
         if (target.reviveProgress >= 1) {
           target.downed = false;
           target.hp = Math.round(target.maxHp * 0.45);
@@ -3415,10 +3434,12 @@ export class GameEngine {
         const door = this.doors.find((d) => d.def.fromRoom === this.currentRoomIndex);
         if (door && !door.open) {
           door.open = true;
-          door.stripMat.color.setHex(0x34d399);
+          const isBossGate = door.def.toRoom === this.layout.bossArenaIndex;
+          const gateCol = isBossGate ? 0xf59e0b : 0x34d399;
+          door.stripMat.color.setHex(gateCol);
           this.audio.playDoorOpen();
-          this.spawnShockwave(door.def.x, door.def.z, 3.8, 0x34d399, 0.5);
-          this.spawnFloatingLabel(door.def.x, 2.5, door.def.z, 'SECTOR OPEN', '#34d399');
+          this.spawnShockwave(door.def.x, door.def.z, isBossGate ? 5.2 : 3.8, gateCol, 0.55);
+          this.spawnFloatingLabel(door.def.x, 2.5, door.def.z, isBossGate ? 'BOSS GATE OPEN' : 'SECTOR OPEN', isBossGate ? '#fbbf24' : '#34d399');
         }
       }
     }
@@ -4445,6 +4466,7 @@ export class GameEngine {
     } else if (mesh) {
       mesh.scale.setScalar(0.93);
       if ((obs.hp ?? 45) <= (obs.maxHp ?? 45) * 0.55) {
+        mesh.rotation.z = (Math.random() - 0.5) * 0.08;
         mesh.traverse((child) => {
           const m = (child as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
           if (m && 'emissive' in m) {
