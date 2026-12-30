@@ -184,11 +184,18 @@ export class AudioEngine {
     this.sequencer?.setIntensity(level);
   }
 
-  update(realDt: number, worldTimeScale: number, bleedStacks: number, isPlaying: boolean): void {
+  update(
+    realDt: number,
+    worldTimeScale: number,
+    bleedStacks: number,
+    isPlaying: boolean,
+    lowHpFactor = 0
+  ): void {
     if (!this.ctx || !this.musicFilter) return;
 
+    const hpDuck = 1 - Math.max(0, Math.min(1, lowHpFactor)) * 0.45;
     const targetCutoff = isPlaying
-      ? 480 + Math.pow(Math.max(0, Math.min(1, worldTimeScale)), 0.72) * 3900
+      ? (480 + Math.pow(Math.max(0, Math.min(1, worldTimeScale)), 0.72) * 3900) * hpDuck
       : 1600;
     this.musicFilter.frequency.setTargetAtTime(targetCutoff, this.ctx.currentTime, 0.05);
 
@@ -309,14 +316,37 @@ export class AudioEngine {
   }
 
   playPerfectDeflect(chain = 1): void {
+    this.playPerfectDeflectByKind('bullet', chain);
+  }
+
+  playPerfectDeflectByKind(kind: 'bullet' | 'heavy' | 'spore' | 'rail' | 'wave' | 'mortar' | 'bot_ping', chain = 1): void {
     if (!this.ctx || !this.sfxGain || this.muted) return;
     const now = this.ctx.currentTime;
     const ratio = Math.pow(1.06, Math.min(10, chain - 1));
-    const freqs = [660 * ratio, 990 * ratio, 1320 * ratio, 1980 * ratio];
+    if (kind === 'rail') {
+      // Deep resonant titanium gong + crystalline shimmer!
+      [220 * ratio, 440 * ratio, 880 * ratio, 1760 * ratio].forEach((f, i) => {
+        const osc = this.ctx!.createOscillator();
+        const g = this.ctx!.createGain();
+        osc.type = i === 0 ? 'sawtooth' : 'sine';
+        osc.frequency.setValueAtTime(f, now);
+        osc.frequency.exponentialRampToValueAtTime(f * 0.99, now + 0.72);
+        g.gain.setValueAtTime(i === 0 ? 0.2 : 0.12 / (i + 1), now);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.78);
+        osc.connect(g);
+        g.connect(this.sfxGain!);
+        osc.start(now);
+        osc.stop(now + 0.82);
+      });
+      this.playNoise(0.12, 4200, 2.2, 0.22);
+      return;
+    }
+    const base = kind === 'spore' ? 780 : kind === 'heavy' || kind === 'wave' ? 520 : 660;
+    const freqs = [base * ratio, base * 1.5 * ratio, base * 2 * ratio, base * 3 * ratio];
     freqs.forEach((f, idx) => {
       const osc = this.ctx!.createOscillator();
       const g = this.ctx!.createGain();
-      osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
+      osc.type = kind === 'spore' ? 'sine' : idx % 2 === 0 ? 'triangle' : 'sine';
       osc.frequency.setValueAtTime(f, now);
       osc.frequency.exponentialRampToValueAtTime(f * 1.015, now + 0.42);
       const peak = idx === 0 ? 0.24 : idx === 1 ? 0.1 : idx === 2 ? 0.14 : 0.08;

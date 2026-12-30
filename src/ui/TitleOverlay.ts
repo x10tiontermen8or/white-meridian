@@ -27,6 +27,17 @@ export class TitleOverlay {
   private cb: TitleOverlayCallbacks;
   private loadoutOpen = false;
   private previewSector = 0;
+  private handleKey = (e: KeyboardEvent): void => {
+    if (this.root.classList.contains('hidden') || this.loadoutOpen) return;
+    if (e.key >= '1' && e.key <= '5') {
+      const idx = parseInt(e.key, 10) - 1;
+      if (idx !== this.previewSector) {
+        this.previewSector = idx;
+        this.cb.onPreviewSector?.(idx);
+        this.render();
+      }
+    }
+  };
 
   constructor(parent: HTMLElement, persistence: Persistence, cb: TitleOverlayCallbacks) {
     this.persistence = persistence;
@@ -53,6 +64,7 @@ export class TitleOverlay {
 
     this.render();
     parent.appendChild(this.root);
+    window.addEventListener('keydown', this.handleKey);
   }
 
   setVisible(visible: boolean): void {
@@ -279,6 +291,7 @@ export class TitleOverlay {
   }
 
   dispose(): void {
+    window.removeEventListener('keydown', this.handleKey);
     this.root.remove();
   }
 }

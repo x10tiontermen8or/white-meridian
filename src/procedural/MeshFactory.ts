@@ -16,6 +16,7 @@ import {
   createDiegeticPlayerRingMaterial,
   createLaserTelegraphMaterial,
   createMoltenMagmaMaterial,
+  createReviveArcMaterial,
   createThermalVentCoreMaterial,
 } from '../shaders/SurfaceFXShaders';
 import {
@@ -99,6 +100,7 @@ export interface PlayerRig {
   groundRingMat: THREE.ShaderMaterial;
   dashPips: THREE.Mesh[];
   reviveRing: THREE.Mesh;
+  reviveRingMat: THREE.ShaderMaterial;
   coatMat: THREE.MeshStandardMaterial;
   headMat: THREE.MeshStandardMaterial;
 }
@@ -952,14 +954,12 @@ export class MeshFactory {
       dashPips.push(pip);
     }
 
-    // Revive ring (visible when downed in 2P co-op)
-    const revGeo = this.g(new THREE.RingGeometry(1.15, 1.32, 32));
+    // GLSL radial revive progress ring (visible when downed in 2P co-op)
+    const revGeo = this.g(new THREE.PlaneGeometry(2.65, 2.65));
     revGeo.rotateX(-Math.PI / 2);
-    const revMat = this.m(
-      new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.88 })
-    );
-    const reviveRing = new THREE.Mesh(revGeo, revMat);
-    reviveRing.position.y = 0.065;
+    const reviveRingMat = this.m(createReviveArcMaterial());
+    const reviveRing = new THREE.Mesh(revGeo, reviveRingMat);
+    reviveRing.position.y = 0.07;
     reviveRing.visible = false;
     root.add(reviveRing);
 
@@ -1187,6 +1187,7 @@ export class MeshFactory {
       groundRingMat,
       dashPips,
       reviveRing,
+      reviveRingMat,
       coatMat,
       headMat,
     };

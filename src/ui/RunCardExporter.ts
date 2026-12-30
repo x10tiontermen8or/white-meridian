@@ -60,9 +60,9 @@ export function exportRunCardPng(stats: RunStats): void {
   const rows: Array<[string, string]> = [
     ['SECTOR', `0${stats.sectorReached}/05`],
     ['TIME', `${mins}:${secs}`],
-    ['PERFECT PARRIES', `${stats.perfectDeflects} (MAX ×${stats.maxDeflectChain})`],
-    ['RANK / LOGS', `${stats.rankCode ?? 'R01'} · ${stats.logsCollected ?? 0}/10 LOGS`],
-    ['SEED / MODE', `${stats.seedCode} · ${stats.runMode === 'PURE_SKILL' ? 'PURE SKILL' : 'STANDARD'}`],
+    ['PARRIES / STYLE', `${stats.perfectDeflects} (×${stats.maxDeflectChain}) · PEAK ${stats.peakStyleRank ?? 'D'}`],
+    ['ELITES / EMP', `${stats.elitesSlain ?? 0} ELITES · ${stats.empOverrides ?? 0} EMP · ${stats.logsCollected ?? 0}/10 LOGS`],
+    ['RANK / SEED', `${stats.rankCode ?? 'R01'} · ${stats.seedCode} · ${stats.runMode === 'PURE_SKILL' ? 'PURE' : 'STD'}`],
   ];
   rows.forEach(([k, v], i) => {
     ctx.fillStyle = stats.victory ? 'rgba(241,245,249,0.62)' : 'rgba(20,34,53,0.58)';

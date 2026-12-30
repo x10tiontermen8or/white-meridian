@@ -215,6 +215,7 @@ export class GameEngine {
   private pickupMeshes = new Map<string, THREE.Mesh>();
   private empConsoles: EmpConsoleEntity[] = [];
   private empMeshes = new Map<string, { group: THREE.Group; orb: THREE.Mesh; orbMat: THREE.MeshBasicMaterial }>();
+  private tetherLines = new Map<string, THREE.Line>();
   private elitesSlain = 0;
   private empOverrides = 0;
   private peakCombo = 1;
@@ -882,6 +883,12 @@ export class GameEngine {
     this.pickups.length = 0;
     this.empMeshes.clear();
     this.empConsoles.length = 0;
+    for (const [, ln] of this.tetherLines) {
+      this.fxGroup.remove(ln);
+      ln.geometry.dispose();
+      (ln.material as THREE.Material).dispose();
+    }
+    this.tetherLines.clear();
     for (const [, m] of this.fallingTileMeshes) {
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
@@ -1860,6 +1867,9 @@ export class GameEngine {
       this.flareLight.intensity = Math.max(0, this.flareLight.intensity - realDt * 4);
     }
 
+    // Update beacon repair tether beams cleanly
+    this.updateBeaconTethers();
+
     // Update projectiles, hazards, thermal vents, barrels, radar dishes
     this.updateProjectiles(dt, activeObstacles);
     this.updateHazards(dt);
@@ -1883,7 +1893,12 @@ export class GameEngine {
     } else {
       this.audio.setMusicIntensity(0.32);
     }
-    this.audio.update(realDt, this.worldTimeScale, maxBleed, true);
+    const pLow = this.players[0];
+    const lowHpFactor =
+      pLow && !pLow.downed && pLow.hp < pLow.maxHp * 0.3
+        ? 1 - pLow.hp / Math.max(1, pLow.maxHp * 0.3)
+        : 0;
+    this.audio.update(realDt, this.worldTimeScale, maxBleed, true, lowHpFactor);
 
     // Check Defeat (all active players hit 0 HP / downed)
     if (this.players.every((p) => p.downed || p.hp <= 0)) {
@@ -2372,7 +2387,7 @@ export class GameEngine {
         this.muzzleLight.color.setHex(0xfef08a);
         this.muzzleLight.intensity = 5.2;
         this.shake(0.42, Math.cos(p.aimAngle), Math.sin(p.aimAngle));
-        this.audio.playPerfectDeflect(p.deflectChain);
+        this.audio.playPerfectDeflectByKind(proj.kind, p.deflectChain);
         this.input.rumble(0.75, 0.45, 110);
         this.spawnParticles(proj.x, 0.78, proj.z, 0xfef08a, 18, 'spark');
         this.spawnShockwave(p.x, p.z, 3.2, 0xfbbf24, 0.28);
@@ -3441,7 +3456,9 @@ export class GameEngine {
 
     rig.reviveRing.visible = p.downed;
     if (p.downed) {
-      rig.reviveRing.scale.setScalar(0.85 + Math.sin(this.elapsedSeconds * 6) * 0.08);
+      rig.reviveRingMat.uniforms.uProgress.value = p.reviveProgress;
+      rig.reviveRingMat.uniforms.uTime.value = this.elapsedSeconds;
+      rig.reviveRing.scale.setScalar(0.95 + Math.sin(this.elapsedSeconds * 5) * 0.04);
     }
 
     // Full articulated skeletal animation solver!
@@ -3589,8 +3606,10 @@ export class GameEngine {
       rig.eliteRing.rotation.z += 0.04;
       rig.eliteRing.scale.setScalar(0.95 + Math.sin(this.elapsedSeconds * 5) * 0.06);
     }
-    rig.primaryMat.emissive.setHex(e.flashTimer > 0 ? 0xffffff : 0x000000);
-    rig.primaryMat.emissiveIntensity = e.flashTimer > 0 ? 0.85 : 0;
+    const lowHp = e.hp > 0 && e.hp / Math.max(1, e.maxHp) < 0.4;
+    rig.primaryMat.emissive.setHex(e.flashTimer > 0 ? 0xffffff : lowHp ? 0x7f1d1d : 0x000000);
+    rig.primaryMat.emissiveIntensity =
+      e.flashTimer > 0 ? 0.85 : lowHp ? 0.25 + Math.abs(Math.sin(this.elapsedSeconds * 8)) * 0.2 : 0;
 
     if (rig.shieldMesh) {
       rig.shieldMesh.visible = e.shieldHp > 0;
@@ -3940,6 +3959,42 @@ export class GameEngine {
       } else if (mesh) {
         mesh.position.set(pk.x, 0.55 + Math.sin(pk.bobPhase) * 0.16, pk.z);
         mesh.rotation.y += realDt * 2.5;
+      }
+    }
+  }
+
+  private updateBeaconTethers(): void {
+    const activeIds = new Set<string>();
+    const roomEnemies = this.enemies.filter((e) => e.roomIndex === this.currentRoomIndex && e.hp > 0);
+    for (const b of roomEnemies) {
+      if (b.archetype !== 'shield_beacon') continue;
+      const patient = roomEnemies.find(
+        (ally) => ally.id !== b.id && ally.hp < ally.maxHp && Math.hypot(ally.x - b.x, ally.z - b.z) <= 8.5
+      );
+      if (!patient) continue;
+      activeIds.add(b.id);
+      let ln = this.tetherLines.get(b.id);
+      if (!ln) {
+        const geo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(),
+          new THREE.Vector3(),
+        ]);
+        const mat = new THREE.LineBasicMaterial({ color: 0x2dd4bf, transparent: true, opacity: 0.78 });
+        ln = new THREE.Line(geo, mat);
+        this.fxGroup.add(ln);
+        this.tetherLines.set(b.id, ln);
+      }
+      const pos = ln.geometry.attributes.position as THREE.BufferAttribute;
+      pos.setXYZ(0, b.x, 0.9, b.z);
+      pos.setXYZ(1, patient.x, 0.75, patient.z);
+      pos.needsUpdate = true;
+    }
+    for (const [id, ln] of this.tetherLines) {
+      if (!activeIds.has(id)) {
+        this.fxGroup.remove(ln);
+        ln.geometry.dispose();
+        (ln.material as THREE.Material).dispose();
+        this.tetherLines.delete(id);
       }
     }
   }

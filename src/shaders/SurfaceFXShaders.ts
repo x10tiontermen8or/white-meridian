@@ -306,3 +306,41 @@ export function createAimReticleMaterial(): THREE.ShaderMaterial {
     `,
   });
 }
+
+/**
+ * Diegetic radial progress arc shown around downed co-op players during tactical revive.
+ */
+export function createReviveArcMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uProgress: { value: 0 },
+      uTime: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uProgress;
+      uniform float uTime;
+      varying vec2 vUv;
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0;
+        float r = length(p);
+        float ring = smoothstep(0.68, 0.72, r) * smoothstep(0.92, 0.88, r);
+        if (ring < 0.02) discard;
+        float ang = (atan(p.y, p.x) + 3.14159265) / 6.2831853;
+        float filled = step(ang, clamp(uProgress, 0.0, 1.0));
+        float pulse = 0.72 + 0.28 * sin(uTime * 8.0);
+        vec3 col = mix(vec3(0.96, 0.35, 0.32) * pulse, vec3(0.2, 0.88, 0.62), filled);
+        gl_FragColor = vec4(col, ring * (0.45 + 0.5 * filled));
+      }
+    `,
+  });
+}
