@@ -379,6 +379,9 @@ export class GameEngine {
   private tmpQuat = new THREE.Quaternion();
   private tmpScale = new THREE.Vector3();
   private tmpColor = new THREE.Color();
+  private tmpUnitX = new THREE.Vector3(1, 0, 0);
+  private tmpVelDir = new THREE.Vector3();
+  private impactFramePulse = 0;
   private shockwaves: ActiveShockwave[] = [];
   private decals: ActiveDecal[] = [];
   private floatingLabels: ActiveFloatingLabel[] = [];
@@ -1734,6 +1737,7 @@ export class GameEngine {
     this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - realDt * 24);
     this.aberrationPulse = Math.max(0, this.aberrationPulse - realDt * 3.8);
     this.flareWash = Math.max(0, this.flareWash - realDt * 3.2);
+    this.impactFramePulse = Math.max(0, this.impactFramePulse - realDt * 18.0);
     this.shieldPulseTimers[0] = Math.max(0, this.shieldPulseTimers[0] - realDt * 2.8);
     this.shieldPulseTimers[1] = Math.max(0, this.shieldPulseTimers[1] - realDt * 2.8);
 
@@ -1773,6 +1777,7 @@ export class GameEngine {
       bleedIntensity: bleedPulse,
       aberration: rm ? 0 : this.aberrationPulse,
       flare: rm ? this.flareWash * 0.25 : this.flareWash,
+      impactFrame: rm ? 0 : this.impactFramePulse,
       isDark: this.theme.index >= 3,
       motionBlurX: mb.x,
       motionBlurY: mb.y,
@@ -2485,15 +2490,17 @@ export class GameEngine {
           const b = getEventCommsBeat('volkov_blackout', this.persistence.state.leadSweeper ?? 'vera', this.narrative);
           if (b) this.commsOverlay.enqueue(b);
         }
-        this.hemiLight.intensity = this.theme.hemiIntensity * (this.theme.index <= 1 ? 0.72 : 1.0) * (this.boss.phase >= 2 ? 0.8 : 1.0);
+        this.hemiLight.intensity = this.theme.hemiIntensity * (this.theme.index <= 1 ? 0.76 : 0.92) * (this.boss.phase >= 2 ? 0.8 : 1.0);
         this.bossAuraLight.intensity += 1.8;
         this.audio.setBossPhaseTempo(this.boss.phase);
         this.hitstopTimer = Math.max(this.hitstopTimer, 0.075);
         this.flareWash = 0.72;
+        this.impactFramePulse = 1.0;
         this.flareLight.position.set(this.boss.x, 5.2, this.boss.z);
         this.flareLight.color.setHex(this.boss.phase >= 3 ? 0xf43f5e : 0xf59e0b);
         this.flareLight.intensity = 6.8;
         this.spawnShockwave(this.boss.x, this.boss.z, 13, this.boss.phase >= 3 ? 0xf43f5e : 0xf59e0b, 0.7);
+        this.spawnShockwave(this.boss.x, this.boss.z, 7.5, 0xfef08a, 0.36);
         this.motionGraphics.triggerSectorStinger(
           this.sectorIndex,
           this.boss.name,
@@ -3114,6 +3121,7 @@ export class GameEngine {
         this.flashAlpha = 0.42;
         this.aberrationPulse = 0.85;
         this.flareWash = 0.62;
+        this.impactFramePulse = 0.92;
         this.attachShockConeIfRail(proj);
         this.cameraRig.addZoomPunch(0.75);
         this.motionGraphics.triggerParryStamp(p.deflectChain);
@@ -3125,8 +3133,9 @@ export class GameEngine {
         this.shake(deflectShake, Math.cos(p.aimAngle), Math.sin(p.aimAngle));
         this.audio.playPerfectDeflectByKind(proj.kind, p.deflectChain);
         this.input.rumble(0.75, 0.45, 110);
-        this.spawnParticles(proj.x, 0.78, proj.z, 0xfef08a, 18, 'spark');
+        this.spawnParticles(proj.x, 0.78, proj.z, 0xfef08a, 22, 'spark');
         this.spawnShockwave(p.x, p.z, 3.2, 0xfbbf24, 0.28);
+        this.spawnShockwave(p.x, p.z, 2.1, 0xffffff, 0.16);
         this.spawnFloatingLabel(
           p.x,
           2.1,
@@ -5461,7 +5470,21 @@ export class GameEngine {
       const r = Math.max(0.001, p.life / p.maxLife);
       const sc = p.scale0 * (p.kind === 'smoke' ? (1.45 - r * 0.5) * r : r);
       this.tmpVec.set(p.x, p.y, p.z);
-      this.tmpScale.setScalar(sc);
+      if (p.kind === 'spark') {
+        // Velocity-aligned elongated metallic spark streak (0 extra allocations / 0 extra draw calls!)
+        const spd = Math.hypot(p.vx, p.vy, p.vz);
+        if (spd > 0.25) {
+          this.tmpVelDir.set(p.vx / spd, p.vy / spd, p.vz / spd);
+          this.tmpQuat.setFromUnitVectors(this.tmpUnitX, this.tmpVelDir);
+          this.tmpScale.set(sc * Math.min(3.6, 1.6 + spd * 0.22), sc * 0.52, sc * 0.52);
+        } else {
+          this.tmpQuat.identity();
+          this.tmpScale.setScalar(sc);
+        }
+      } else {
+        this.tmpQuat.identity();
+        this.tmpScale.setScalar(sc);
+      }
       this.tmpMat4.compose(this.tmpVec, this.tmpQuat, this.tmpScale);
       this.particleMesh.setMatrixAt(writeIdx, this.tmpMat4);
       this.particleMesh.setColorAt(writeIdx, p.color);

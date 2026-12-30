@@ -257,13 +257,38 @@ export class MeshFactory {
     );
 
     if (room.shape === 'circle' && room.radius) {
-      // Circular diorama bore-shaft pit floating over glowing void!
+      // 3-tier stratified basalt Geothermal Bore-Shaft cutaway pit floating over glowing fissure!
       const coreR = room.radius - 2.2;
-      const floorGeo = this.g(new THREE.CylinderGeometry(coreR, coreR * 0.94, 1.4, 36));
+      const floorGeo = this.g(new THREE.CylinderGeometry(coreR, coreR * 0.96, 1.15, 36));
       const floorMesh = new THREE.Mesh(floorGeo, floorMat);
-      floorMesh.position.set(room.centerX, -0.7, room.centerZ);
+      floorMesh.position.set(room.centerX, -0.58, room.centerZ);
       floorMesh.receiveShadow = true;
       group.add(floorMesh);
+
+      // Mid stratified basalt collar + deep dark shaft tier
+      const midShaftMat = this.m(new THREE.MeshStandardMaterial({ color: 0x2a3346, roughness: 0.9, flatShading: true }));
+      const deepShaftMat = this.m(new THREE.MeshStandardMaterial({ color: 0x161c29, roughness: 0.95 }));
+      const midShaft = new THREE.Mesh(this.g(new THREE.CylinderGeometry(coreR + 0.55, coreR - 0.15, 1.4, 24)), midShaftMat);
+      midShaft.position.set(room.centerX, -1.85, room.centerZ);
+      const deepShaft = new THREE.Mesh(this.g(new THREE.CylinderGeometry(coreR - 0.2, coreR - 1.4, 2.2, 18)), deepShaftMat);
+      deepShaft.position.set(room.centerX, -3.6, room.centerZ);
+      group.add(midShaft, deepShaft);
+
+      // 4 cantilevered steel catwalk support trusses anchoring the circular pit visually!
+      const trussMat = this.m(new THREE.MeshStandardMaterial({ color: 0x384359, roughness: 0.58, metalness: 0.52 }));
+      const trussGeo = this.g(makeChamferedBoxGeometry(5.8, 0.58, 1.85, 0.04, 0.08));
+      for (let i = 0; i < 4; i++) {
+        const ang = (i * Math.PI) / 2 + Math.PI / 4;
+        const tr = new THREE.Mesh(trussGeo, trussMat);
+        tr.position.set(
+          room.centerX + Math.cos(ang) * (coreR + 2.4),
+          -1.15,
+          room.centerZ + Math.sin(ang) * (coreR + 2.4)
+        );
+        tr.rotation.y = -ang;
+        tr.receiveShadow = true;
+        group.add(tr);
+      }
 
       const washGeo = this.g(new THREE.CircleGeometry(coreR - 0.1, 32));
       washGeo.rotateX(-Math.PI / 2);
@@ -273,13 +298,13 @@ export class MeshFactory {
       group.add(wash);
       shaderMaterials.push(washMat);
 
-      const trimGeo = this.g(new THREE.TorusGeometry(coreR + 0.1, 0.22, 8, 48));
+      const trimGeo = this.g(new THREE.TorusGeometry(coreR + 0.1, 0.24, 8, 48));
       trimGeo.rotateX(Math.PI / 2);
       const trimMat = this.m(
         new THREE.MeshStandardMaterial({
           color: theme.coverAccent,
-          roughness: 0.55,
-          metalness: 0.3,
+          roughness: 0.52,
+          metalness: 0.35,
         })
       );
       const trim = new THREE.Mesh(trimGeo, trimMat);
@@ -292,12 +317,19 @@ export class MeshFactory {
         new THREE.MeshBasicMaterial({
           color: theme.subVoidGlow ?? 0x1a2847,
           transparent: true,
-          opacity: 0.72,
+          opacity: 0.78,
         })
       );
       const abyss = new THREE.Mesh(abyssGeo, abyssMat);
       abyss.position.set(room.centerX, -5.8, room.centerZ);
       group.add(abyss);
+      const fissureRing = new THREE.Mesh(
+        this.g(new THREE.TorusGeometry(coreR + 1.8, 0.28, 6, 36)),
+        this.m(new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.42 }))
+      );
+      fissureRing.rotation.x = Math.PI / 2;
+      fissureRing.position.set(room.centerX, -4.6, room.centerZ);
+      group.add(fissureRing);
     } else {
       // Thick stratified cutaway alpine ridge slice underneath yard (NO floating void box!)
       const midStrataMat = this.m(
@@ -355,6 +387,34 @@ export class MeshFactory {
           dm.position.set(room.centerX + cx, 0.02, room.centerZ + cz);
           dm.receiveShadow = true;
           group.add(dm);
+        }
+      } else if (theme.index === 1) {
+        // Sector 2 Conservatory parity: sage limestone lip, stepped exterior planter terraces & corner moss beds!
+        const lipMat = this.m(new THREE.MeshStandardMaterial({ color: 0xe6e3d8, roughness: 0.8 }));
+        const mossMat = this.m(new THREE.MeshStandardMaterial({ color: 0x4b8770, roughness: 0.88, flatShading: true }));
+        const lip = new THREE.Mesh(this.g(makeChamferedBoxGeometry(room.width + 3.15, 0.3, room.depth + 3.15, 0.08, 0.36)), lipMat);
+        lip.position.set(room.centerX, -0.3, room.centerZ);
+        lip.receiveShadow = true;
+        group.add(lip);
+        for (const side of [-1, 1]) {
+          const terrace = new THREE.Mesh(this.g(makeChamferedBoxGeometry(4.4, 0.72, room.depth * 0.74, 0.12, 0.45)), lipMat);
+          terrace.position.set(room.centerX + side * (room.width * 0.5 + 2.8), -0.78, room.centerZ);
+          terrace.receiveShadow = true;
+          const bed = new THREE.Mesh(this.g(makeChamferedBoxGeometry(3.4, 0.22, room.depth * 0.62, 0.05, 0.25)), mossMat);
+          bed.position.set(room.centerX + side * (room.width * 0.5 + 2.8), -0.1, room.centerZ);
+          bed.receiveShadow = true;
+          group.add(terrace, bed);
+        }
+        const cornerMossGeo = this.g(new THREE.SphereGeometry(1.15, 9, 6));
+        cornerMossGeo.scale(1.15, 0.28, 1.05);
+        for (const [cx, cz] of [
+          [-room.width * 0.5 + 0.95, -room.depth * 0.5 + 0.95],
+          [room.width * 0.5 - 0.95, -room.depth * 0.5 + 0.95],
+        ]) {
+          const cm = new THREE.Mesh(cornerMossGeo, mossMat);
+          cm.position.set(room.centerX + cx, 0.02, room.centerZ + cz);
+          cm.receiveShadow = true;
+          group.add(cm);
         }
       }
 
@@ -1412,14 +1472,12 @@ export class MeshFactory {
     const kneeR = new THREE.Mesh(kneeGeo, trimMat);
     kneeR.position.set(0.11, 0.24, 0);
     bootR.add(soleR, kneeR);
-    bootL.castShadow = bootR.castShadow = true;
     body.add(bootL, bootR);
 
     // Flared alpine parka coat hem + torso
     const hemGeo = this.g(makeChamferedBoxGeometry(0.62, 0.24, 0.74, 0.05, 0.12));
     const hem = new THREE.Mesh(hemGeo, coatMat);
     hem.position.y = 0.22;
-    hem.castShadow = true;
     body.add(hem);
 
     const torsoGeo = this.g(makeChamferedBoxGeometry(0.56, 0.66, 0.68, 0.08, 0.12));
@@ -1467,7 +1525,6 @@ export class MeshFactory {
     const trimGeo = this.g(makeChamferedBoxGeometry(0.64, 0.17, 0.76, 0.04, 0.09));
     const collar = new THREE.Mesh(trimGeo, trimMat);
     collar.position.y = 0.89;
-    collar.castShadow = true;
     body.add(collar);
     const scarfKnotMat = this.m(new THREE.MeshStandardMaterial({ color: scarfColor, roughness: 0.68, metalness: 0.08 }));
     const scarfRing = new THREE.Mesh(this.g(new THREE.TorusGeometry(0.27, 0.085, 8, 18)), scarfKnotMat);
@@ -1479,7 +1536,6 @@ export class MeshFactory {
     const packGeo = this.g(makeChamferedBoxGeometry(0.26, 0.52, 0.48, 0.04, 0.07));
     const pack = new THREE.Mesh(packGeo, trimMat);
     pack.position.set(-0.34, 0.46, 0);
-    pack.castShadow = true;
     body.add(pack);
     const cellGeo = this.g(new THREE.CylinderGeometry(0.07, 0.07, 0.36, 8));
     const cellL = new THREE.Mesh(cellGeo, darkMat);
@@ -1518,7 +1574,6 @@ export class MeshFactory {
     armL.position.set(0.06, 0.84, -0.42);
     const armLMesh = new THREE.Mesh(armGeo, coatMat);
     armLMesh.position.y = -0.32;
-    armLMesh.castShadow = true;
     const pauldL = new THREE.Mesh(pauldronGeo, trimMat);
     pauldL.position.set(0, -0.02, -0.02);
     const cuffL = new THREE.Mesh(cuffGeo, darkMat);
@@ -1530,7 +1585,6 @@ export class MeshFactory {
     armR.position.set(0.06, 0.84, 0.42);
     const armRMesh = new THREE.Mesh(armGeo, coatMat);
     armRMesh.position.y = -0.32;
-    armRMesh.castShadow = true;
     const pauldR = new THREE.Mesh(pauldronGeo, trimMat);
     pauldR.position.set(0, -0.02, 0.02);
     const cuffR = new THREE.Mesh(cuffGeo, darkMat);
@@ -1830,6 +1884,14 @@ export class MeshFactory {
     const pingRing = new THREE.Mesh(pingGeo, pingMat);
     pingRing.position.y = 1.4;
     root.add(pingRing);
+
+    // Batch KESTREL-4 static shell/bumper/bezel/wings/antenna while preserving live lensMat & thrusterRing!
+    batchStaticGroup(cube, {
+      excludeObjects: new Set<THREE.Object3D>([thrusterRing]),
+      preserveMaterials: new Set<THREE.Material>([lensMat]),
+      outGeos: this.geometries,
+      outMats: this.materials,
+    });
 
     return { root, cube, thrusterRing, lensMat, pingRing, pingMat };
   }
@@ -2500,6 +2562,30 @@ export class MeshFactory {
     const telegraphCone = new THREE.Mesh(coneGeo, telegraphMat);
     telegraphCone.position.y = 0.12;
     root.add(telegraphCone);
+
+    // Batch rigid decorative sub-parts inside boss body & turret while preserving live mats/limbs/dishes/halos!
+    const bossExcludes = new Set<THREE.Object3D>();
+    if (turret) bossExcludes.add(turret);
+    if (dish) bossExcludes.add(dish);
+    if (crown) bossExcludes.add(crown);
+    if (halo) bossExcludes.add(halo);
+    if (walkerLegs) walkerLegs.forEach((l) => bossExcludes.add(l));
+    if (bioSpines) bioSpines.forEach((s) => bossExcludes.add(s));
+    const bossPreserve = new Set<THREE.Material>([primaryMat, coreMat]);
+    batchStaticGroup(body, {
+      excludeObjects: bossExcludes,
+      preserveMaterials: bossPreserve,
+      outGeos: this.geometries,
+      outMats: this.materials,
+    });
+    if (turret) {
+      batchStaticGroup(turret, {
+        excludeObjects: dish ? new Set<THREE.Object3D>([dish]) : undefined,
+        preserveMaterials: bossPreserve,
+        outGeos: this.geometries,
+        outMats: this.materials,
+      });
+    }
 
     return {
       root,

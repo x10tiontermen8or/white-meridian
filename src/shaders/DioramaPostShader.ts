@@ -7,6 +7,7 @@ export const DioramaPostShader = {
     uBleedIntensity: { value: 0 },
     uAberration: { value: 0 },
     uFlare: { value: 0 },
+    uImpactFrame: { value: 0 },
     uIsDark: { value: 0 },
     uFocusY: { value: 0.48 },
     uMotionBlurDir: { value: { x: 0, y: 0 } },
@@ -28,6 +29,7 @@ export const DioramaPostShader = {
     uniform float uBleedIntensity;
     uniform float uAberration;
     uniform float uFlare;
+    uniform float uImpactFrame;
     uniform float uIsDark;
     uniform vec2 uMotionBlurDir;
     uniform float uMotionBlurStrength;
@@ -90,6 +92,12 @@ export const DioramaPostShader = {
       // Golden parry flare wash
       if (uFlare > 0.01) {
         col += vec3(1.0, 0.9, 0.62) * uFlare * 0.24 * (1.0 - smoothstep(0.0, 0.9, distFromCenter));
+      }
+
+      // Brief optical impact frame on Perfect Deflect / Boss Phase Break!
+      if (uImpactFrame > 0.01) {
+        vec3 impTint = mix(vec3(luma * 1.18) * vec3(1.08, 0.98, 0.80), col * 1.24, 0.42);
+        col = mix(col, impTint, uImpactFrame * 0.56);
       }
 
       // Crisp micro-contrast

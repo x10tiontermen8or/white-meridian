@@ -11,6 +11,7 @@ export interface PostFrameUniforms {
   bleedIntensity: number;
   aberration: number;
   flare: number;
+  impactFrame: number;
   isDark: boolean;
   motionBlurX: number;
   motionBlurY: number;
@@ -88,6 +89,7 @@ export class PostPipeline {
       this.dioramaPass.uniforms.uBleedIntensity.value = u.bleedIntensity;
       this.dioramaPass.uniforms.uAberration.value = u.aberration;
       this.dioramaPass.uniforms.uFlare.value = u.flare;
+      this.dioramaPass.uniforms.uImpactFrame.value = u.impactFrame;
       this.dioramaPass.uniforms.uIsDark.value = u.isDark ? 1.0 : 0.0;
       (this.dioramaPass.uniforms.uMotionBlurDir.value as { x: number; y: number }).x = u.motionBlurX;
       (this.dioramaPass.uniforms.uMotionBlurDir.value as { x: number; y: number }).y = u.motionBlurY;

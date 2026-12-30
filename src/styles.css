@@ -1076,11 +1076,36 @@ body {
     padding: 16px;
   }
   .hud-top {
-    padding: 8px 10px;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    padding: 0;
   }
   .hud-corner {
-    flex-wrap: wrap;
-    gap: 4px;
+    flex-wrap: nowrap;
+    gap: 7px;
+  }
+  .hud-sector {
+    font-size: 10px;
+    padding-right: 6px;
+  }
+  .hud-vital-strip {
+    min-width: 54px;
+    padding-right: 6px;
+  }
+  .room-pips {
+    gap: 3px;
+  }
+  .tutorial-cues {
+    display: none !important;
+  }
+  .radio-toast {
+    left: 10px;
+    right: 10px;
+    bottom: 18px;
+    transform: none;
+    max-width: none;
+    width: auto;
   }
   .hud-best {
     display: none;
@@ -2585,8 +2610,9 @@ body {
   }
   .comms-overlay {
     left: 10px;
-    bottom: 126px;
-    max-width: calc(100vw - 20px);
+    right: 10px;
+    bottom: 108px;
+    max-width: none;
   }
 }
 

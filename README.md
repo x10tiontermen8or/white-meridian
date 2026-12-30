@@ -19,7 +19,9 @@ A 2.5D tilt-shift tactical roguelite survival diorama built with **Vite + TypeSc
 
 ## Visuals, Shaders & Audio
 
-- **Procedural Diorama & FX:** Paired PBR maps, `GreaterDepth` **X-ray occlusion silhouettes**, emerald rear-flank weak-spot arcs behind shielded Breachers & Gatekeeper Twins, bespoke floor sigils across all 5 boss arenas, grounded exterior prop plinths & contact pads, S02 skylight arch frame & glasshouse cornices, S03 grounded radar bar, dam buttresses & sweeping searchlight cone, S04 flat contained collapsing tiles, S05 single-plane lava sea & Volkov blackout reflected-shot flare light, weather squall gusts, and half-res selective HDR bloom + 9-tap motion blur.
+- **Handcrafted Cutaway Dioramas:** Thick stratified rock slices, overhanging snow/limestone lips, stepped exterior snowbanks & conservatory planter terraces, 3-tier cantilevered Geothermal Bore-Shaft pit, weathered poured-concrete walls with buttresses & cool-slate wall-base/corner AO, multi-part timber cabins, tracked snowcats, varied cargo pallets with folded tarps, sunken octagonal thermal vents, clustered spruce groves, dynamic `DynamicSnowCanvas` trails, warm-sun vs. cool-shadow contrast, `ACESFilmicToneMapping`, smooth **7-tap Gaussian radial-falloff dash motion blur**, optical **impact frames** on Perfect Deflect / Boss Phase Break, velocity-aligned metallic **spark streaks**, and **razor-minimal bare typography HUD** (world-space Kinematic Static foot ring; `F3` toggles dev `FPS · DC` readout; zero CSS `backdrop-filter` readbacks).
+- **Performance Architecture:** Full-sector `StaticBatcher` merges static room geometry, exterior props, decals, and rigid sub-parts inside player, enemy, `KESTREL-4`, and boss rigs while pooling particles (`InstancedMesh`) and melee slash ribbons (`WeaponSlashFX`).
+- **Storyline & Character Development:** `StoryEngine` with procedural inline SVG character portraits (*Vera*, *Kova*, *KESTREL-4*, *Volkov*), live typewriter radio Comms cards, 4 branching sector directive choices, `RESOLVE`/`BOND`/`SIGNAL DRIFT` meters, and **3 endings** (*White Silence*, *Two Voices*, *The Second Broadcast*).
 - **Adaptive Web Audio:** Dynamic stem cross-fading with combo-reactive shimmer layer (`A`/`S`/`S+`), per-sector harmonic ambient drones & wind filter bands, **5-surface footsteps** (snow / tile / concrete / steel / obsidian), Pause low-pass ducking, stereo convolution reverb, Multi/Synchro Parry & chain-milestone chimes, boss defeat sub-bass drop, slow-mo watch-ticks, and fanfare/loss chords.
 
 ## Field Dossier, Upgrades & QoL
@@ -39,7 +41,7 @@ A 2.5D tilt-shift tactical roguelite survival diorama built with **Vite + TypeSc
 | Dash | `Space` / `Shift` | `Shift` (P2: `RCtrl` / `M`) | `A` |
 | Meridian Pulse | `Q` / `E` | `Q` / `E` | — |
 | Tactical Ping | `C` / `V` | `C` / `V` | — |
-| Mini-Map Radar | `Tab` | `Tab` | — |
+| Dev Metrics (`FPS · DC`) | `F3` | `F3` | — |
 | Mute Audio (1P) | `M` | `M` | — |
 | Photo Mode (Paused) | `H` | `H` | — |
 | Title Preview / Deploy | `1`–`5`, `C`, `S`, `L`, `D`, `M`, `Enter` | `1`–`5`, `C`, `S`, `L`, `D`, `M`, `Enter` | — |
@@ -52,6 +54,11 @@ Touch devices automatically display a virtual joystick and action cluster (inclu
 ```bash
 npm install
 npm run dev       # Start dev server (http://localhost:5173)
-npm run build     # Typecheck and build vendor-split production bundle
-npm test          # Run unit tests (96 tests across 43 suites, incl. 1,000-layout, 5-boss & 8-enemy fuzz tests)
+npm run build     # Typecheck and build vendor-split production bundle (dist/, base: './')
+npm run preview   # Preview production dist/ build locally
+npm test          # Run unit tests (101 tests across 44 suites, incl. 500-layout, 5-boss & 8-enemy fuzz tests)
 ```
+
+### Static Hosting / GitHub Pages
+
+`vite.config.ts` uses `base: './'`, so the built `dist/` folder deploys directly to **GitHub Pages**, Netlify, or any static host with zero external assets or CDNs required. Debug `?sector=` / `?boss=1` query shortcuts are gated strictly behind `import.meta.env.DEV` and stripped from production builds.
