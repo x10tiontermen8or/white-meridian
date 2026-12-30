@@ -119,7 +119,11 @@ export class TitleOverlay {
     topLeftWrap.className = 'title-top-actions';
     const bestPill = document.createElement('div');
     bestPill.className = 'best-pill';
-    bestPill.innerHTML = best > 0 ? `${UI_ICONS.trophy}<span>${best.toLocaleString()}</span>` : `<span>SECTOR 0${this.previewSector + 1} · RIDGE 04</span>`;
+    const previewNames = ['ALPINE VILLAGE', 'CONSERVATORY', 'SILO RING', 'BORE-SHAFTS', 'SIGNAL VAULT'];
+    bestPill.innerHTML =
+      best > 0
+        ? `${UI_ICONS.trophy}<span>${best.toLocaleString()}</span>`
+        : `<span>SECTOR 0${this.previewSector + 1} · ${previewNames[this.previewSector] ?? 'RIDGE 04'}</span>`;
     const previewDots = document.createElement('div');
     previewDots.className = 'sector-dots ui-interactive';
     for (let s = 0; s < 5; s++) {

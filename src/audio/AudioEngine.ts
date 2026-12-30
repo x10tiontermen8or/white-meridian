@@ -677,6 +677,18 @@ export class AudioEngine {
       osc.start(now);
       osc.stop(now + 1.0);
     }
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(46, now);
+    sub.frequency.linearRampToValueAtTime(62, now + 0.85);
+    sg.gain.setValueAtTime(0.001, now);
+    sg.gain.linearRampToValueAtTime(0.11, now + 0.16);
+    sg.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
+    sub.connect(sg);
+    sg.connect(this.sfxGain);
+    sub.start(now);
+    sub.stop(now + 1.2);
   }
 
   setVolumes(musicVol: number, sfxVol: number): void {

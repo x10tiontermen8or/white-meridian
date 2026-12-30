@@ -29,6 +29,12 @@ export function clampOverclockTimer(seconds: number): number {
   return Math.max(0, Math.min(4.0, seconds));
 }
 
+export function computeEndlessBossHp(baseHp: number, wave: number): number {
+  const safeBase = Math.max(100, Number.isFinite(baseHp) ? baseHp : 640);
+  const safeWave = Math.max(1, Math.floor(Number.isFinite(wave) ? wave : 1));
+  return Math.round(safeBase * (0.7 + safeWave * 0.08));
+}
+
 export function buildEndlessWaveSpawns(
   wave: number,
   arena: RoomDef,

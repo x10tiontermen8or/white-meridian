@@ -17,6 +17,7 @@ import { computePactScoreMultiplier, getAscensionDef } from '../gameplay/CustomR
 import {
   buildEndlessWaveSpawns,
   clampOverclockTimer,
+  computeEndlessBossHp,
   getEndlessThemeSectorIndex,
   isEndlessBossWave,
   isEndlessUpgradeWave,
@@ -272,6 +273,7 @@ export class GameEngine {
   private endlessWave = 1;
   private endlessWaveDelay = 0;
   private endlessWaitingClear = false;
+  private endlessBaseBossHp = 640;
   private endlessVisualSector = 3;
   private reviveWarnTimer = 0;
   private footprintTimers: number[] = [0, 0];
@@ -1453,6 +1455,7 @@ export class GameEngine {
         this.boss.maxHp = Math.round(this.boss.maxHp * ascBossHp);
         this.boss.hp = this.boss.maxHp;
       }
+      this.endlessBaseBossHp = this.boss.maxHp;
       this.bossRig = this.meshFactory.buildBossRig(this.layout.bossId);
       this.bossRig.root.position.set(this.boss.x, 0, this.boss.z);
       this.entityGroup.add(this.bossRig.root);
@@ -3542,8 +3545,9 @@ export class GameEngine {
       this.enemyRigs.set(en.id, rig);
     }
     if (isEndlessBossWave(wave) && this.boss && this.bossRig) {
-      this.boss.hp = Math.round(this.boss.maxHp * (0.7 + wave * 0.08));
-      this.boss.maxHp = this.boss.hp;
+      const scaled = computeEndlessBossHp(this.endlessBaseBossHp, wave);
+      this.boss.hp = scaled;
+      this.boss.maxHp = scaled;
       this.boss.defeated = false;
       this.boss.active = true;
       this.boss.phase = 1;
@@ -4685,8 +4689,15 @@ export class GameEngine {
       e.id.charCodeAt(e.id.length - 1)
     );
     if (rig.eliteRing) {
-      rig.eliteRing.rotation.z += 0.04;
-      rig.eliteRing.scale.setScalar(0.95 + Math.sin(this.elapsedSeconds * 5) * 0.06);
+      const isVol = e.elite === 'volatile';
+      rig.eliteRing.rotation.z += isVol ? 0.09 : 0.04;
+      rig.eliteRing.scale.setScalar(
+        0.95 + Math.sin(this.elapsedSeconds * (isVol ? 13 : 5)) * (isVol ? 0.12 : 0.06)
+      );
+      if (this.sm.state === 'PLAYING' && Math.random() < 0.04) {
+        const sparkCol = e.elite === 'cryo' ? 0x7dd3fc : e.elite === 'volatile' ? 0xf97316 : 0xfde047;
+        this.spawnParticles(e.x, 0.9, e.z, sparkCol, 1, 'spark');
+      }
     }
     const lowHp = e.hp > 0 && e.hp / Math.max(1, e.maxHp) < 0.4;
     const chilled = Boolean(e.chilledTimer && e.chilledTimer > 0);

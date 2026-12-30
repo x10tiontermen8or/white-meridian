@@ -112,6 +112,8 @@ function createDefaultData(): PersistedData {
       colorblindMode: false,
       graphicsQuality: 'high',
       showFps: false,
+      reticleStyle: 'ring',
+      showGhost: true,
     },
     standardBest: [],
     pureSkillBest: [],
@@ -334,6 +336,11 @@ export class Persistence {
       colorblindMode: next.colorblindMode ?? this.data.settings.colorblindMode,
       graphicsQuality: next.graphicsQuality ?? this.data.settings.graphicsQuality ?? 'high',
       showFps: next.showFps ?? this.data.settings.showFps ?? false,
+      reticleStyle:
+        next.reticleStyle === 'cross' || next.reticleStyle === 'dot' || next.reticleStyle === 'ring'
+          ? next.reticleStyle
+          : this.data.settings.reticleStyle ?? 'ring',
+      showGhost: next.showGhost ?? this.data.settings.showGhost ?? true,
     };
     this.save();
   }
