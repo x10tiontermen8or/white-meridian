@@ -64,7 +64,7 @@ export class MiniMapOverlay {
     const tx = (wx: number) => W * 0.5 + (wx - r.centerX) * scale;
     const tz = (wz: number) => H * 0.5 + (wz - r.centerZ) * scale;
 
-    // Room frame
+    // Room frame + Cold War blueprint corner calibration brackets
     ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
     ctx.lineWidth = 1.5;
     if (r.shape === 'circle' && r.radius) {
@@ -78,6 +78,15 @@ export class MiniMapOverlay {
         r.width * scale,
         r.depth * scale
       );
+    }
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+    ctx.lineWidth = 1;
+    for (const [cx, cy, dx, dy] of [[3, 3, 1, 1], [W - 3, 3, -1, 1], [3, H - 3, 1, -1], [W - 3, H - 3, -1, -1]]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + dx * 6, cy);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx, cy + dy * 6);
+      ctx.stroke();
     }
 
     // Open north door indicator

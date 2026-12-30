@@ -23,6 +23,7 @@ export class AudioEngine {
   private ambienceFilter: BiquadFilterNode | null = null;
   private ambienceSource: AudioBufferSourceNode | null = null;
   private droneOsc: OscillatorNode | null = null;
+  private droneOsc2: OscillatorNode | null = null;
   private droneFilter: BiquadFilterNode | null = null;
   private droneGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
@@ -81,6 +82,7 @@ export class AudioEngine {
       const cuts = [240, 290, 220, 180, 200];
       const i = Math.max(0, Math.min(4, sectorIndex));
       this.droneOsc.frequency.setTargetAtTime(freqs[i], this.ctx.currentTime, 0.35);
+      this.droneOsc2?.frequency.setTargetAtTime(freqs[i] * 1.498, this.ctx.currentTime, 0.35);
       this.droneFilter.frequency.setTargetAtTime(cuts[i], this.ctx.currentTime, 0.35);
     }
   }
@@ -171,9 +173,18 @@ export class AudioEngine {
       this.droneGain = this.ctx.createGain();
       this.droneGain.gain.value = 0.022;
       this.droneOsc.connect(this.droneFilter);
+      // Warm detuned fifth harmonic drone bed for atmospheric cinema depth!
+      this.droneOsc2 = this.ctx.createOscillator();
+      this.droneOsc2.type = 'sine';
+      this.droneOsc2.frequency.value = 110 * 1.498;
+      const drone2Gain = this.ctx.createGain();
+      drone2Gain.gain.value = 0.42;
+      this.droneOsc2.connect(drone2Gain);
+      drone2Gain.connect(this.droneFilter);
       this.droneFilter.connect(this.droneGain);
       this.droneGain.connect(this.compressor);
       this.droneOsc.start();
+      this.droneOsc2.start();
 
       this.sequencer = new ChiptuneSequencer(this.ctx, this.musicFilter);
       if (this.pendingTheme) {
@@ -213,7 +224,9 @@ export class AudioEngine {
     if (this.ctx && this.droneOsc && this.ambienceFilter) {
       const droneFreqs = [110, 123.47, 82.41, 61.74, 49.0];
       const windBands = [820, 440, 310, 195, 145];
-      this.droneOsc.frequency.setTargetAtTime(droneFreqs[theme.index] ?? 110, this.ctx.currentTime, 0.35);
+      const f = droneFreqs[theme.index] ?? 110;
+      this.droneOsc.frequency.setTargetAtTime(f, this.ctx.currentTime, 0.35);
+      this.droneOsc2?.frequency.setTargetAtTime(f * 1.498, this.ctx.currentTime, 0.35);
       this.ambienceFilter.frequency.setTargetAtTime(windBands[theme.index] ?? 520, this.ctx.currentTime, 0.35);
     }
   }

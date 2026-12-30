@@ -623,11 +623,12 @@ body {
   transform: translateX(-50%);
   padding: 9px 18px;
   border-radius: 10px;
-  background: rgba(18, 26, 38, 0.86);
+  background: rgba(18, 26, 38, 0.88);
   color: #f1f5f9;
   text-align: center;
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(12px) saturate(1.2);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   max-width: min(520px, 88vw);
 }
 
@@ -701,9 +702,11 @@ body {
 .modal-card {
   border-radius: 18px;
   background: rgba(248, 251, 255, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.65);
   color: var(--ink-dark);
   padding: 26px 28px;
-  box-shadow: 0 24px 60px rgba(8, 15, 28, 0.34);
+  box-shadow: 0 28px 68px rgba(8, 15, 28, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(14px);
   text-align: center;
 }
 
@@ -761,15 +764,28 @@ body {
 }
 
 .primary-btn {
-  border: none;
-  background: var(--ink-dark);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(180deg, #1f3045 0%, #101b29 100%);
   color: #f8fafc;
+  box-shadow: 0 6px 16px rgba(16, 27, 41, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.primary-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
 }
 
 .ghost-btn {
   border: 1.5px solid rgba(22, 33, 47, 0.18);
-  background: transparent;
+  background: rgba(255, 255, 255, 0.45);
   color: var(--ink-dark);
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.ghost-btn:hover {
+  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.85);
 }
 
 .upgrade-grid {
