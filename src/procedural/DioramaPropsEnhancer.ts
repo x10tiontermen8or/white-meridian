@@ -75,6 +75,8 @@ export class DioramaPropsEnhancer {
   private steamRings: Array<{ mesh: THREE.Mesh; baseX: number; baseZ: number; phase: number }> = [];
   private signalRings: Array<{ mesh: THREE.Mesh; phase: number; maxScale: number }> = [];
   private gliders: Array<{ mesh: THREE.Object3D; cx: number; cz: number; radius: number; y: number; speed: number; phase: number }> = [];
+  private flags: Array<{ mesh: THREE.Object3D; phase: number }> = [];
+  private satellites: Array<{ mesh: THREE.Object3D; cx: number; cz: number; radius: number; y: number; speed: number; phase: number }> = [];
   private motes: Array<{ mesh: THREE.Mesh; baseX: number; baseZ: number; minY: number; height: number; speed: number; phase: number }> = [];
   private time = 0;
 
@@ -170,6 +172,20 @@ export class DioramaPropsEnhancer {
           phase: i * 1.57,
         });
       }
+      // Fluttering safety-orange alpine trail flag pennants framing the courtyard approach!
+      const fPoleMat = this.tm(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 }));
+      const fClothMat = this.tm(new THREE.MeshBasicMaterial({ color: 0xea6a34, side: THREE.DoubleSide }));
+      for (const [fx, fz] of [[-11.2, -5.8], [11.2, -5.8], [-11.2, 5.2], [11.2, 5.2]]) {
+        const grp = new THREE.Group();
+        grp.position.set(r0.centerX + fx, 0, r0.centerZ + fz);
+        const pole = new THREE.Mesh(this.tg(new THREE.CylinderGeometry(0.04, 0.05, 1.9, 5)), fPoleMat);
+        pole.position.y = 0.95;
+        const flag = new THREE.Mesh(this.tg(new THREE.PlaneGeometry(0.68, 0.34)), fClothMat);
+        flag.position.set(0.34, 1.72, 0);
+        grp.add(pole, flag);
+        this.group.add(grp);
+        this.flags.push({ mesh: flag, phase: fx * 0.35 + fz * 0.21 });
+      }
     } else if (theme.index === 1) {
       // Sector 2: Conservatory potted bioluminescent fern planters flanking boss room edges
       const potMat = this.tm(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.65 }));
@@ -233,6 +249,18 @@ export class DioramaPropsEnhancer {
         lamp.position.set(post.position.x, 3.0, post.position.z);
         this.group.add(post, lamp);
       }
+      // Rotating north-wall radar dish beacon silhouette over the Silo Ring!
+      const siloDish = new THREE.Group();
+      siloDish.position.set(bossRoom.centerX, 3.8, bossRoom.centerZ - bossRoom.depth * 0.5 - 1.2);
+      const sBar = new THREE.Mesh(
+        this.tg(new THREE.BoxGeometry(2.6, 0.22, 0.22)),
+        this.tm(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.5, metalness: 0.5 }))
+      );
+      const sTip = new THREE.Mesh(this.tg(new THREE.BoxGeometry(0.28, 0.65, 0.12)), beaconMat);
+      sTip.position.set(1.28, 0.18, 0);
+      siloDish.add(sBar, sTip);
+      this.group.add(siloDish);
+      this.spinners.push({ obj: siloDish, speed: 0.95, axis: 'y' });
     } else if (theme.index === 3) {
       // Sector 4: Sub-glacial glowing blue ice crystals ringing outer pit + rising steam rings
       const crysMat = this.tm(
@@ -271,6 +299,22 @@ export class DioramaPropsEnhancer {
         rm.position.set(bx, 0.4, bz);
         this.group.add(rm);
         this.steamRings.push({ mesh: rm, baseX: bx, baseZ: bz, phase: i * 0.78 });
+      }
+      // Slowly orbiting translucent cryo-prism satellites outside the pit rim
+      const prismGeo = this.tg(new THREE.OctahedronGeometry(0.32, 0));
+      const prismMat = this.tm(new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.72 }));
+      for (let i = 0; i < 4; i++) {
+        const pm = new THREE.Mesh(prismGeo, prismMat);
+        this.group.add(pm);
+        this.satellites.push({
+          mesh: pm,
+          cx: bossRoom.centerX,
+          cz: bossRoom.centerZ,
+          radius: (bossRoom.radius ?? 12.5) + 2.2,
+          y: 2.1 + (i % 2) * 0.9,
+          speed: 0.32,
+          phase: (i / 4) * Math.PI * 2,
+        });
       }
     } else {
       // Sector 5: Signal Vault floating gold rune halo rings + pulsing acoustic pylons!
@@ -312,6 +356,24 @@ export class DioramaPropsEnhancer {
           phase: i * 0.29,
         });
       }
+      // Orbiting obsidian monolith diamond satellites around Sector 5 Signal Vault!
+      const satGeo = this.tg(new THREE.OctahedronGeometry(0.46, 0));
+      const satMat = this.tm(
+        new THREE.MeshStandardMaterial({ color: 0x1e1b2e, emissive: 0xf43f5e, emissiveIntensity: 0.65, roughness: 0.25, metalness: 0.7 })
+      );
+      for (let i = 0; i < 4; i++) {
+        const sm = new THREE.Mesh(satGeo, satMat);
+        this.group.add(sm);
+        this.satellites.push({
+          mesh: sm,
+          cx: bossRoom.centerX,
+          cz: bossRoom.centerZ,
+          radius: 14.5,
+          y: 3.1 + (i % 2) * 1.1,
+          speed: -0.26,
+          phase: (i / 4) * Math.PI * 2,
+        });
+      }
     }
   }
 
@@ -345,6 +407,15 @@ export class DioramaPropsEnhancer {
       );
       g.mesh.rotation.y = -ang;
     }
+    for (const f of this.flags) {
+      f.mesh.rotation.y = Math.sin(this.time * 5.2 + f.phase) * 0.28;
+    }
+    for (const sat of this.satellites) {
+      const ang = this.time * sat.speed + sat.phase;
+      sat.mesh.position.set(sat.cx + Math.cos(ang) * sat.radius, sat.y + Math.sin(this.time * 2.0 + sat.phase) * 0.35, sat.cz + Math.sin(ang) * sat.radius);
+      sat.mesh.rotation.y += realDt * 1.4;
+      sat.mesh.rotation.x += realDt * 0.7;
+    }
     for (const m of this.motes) {
       const cyc = (this.time * m.speed + m.phase) % 1;
       m.mesh.position.set(
@@ -370,6 +441,8 @@ export class DioramaPropsEnhancer {
     this.steamRings.length = 0;
     this.signalRings.length = 0;
     this.gliders.length = 0;
+    this.flags.length = 0;
+    this.satellites.length = 0;
     this.motes.length = 0;
   }
 }
