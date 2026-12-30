@@ -31,6 +31,7 @@ export class HudController {
   private scoreText: HTMLSpanElement;
   private comboText: HTMLSpanElement;
   private rankText: HTMLSpanElement;
+  private bestLblEl: HTMLSpanElement;
   private bestText: HTMLSpanElement;
   private muteBtn: HTMLButtonElement;
   private seedPauseLabel: HTMLSpanElement;
@@ -94,10 +95,13 @@ export class HudController {
     right.className = 'hud-corner right';
     const bestPill = document.createElement('div');
     bestPill.className = 'hud-best';
+    const bestLbl = document.createElement('span');
+    bestLbl.className = 'lbl';
+    bestLbl.textContent = 'BEST';
+    this.bestLblEl = bestLbl;
     this.bestText = document.createElement('span');
     this.bestText.textContent = '0';
-    bestPill.innerHTML = `<span class="lbl">BEST</span>`;
-    bestPill.appendChild(this.bestText);
+    bestPill.append(bestLbl, this.bestText);
 
     this.muteBtn = document.createElement('button');
     this.muteBtn.type = 'button';
@@ -150,6 +154,8 @@ export class HudController {
 
   setMuteIcon(muted: boolean): void {
     this.muteBtn.innerHTML = muted ? UI_ICONS.soundOff : UI_ICONS.soundOn;
+    this.muteBtn.setAttribute('aria-label', muted ? 'Unmute audio' : 'Mute audio');
+    this.muteBtn.setAttribute('aria-pressed', String(muted));
   }
 
   updateHud(opts: {
@@ -162,6 +168,7 @@ export class HudController {
     isDarkSector: boolean;
     realDt: number;
     sessionMode?: SessionMode;
+    perfectDeflects?: number;
     botStatus?: 'offline' | 'active' | 'intercept' | 'disabled';
     players?: Array<{
       label: string;
@@ -211,7 +218,13 @@ export class HudController {
       this.kestrelDot.style.background = c;
       this.kestrelDot.style.color = c;
     }
-    this.bestText.textContent = Math.round(Math.max(opts.bestScore, opts.score)).toLocaleString();
+    if (opts.sessionMode === 'TRAINING') {
+      this.bestLblEl.textContent = 'PARRIES';
+      this.bestText.textContent = String(opts.perfectDeflects ?? 0);
+    } else {
+      this.bestLblEl.textContent = 'BEST';
+      this.bestText.textContent = Math.round(Math.max(opts.bestScore, opts.score)).toLocaleString();
+    }
 
     if (opts.players && opts.players.length > 0 && showTop) {
       const key = opts.players

@@ -76,7 +76,10 @@ export class TitleOverlay {
   }
 
   updateMuteIcon(): void {
-    this.muteBtn.innerHTML = this.persistence.state.muted ? UI_ICONS.soundOff : UI_ICONS.soundOn;
+    const muted = this.persistence.state.muted;
+    this.muteBtn.innerHTML = muted ? UI_ICONS.soundOff : UI_ICONS.soundOn;
+    this.muteBtn.setAttribute('aria-label', muted ? 'Unmute audio' : 'Mute audio');
+    this.muteBtn.setAttribute('aria-pressed', String(muted));
   }
 
   private render(): void {

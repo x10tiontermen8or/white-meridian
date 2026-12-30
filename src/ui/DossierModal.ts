@@ -22,6 +22,14 @@ export class DossierModal {
   private panel: HTMLDivElement;
   private tab: 'crew' | 'suits' | 'logs' | 'bosses' | 'intel' | 'medals' = 'crew';
   private cb: DossierCallbacks;
+  private handleEsc = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape' && !this.backdrop.classList.contains('hidden')) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.hide();
+      this.cb.onClose();
+    }
+  };
 
   constructor(parent: HTMLElement, cb: DossierCallbacks) {
     this.cb = cb;
@@ -50,9 +58,11 @@ export class DossierModal {
   }): void {
     this.render(data);
     this.backdrop.classList.remove('hidden');
+    window.addEventListener('keydown', this.handleEsc, true);
   }
 
   hide(): void {
+    window.removeEventListener('keydown', this.handleEsc, true);
     this.backdrop.classList.add('hidden');
   }
 
@@ -207,6 +217,7 @@ export class DossierModal {
   }
 
   dispose(): void {
+    window.removeEventListener('keydown', this.handleEsc, true);
     this.backdrop.remove();
   }
 }
