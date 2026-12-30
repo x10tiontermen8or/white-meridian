@@ -955,6 +955,47 @@ body {
   .stats-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+  .title-brand h1,
+  .title-title {
+    font-size: clamp(32px, 10vw, 48px) !important;
+  }
+  .title-controls,
+  .title-bottom-bar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .dos-stats {
+    grid-template-columns: repeat(4, 1fr) !important;
+    gap: 6px;
+  }
+  .upgrade-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .modal-card.wide,
+  .modal-card.compact {
+    width: calc(100vw - 24px);
+    max-height: 86vh;
+    overflow-y: auto;
+    padding: 16px;
+  }
+  .hud-top {
+    padding: 8px 10px;
+  }
+  .hud-corner {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .hud-best {
+    display: none;
+  }
+  .breakdown-row {
+    grid-template-columns: 1fr;
+  }
+  .dos-tabs {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 4px;
+  }
 }
 
 /* ==================== CINEMATIC MOTION GRAPHICS ==================== */

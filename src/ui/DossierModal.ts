@@ -119,10 +119,13 @@ export class DossierModal {
       ).join('');
       const br = data.bossRushBest ? `${Math.floor(data.bossRushBest / 60)}:${String(data.bossRushBest % 60).padStart(2, '0')}` : '—';
       const ew = data.endlessBestWave && data.endlessBestWave > 0 ? `W${String(data.endlessBestWave).padStart(2, '0')}` : '—';
+      const winRate = data.stats.totalRuns > 0 ? `${Math.round((data.stats.victories / data.stats.totalRuns) * 100)}%` : '—';
+      const parryAvg = data.stats.totalRuns > 0 ? (data.stats.totalPerfectDeflects / data.stats.totalRuns).toFixed(1) : '—';
+      const kdr = data.stats.totalRuns > 0 ? (data.stats.totalKills / data.stats.totalRuns).toFixed(1) : '—';
       bodyHtml = `
         <div class="dos-rank-bar">
           <div><span class="dos-rank-code">${rank.code}</span> <strong>${rank.title}</strong></div>
-          <span class="dos-meta">${rank.xp} XP</span>
+          <span class="dos-meta">${rank.xp} XP · WIN ${winRate} · ${parryAvg} PARRY/RUN · ${kdr} KILLS/RUN</span>
         </div>
         <div class="dos-stats" style="grid-template-columns:repeat(7,1fr)">
           <div><span>RUNS</span><strong>${data.stats.totalRuns}</strong></div>

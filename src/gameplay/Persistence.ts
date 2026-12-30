@@ -10,7 +10,7 @@ import type {
 import { DEFAULT_UNLOCKS } from './Unlocks';
 import { computeMasteryRank, type CareerStats, type SuitSkinId } from './CharacterLore';
 import type { DailyBounty } from './Bounties';
-import { sanitizeMutators } from './CustomRun';
+import { sanitizeAscension, sanitizeMutators, type AscensionTier } from './CustomRun';
 
 export interface LeaderboardEntry {
   score: number;
@@ -55,6 +55,7 @@ export interface PersistedData {
   endlessBestWave?: number;
   endlessBestScore?: number;
   customMutators?: DailyMutatorId[];
+  ascension?: AscensionTier;
   bestSectorSplits?: number[];
   runHistory?: RunHistoryEntry[];
   bestGhost?: GhostSample[];
@@ -269,6 +270,7 @@ export class Persistence {
             ? Math.max(0, Math.round(parsed.endlessBestScore))
             : 0,
         customMutators: sanitizeMutators(parsed.customMutators),
+        ascension: sanitizeAscension(parsed.ascension),
         bestSectorSplits: Array.isArray(parsed.bestSectorSplits)
           ? parsed.bestSectorSplits
               .slice(0, 5)
@@ -407,6 +409,11 @@ export class Persistence {
 
   setCustomMutators(ids: readonly DailyMutatorId[]): void {
     this.data.customMutators = sanitizeMutators(ids);
+    this.save();
+  }
+
+  setAscension(tier: AscensionTier): void {
+    this.data.ascension = sanitizeAscension(tier);
     this.save();
   }
 

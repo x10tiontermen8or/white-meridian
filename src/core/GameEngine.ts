@@ -13,7 +13,7 @@ import {
   type SessionMode,
 } from './types';
 import { decodeSeedFromCode, getDailyChallenge, parseChallengeParams } from '../gameplay/DailyChallenge';
-import { computePactScoreMultiplier } from '../gameplay/CustomRun';
+import { computePactScoreMultiplier, getAscensionDef } from '../gameplay/CustomRun';
 import {
   buildEndlessWaveSpawns,
   clampOverclockTimer,
@@ -1221,6 +1221,11 @@ export class GameEngine {
       if (!isTitleDemo) {
         for (const sp of room.spawns) {
           const enemy = createEnemyFromSpawn(sp, index);
+          const ascHp = getAscensionDef(this.persistence.state.ascension).enemyHpMult;
+          if (ascHp > 1) {
+            enemy.maxHp = Math.round(enemy.maxHp * ascHp);
+            enemy.hp = enemy.maxHp;
+          }
           this.enemies.push(enemy);
           const rig = this.meshFactory.buildEnemyRig(enemy.archetype, enemy.elite);
           rig.root.position.set(enemy.x, enemy.y, enemy.z);
@@ -1440,6 +1445,11 @@ export class GameEngine {
         this.layout.bossSpawn.z,
         bossRoom
       );
+      const ascBossHp = getAscensionDef(this.persistence.state.ascension).enemyHpMult;
+      if (ascBossHp > 1) {
+        this.boss.maxHp = Math.round(this.boss.maxHp * ascBossHp);
+        this.boss.hp = this.boss.maxHp;
+      }
       this.bossRig = this.meshFactory.buildBossRig(this.layout.bossId);
       this.bossRig.root.position.set(this.boss.x, 0, this.boss.z);
       this.entityGroup.add(this.bossRig.root);
@@ -1681,7 +1691,12 @@ export class GameEngine {
       endlessBestWave: this.persistence.state.endlessBestWave ?? 0,
       rushElapsedSeconds: this.elapsedSeconds,
       perfectDeflects: this.totalPerfectDeflects,
-      pactMultiplier: computePactScoreMultiplier(Array.from(this.activeMutators)),
+      pactMultiplier: Number(
+        (
+          computePactScoreMultiplier(Array.from(this.activeMutators)) *
+          getAscensionDef(this.persistence.state.ascension).scoreMult
+        ).toFixed(2)
+      ),
       botStatus: !this.bot
         ? 'offline'
         : this.bot.state === 'disabled'
@@ -3486,6 +3501,11 @@ export class GameEngine {
     );
     for (const sp of spawns) {
       const en = createEnemyFromSpawn(sp, Math.min(8, Math.floor((wave - 1) * 0.75)));
+      const ascEndHp = getAscensionDef(this.persistence.state.ascension).enemyHpMult;
+      if (ascEndHp > 1) {
+        en.maxHp = Math.round(en.maxHp * ascEndHp);
+        en.hp = en.maxHp;
+      }
       this.enemies.push(en);
       const rig = this.meshFactory.buildEnemyRig(sp.archetype, sp.elite);
       rig.root.position.set(en.x, en.y, en.z);
@@ -3610,7 +3630,12 @@ export class GameEngine {
       empOverrides: this.empOverrides,
       peakStyleRank: getComboStyleRank(this.peakCombo).label,
       sectorSplits: this.sectorSplits.length > 0 ? [...this.sectorSplits] : undefined,
-      pactMultiplier: computePactScoreMultiplier(Array.from(this.activeMutators)),
+      pactMultiplier: Number(
+        (
+          computePactScoreMultiplier(Array.from(this.activeMutators)) *
+          getAscensionDef(this.persistence.state.ascension).scoreMult
+        ).toFixed(2)
+      ),
       victory,
     };
 
@@ -3660,7 +3685,8 @@ export class GameEngine {
   private addScore(points: number): void {
     const surgeMult = this.signalSurge.phase === 'active' ? 1.5 : 1.0;
     const pactMult = computePactScoreMultiplier(Array.from(this.activeMutators));
-    this.score += points * this.combo * surgeMult * pactMult;
+    const ascMult = getAscensionDef(this.persistence.state.ascension).scoreMult;
+    this.score += points * this.combo * surgeMult * pactMult * ascMult;
   }
 
   private getActiveObstacles(): ObstacleBox[] {
@@ -4154,6 +4180,17 @@ export class GameEngine {
         this.calloutChevron.position.set(proj.x, 1.48, proj.z);
         this.calloutChevron.rotation.y += 0.12;
       }
+      // Dramatic Volkov Phase 3 Blackout: reflected shots illuminate the obsidian vault!
+      if (
+        proj.deflected &&
+        this.boss &&
+        this.boss.id === 'director_volkov' &&
+        this.boss.phase >= 3
+      ) {
+        this.flareLight.position.set(proj.x, 3.8, proj.z);
+        this.flareLight.color.setHex(0xfef08a);
+        this.flareLight.intensity = Math.max(this.flareLight.intensity, 5.4);
+      }
     }
   }
 
@@ -4565,7 +4602,9 @@ export class GameEngine {
         ? 0x64748b
         : this.bot.state === 'intercept'
           ? 0xfbbf24
-          : getBotBehavior(this.getActiveLoadout().bot).lensColor;
+          : this.bot.calloutProjId && this.bot.interceptCooldown <= 0
+            ? 0xfef08a
+            : getBotBehavior(this.getActiveLoadout().bot).lensColor;
     this.botRig.lensMat.color.setHex(botColor);
     this.botPingTimer += realDt;
     const pingProg = (this.botPingTimer * (this.bot.state === 'paint' ? 2.4 : 1.1)) % 1;

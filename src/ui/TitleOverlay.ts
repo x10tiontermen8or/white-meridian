@@ -1,6 +1,12 @@
 import type { CoopMode, LoadoutSelection, RunMode, SessionMode } from '../core/types';
 import { DAILY_MUTATORS, getDailyChallenge } from '../gameplay/DailyChallenge';
-import { computePactScoreMultiplier, PACT_BONUS, togglePactMutator } from '../gameplay/CustomRun';
+import {
+  ASCENSION_TIERS,
+  computePactScoreMultiplier,
+  getAscensionDef,
+  PACT_BONUS,
+  togglePactMutator,
+} from '../gameplay/CustomRun';
 import { getDailyBounties } from '../gameplay/Bounties';
 import {
   BOT_BEHAVIORS,
@@ -131,12 +137,17 @@ export class TitleOverlay {
     }
     topLeftWrap.append(bestPill, previewDots);
     const activePacts = state.customMutators ?? [];
-    if (activePacts.length > 0) {
+    const ascDef = getAscensionDef(state.ascension);
+    if (activePacts.length > 0 || ascDef.tier > 0) {
       const pactBadge = document.createElement('button');
       pactBadge.type = 'button';
       pactBadge.className = 'best-pill pact-pill ui-interactive';
-      pactBadge.title = 'Click to configure Challenge Pacts';
-      pactBadge.textContent = `${activePacts.length} PACT${activePacts.length > 1 ? 'S' : ''} · ×${computePactScoreMultiplier(activePacts).toFixed(2)}`;
+      pactBadge.title = 'Click to configure Threat & Challenge Pacts';
+      const totalM = (computePactScoreMultiplier(activePacts) * ascDef.scoreMult).toFixed(2);
+      const parts: string[] = [];
+      if (ascDef.tier > 0) parts.push(ascDef.code);
+      if (activePacts.length > 0) parts.push(`${activePacts.length}P`);
+      pactBadge.textContent = `${parts.join(' · ')} ×${totalM}`;
       pactBadge.onclick = () => {
         this.loadoutOpen = true;
         this.renderLoadout();
@@ -238,7 +249,12 @@ export class TitleOverlay {
     const deployBtn = document.createElement('button');
     deployBtn.type = 'button';
     deployBtn.className = 'deploy-btn';
-    const dMult = computePactScoreMultiplier(state.customMutators ?? []);
+    const dMult = Number(
+      (
+        computePactScoreMultiplier(state.customMutators ?? []) *
+        getAscensionDef(state.ascension).scoreMult
+      ).toFixed(2)
+    );
     deployBtn.innerHTML = `<span>${dMult > 1 ? `DEPLOY ×${dMult.toFixed(2)}` : 'DEPLOY'}</span>${UI_ICONS.play}`;
     deployBtn.onclick = () => this.cb.onDeploy('CAMPAIGN');
 
@@ -361,7 +377,12 @@ export class TitleOverlay {
       b.textContent = `${m.label} +${Math.round(PACT_BONUS[m.id] * 100)}%`;
       b.onclick = () => {
         this.persistence.setCustomMutators(togglePactMutator(this.persistence.state.customMutators ?? [], m.id));
-        const dMult = computePactScoreMultiplier(this.persistence.state.customMutators ?? []);
+        const dMult = Number(
+          (
+            computePactScoreMultiplier(this.persistence.state.customMutators ?? []) *
+            getAscensionDef(this.persistence.state.ascension).scoreMult
+          ).toFixed(2)
+        );
         const span = this.root.querySelector('.deploy-btn span');
         if (span) span.textContent = dMult > 1 ? `DEPLOY ×${dMult.toFixed(2)}` : 'DEPLOY';
         this.renderLoadout();
@@ -370,6 +391,35 @@ export class TitleOverlay {
     }
     pactSec.appendChild(pactRow);
     this.loadoutPanel.appendChild(pactSec);
+
+    const ascSec = document.createElement('div');
+    ascSec.className = 'loadout-section';
+    const curAsc = getAscensionDef(state.ascension);
+    ascSec.innerHTML = `<div class="loadout-label">THREAT ASCENSION · ${curAsc.code} (×${curAsc.scoreMult.toFixed(2)} SCORE)</div>`;
+    const ascRow = document.createElement('div');
+    ascRow.className = 'pill-group';
+    ascRow.style.gap = '6px';
+    for (const a of ASCENSION_TIERS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `pill-btn ${curAsc.tier === a.tier ? 'selected' : ''}`;
+      b.textContent = `${a.code} · ${a.label}`;
+      b.onclick = () => {
+        this.persistence.setAscension(a.tier);
+        const dMult = Number(
+          (
+            computePactScoreMultiplier(this.persistence.state.customMutators ?? []) *
+            a.scoreMult
+          ).toFixed(2)
+        );
+        const span = this.root.querySelector('.deploy-btn span');
+        if (span) span.textContent = dMult > 1 ? `DEPLOY ×${dMult.toFixed(2)}` : 'DEPLOY';
+        this.renderLoadout();
+      };
+      ascRow.appendChild(b);
+    }
+    ascSec.appendChild(ascRow);
+    this.loadoutPanel.appendChild(ascSec);
   }
 
   dispose(): void {

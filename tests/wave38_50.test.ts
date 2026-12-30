@@ -11,6 +11,7 @@ import {
   UPGRADE_POOL,
 } from '../src/gameplay/Upgrades';
 import { generateSectorLayout, verifySectorLayout } from '../src/procedural/SectorGenerator';
+import { getAscensionDef, sanitizeAscension } from '../src/gameplay/CustomRun';
 import type { PlayerEntity } from '../src/gameplay/Entities';
 
 function mockPlayer(x: number, z: number): PlayerEntity {
@@ -171,5 +172,16 @@ describe('Wave 38-50 Systems & Stress Tests', () => {
       }
     }
     assert.equal(sawVolatile, true, 'Expected Volatile elite modifier in campaign spawns');
+  });
+
+  it('sanitizes and scales Threat Ascension tiers safely', () => {
+    assert.equal(sanitizeAscension(0), 0);
+    assert.equal(sanitizeAscension(1), 1);
+    assert.equal(sanitizeAscension(2), 2);
+    assert.equal(sanitizeAscension(99), 0);
+    assert.equal(sanitizeAscension('bad'), 0);
+    assert.equal(getAscensionDef(0).scoreMult, 1.0);
+    assert.equal(getAscensionDef(1).enemyHpMult, 1.2);
+    assert.equal(getAscensionDef(2).scoreMult, 1.6);
   });
 });
