@@ -57,9 +57,14 @@ export function exportRunCardPng(stats: RunStats): void {
   ctx.font = '700 22px ui-monospace, SFMono-Regular, Menlo, monospace';
   const mins = Math.floor(stats.elapsedSeconds / 60);
   const secs = String(Math.floor(stats.elapsedSeconds % 60)).padStart(2, '0');
+  const splits = (stats.sectorSplits ?? [])
+    .map((sec, idx) => (sec > 0 ? `S${idx + 1} ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : ''))
+    .filter(Boolean)
+    .join(' · ');
+  const mutLabel = stats.mutator ? ` · ${stats.mutator.toUpperCase().replace('_', ' ')}` : '';
   const rows: Array<[string, string]> = [
-    ['SECTOR', `0${stats.sectorReached}/05`],
-    ['TIME', `${mins}:${secs}`],
+    ['SECTOR', `0${stats.sectorReached}/05${mutLabel}`],
+    ['TIME', `${mins}:${secs}${splits ? `  (${splits})` : ''}`],
     ['PARRIES / STYLE', `${stats.perfectDeflects} (×${stats.maxDeflectChain}) · PEAK ${stats.peakStyleRank ?? 'D'}`],
     ['ELITES / EMP', `${stats.elitesSlain ?? 0} ELITES · ${stats.empOverrides ?? 0} EMP · ${stats.logsCollected ?? 0}/10 LOGS`],
     ['RANK / SEED', `${stats.rankCode ?? 'R01'} · ${stats.seedCode} · ${stats.runMode === 'PURE_SKILL' ? 'PURE' : 'STD'}`],

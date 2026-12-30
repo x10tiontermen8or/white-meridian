@@ -4,6 +4,7 @@ export interface MiniMapSnapshot {
   room: RoomDef;
   playerX: number;
   playerZ: number;
+  playerAim?: number;
   p2X?: number;
   p2Z?: number;
   enemies: Array<{ x: number; z: number; kind: 'normal' | 'elite' | 'beacon' | 'boss' }>;
@@ -109,7 +110,15 @@ export class MiniMapOverlay {
     }
 
     // Enemies
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.008);
     for (const e of snap.enemies) {
+      if (e.kind === 'boss') {
+        ctx.strokeStyle = `rgba(245, 158, 11, ${0.4 + pulse * 0.5})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(tx(e.x), tz(e.z), 6.2 + pulse * 2.2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.fillStyle =
         e.kind === 'boss'
           ? '#f59e0b'
@@ -123,10 +132,20 @@ export class MiniMapOverlay {
       ctx.fill();
     }
 
-    // Players
+    // Players (P1 directional aim wedge!)
+    const px = tx(snap.playerX);
+    const pz = tz(snap.playerZ);
+    if (snap.playerAim !== undefined) {
+      ctx.fillStyle = 'rgba(96, 165, 250, 0.25)';
+      ctx.beginPath();
+      ctx.moveTo(px, pz);
+      ctx.arc(px, pz, 11, snap.playerAim - 0.42, snap.playerAim + 0.42);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.fillStyle = '#60a5fa';
     ctx.beginPath();
-    ctx.arc(tx(snap.playerX), tz(snap.playerZ), 3.6, 0, Math.PI * 2);
+    ctx.arc(px, pz, 3.6, 0, Math.PI * 2);
     ctx.fill();
     if (snap.p2X !== undefined && snap.p2Z !== undefined) {
       ctx.fillStyle = '#fb7185';

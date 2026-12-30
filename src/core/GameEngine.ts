@@ -945,14 +945,17 @@ export class GameEngine {
     if (this.beaconChevron) {
       this.beaconChevron.geometry.dispose();
       (this.beaconChevron.material as THREE.Material).dispose();
+      this.beaconChevron = null;
     }
     if (this.calloutChevron) {
       this.calloutChevron.geometry.dispose();
       (this.calloutChevron.material as THREE.Material).dispose();
+      this.calloutChevron = null;
     }
     if (this.botAimLine) {
       this.botAimLine.geometry.dispose();
       (this.botAimLine.material as THREE.Material).dispose();
+      this.botAimLine = null;
     }
     this.ventMeshes.clear();
     this.barrelMeshes.clear();
@@ -1496,6 +1499,7 @@ export class GameEngine {
             room: roomM,
             playerX: p0m.x,
             playerZ: p0m.z,
+            playerAim: p0m.aimAngle,
             p2X: this.players[1]?.x,
             p2Z: this.players[1]?.z,
             enemies: [
@@ -2900,6 +2904,7 @@ export class GameEngine {
       p.dashCharges = p.maxDashCharges;
     }
     this.openSectorClearCard();
+    this.audio.playUpgradePick(unlockedNow.length > 0);
     if (unlockedNow.length > 0) {
       const syn = unlockedNow[0];
       this.hud.showRadioLog('SYNERGY', syn.name, syn.tagline);
@@ -3074,6 +3079,7 @@ export class GameEngine {
           door.open = true;
           door.stripMat.color.setHex(0x34d399);
           this.audio.playDoorOpen();
+          this.spawnShockwave(door.def.x, door.def.z, 3.8, 0x34d399, 0.5);
           this.spawnFloatingLabel(door.def.x, 2.5, door.def.z, 'SECTOR OPEN', '#34d399');
         }
       }
@@ -3835,9 +3841,20 @@ export class GameEngine {
       rig.eliteRing.scale.setScalar(0.95 + Math.sin(this.elapsedSeconds * 5) * 0.06);
     }
     const lowHp = e.hp > 0 && e.hp / Math.max(1, e.maxHp) < 0.4;
-    rig.primaryMat.emissive.setHex(e.flashTimer > 0 ? 0xffffff : lowHp ? 0x7f1d1d : 0x000000);
+    const chilled = Boolean(e.chilledTimer && e.chilledTimer > 0);
+    rig.primaryMat.emissive.setHex(
+      e.flashTimer > 0 ? 0xffffff : chilled ? 0x0ea5e9 : lowHp ? 0x7f1d1d : 0x000000
+    );
     rig.primaryMat.emissiveIntensity =
-      e.flashTimer > 0 ? 0.85 : lowHp ? 0.25 + Math.abs(Math.sin(this.elapsedSeconds * 8)) * 0.2 : 0;
+      e.flashTimer > 0
+        ? 0.85
+        : chilled
+          ? 0.42
+          : lowHp
+            ? 0.25 + Math.abs(Math.sin(this.elapsedSeconds * 8)) * 0.2
+            : 0;
+    const hitSq = e.flashTimer > 0 ? 1 + e.flashTimer * 1.15 : 1;
+    rig.root.scale.set(hitSq, 1 / Math.sqrt(hitSq), hitSq);
 
     if (rig.shieldMesh) {
       rig.shieldMesh.visible = e.shieldHp > 0;

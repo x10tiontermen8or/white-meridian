@@ -199,9 +199,13 @@ export class TitleOverlay {
     const extraModes = document.createElement('div');
     extraModes.className = 'pill-group extra-modes';
     const daily = getDailyChallenge();
+    const brBest = state.bossRushBest;
+    const brLabel = brBest
+      ? `BOSS RUSH · ${Math.floor(brBest / 60)}:${String(brBest % 60).padStart(2, '0')}`
+      : 'BOSS RUSH';
     const specials: Array<{ mode: SessionMode; label: string; title: string }> = [
       { mode: 'DAILY', label: `DAILY · ${daily.mutator.label}`, title: daily.mutator.description },
-      { mode: 'BOSS_RUSH', label: 'BOSS RUSH', title: 'Fight all 5 bosses back-to-back' },
+      { mode: 'BOSS_RUSH', label: brLabel, title: 'Fight all 5 bosses back-to-back' },
       { mode: 'TRAINING', label: 'RANGE 00', title: 'Practice Perfect Deflect chains' },
     ];
     for (const s of specials) {
@@ -218,7 +222,7 @@ export class TitleOverlay {
 
     const hint = document.createElement('div');
     hint.className = 'title-hint';
-    hint.textContent = 'WASD MOVE · LMB STRIKE · RMB DEFLECT · SPACE DASH';
+    hint.textContent = 'WASD MOVE · LMB STRIKE · RMB DEFLECT · SPACE DASH · TAB MAP';
 
     this.renderLoadout();
     this.loadoutBackdrop.classList.toggle('hidden', !this.loadoutOpen);
