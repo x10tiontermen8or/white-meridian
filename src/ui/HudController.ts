@@ -411,6 +411,8 @@ export class HudController {
           <button type="button" class="pill-btn ${settings.reducedMotion ? 'selected' : ''}" id="opt-motion">REDUCED FX</button>
           <button type="button" class="pill-btn ${settings.colorblindMode ? 'selected' : ''}" id="opt-cb">HI-CONTRAST</button>
           <button type="button" class="pill-btn selected" id="opt-gfx">GFX ${(settings.graphicsQuality ?? 'high').toUpperCase()}</button>
+          <button type="button" class="pill-btn selected" id="opt-reticle">AIM ${(settings.reticleStyle ?? 'ring').toUpperCase()}</button>
+          <button type="button" class="pill-btn ${settings.showGhost !== false ? 'selected' : ''}" id="opt-ghost">PB GHOST</button>
           <button type="button" class="pill-btn ${settings.showFps ? 'selected' : ''}" id="opt-fps">FPS</button>
           <button type="button" class="pill-btn" id="opt-photo">PHOTO [H]</button>
         </div>
@@ -455,6 +457,20 @@ export class HudController {
       settings.graphicsQuality = next;
       btn.textContent = `GFX ${next.toUpperCase()}`;
       this.cb.onSettingsChange?.({ graphicsQuality: next });
+    });
+    this.modalLayer.querySelector('#opt-reticle')?.addEventListener('click', (ev) => {
+      const btn = ev.currentTarget as HTMLButtonElement;
+      const cur = settings.reticleStyle ?? 'ring';
+      const next = cur === 'ring' ? 'cross' : cur === 'cross' ? 'dot' : 'ring';
+      settings.reticleStyle = next;
+      btn.textContent = `AIM ${next.toUpperCase()}`;
+      this.cb.onSettingsChange?.({ reticleStyle: next });
+    });
+    this.modalLayer.querySelector('#opt-ghost')?.addEventListener('click', (ev) => {
+      const btn = ev.currentTarget as HTMLButtonElement;
+      settings.showGhost = !(settings.showGhost !== false);
+      btn.classList.toggle('selected', settings.showGhost);
+      this.cb.onSettingsChange?.({ showGhost: settings.showGhost });
     });
     this.modalLayer.querySelector('#opt-fps')?.addEventListener('click', (ev) => {
       const btn = ev.currentTarget as HTMLButtonElement;

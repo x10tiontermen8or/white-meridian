@@ -256,6 +256,11 @@ export class Persistence {
               ? parsed.settings.graphicsQuality
               : 'high',
           showFps: Boolean(parsed.settings?.showFps),
+          reticleStyle:
+            parsed.settings?.reticleStyle === 'cross' || parsed.settings?.reticleStyle === 'dot'
+              ? parsed.settings.reticleStyle
+              : 'ring',
+          showGhost: parsed.settings?.showGhost !== false,
         },
         standardBest: sanitizeEntries(parsed.standardBest),
         pureSkillBest: sanitizeEntries(parsed.pureSkillBest),

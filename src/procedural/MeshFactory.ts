@@ -1468,6 +1468,15 @@ export class MeshFactory {
         shieldMesh.position.set(0.56, 0.1, 0);
         shieldMesh.castShadow = true;
         body.add(shieldMesh);
+        // Diegetic emerald rear-flank weak-spot arc teaching players to circle the shield!
+        const flankGeo = this.g(new THREE.RingGeometry(0.76, 0.92, 14, 1, Math.PI * 0.62, Math.PI * 0.76));
+        flankGeo.rotateX(-Math.PI / 2);
+        const flankMat = this.m(
+          new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+        );
+        const flankArc = new THREE.Mesh(flankGeo, flankMat);
+        flankArc.position.y = 0.05;
+        body.add(flankArc);
       }
     }
 
@@ -1729,6 +1738,15 @@ export class MeshFactory {
       shield.position.set(1.12, 0.1, 0);
       shield.castShadow = true;
       body.add(shield);
+      // Diegetic amber-emerald rear-crit arc behind the Gatekeeper bruiser's shield!
+      const rearGeo = this.g(new THREE.RingGeometry(1.48, 1.72, 22, 1, Math.PI * 0.6, Math.PI * 0.8));
+      rearGeo.rotateX(-Math.PI / 2);
+      const rearMat = this.m(
+        new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false })
+      );
+      const rearArc = new THREE.Mesh(rearGeo, rearMat);
+      rearArc.position.y = 0.06;
+      body.add(rearArc);
       const stripe = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.36, 0.24, 1.9)), coreMat);
       stripe.position.set(1.14, 1.38, 0);
       body.add(stripe);

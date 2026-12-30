@@ -285,6 +285,7 @@ export function createAimReticleMaterial(): THREE.ShaderMaterial {
       uTime: { value: 0 },
       uActive: { value: 0 },
       uGuard: { value: 0 },
+      uStyle: { value: 0 }, // 0=ring, 1=cross, 2=dot
       uColor: { value: new THREE.Color(0x2563eb) },
     },
     vertexShader: /* glsl */ `
@@ -298,18 +299,37 @@ export function createAimReticleMaterial(): THREE.ShaderMaterial {
       uniform float uTime;
       uniform float uActive;
       uniform float uGuard;
+      uniform float uStyle;
       uniform vec3 uColor;
       varying vec2 vUv;
 
       void main() {
         vec2 p = vUv * 2.0 - 1.0;
         float r = length(p);
-        float a = atan(p.y, p.x) + uTime * (uGuard > 0.5 ? 2.8 : 0.6);
-        float gap = smoothstep(0.22, 0.34, abs(sin(a * 2.0)));
-        float ring = smoothstep(0.62, 0.68, r) * smoothstep(0.84, 0.78, r) * gap;
-        float dot = smoothstep(0.22, 0.14, r);
         vec3 col = mix(uColor, vec3(1.0, 0.88, 0.32), uGuard);
-        float alpha = max(ring * 0.85, dot * 0.9) * uActive;
+        float shape = 0.0;
+        if (uStyle > 1.5) {
+          // DOT preset
+          float dot = smoothstep(0.28, 0.16, r);
+          float halo = smoothstep(0.46, 0.32, r) * 0.35;
+          shape = max(dot, halo);
+        } else if (uStyle > 0.5) {
+          // CROSS preset
+          float ax = abs(p.x);
+          float ay = abs(p.y);
+          float armH = step(ay, 0.09) * step(0.18, ax) * step(ax, 0.78);
+          float armV = step(ax, 0.09) * step(0.18, ay) * step(ay, 0.78);
+          float dot = smoothstep(0.14, 0.08, r);
+          shape = max(max(armH, armV) * 0.9, dot);
+        } else {
+          // RING preset (default)
+          float a = atan(p.y, p.x) + uTime * (uGuard > 0.5 ? 2.8 : 0.6);
+          float gap = smoothstep(0.22, 0.34, abs(sin(a * 2.0)));
+          float ring = smoothstep(0.62, 0.68, r) * smoothstep(0.84, 0.78, r) * gap;
+          float dot = smoothstep(0.22, 0.14, r);
+          shape = max(ring * 0.85, dot * 0.9);
+        }
+        float alpha = shape * uActive;
         if (alpha < 0.02) discard;
         gl_FragColor = vec4(col, alpha);
       }

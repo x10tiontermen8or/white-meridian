@@ -2007,6 +2007,8 @@ export class GameEngine {
       this.aimReticle.position.set(rx, 0.09, rz);
       this.aimReticleMat.uniforms.uTime.value = this.elapsedSeconds;
       this.aimReticleMat.uniforms.uActive.value = 1;
+      const rStyle = this.persistence.state.settings.reticleStyle;
+      this.aimReticleMat.uniforms.uStyle.value = rStyle === 'dot' ? 2 : rStyle === 'cross' ? 1 : 0;
       this.aimReticleMat.uniforms.uGuard.value = this.players[0].guarding ? 1 : 0;
     } else {
       this.aimReticle.visible = false;
@@ -2112,7 +2114,7 @@ export class GameEngine {
         s: this.sectorIndex,
       });
     }
-    const bestGhost = this.persistence.state.bestGhost;
+    const bestGhost = this.persistence.state.settings.showGhost !== false ? this.persistence.state.bestGhost : undefined;
     if (bestGhost && bestGhost.length > 1) {
       const sample = bestGhost.find((g) => g.s === this.sectorIndex && g.t >= this.elapsedSeconds);
       if (sample) {
@@ -3578,6 +3580,14 @@ export class GameEngine {
       const bMesh = this.meshFactory.buildBarrelMesh(def);
       this.entityGroup.add(bMesh);
       this.barrelMeshes.set(bId, bMesh);
+    }
+    if (wave >= 3 && wave % 3 === 0) {
+      const sx = br.centerX + this.rng.range(-4.0, 4.0);
+      const sz = br.centerZ + this.rng.range(-3.0, 3.0);
+      this.spawnPickup(sx, sz, 'heal');
+      this.spawnPickup(sx + 0.9, sz, 'stamina');
+      this.spawnFloatingLabel(sx, 2.2, sz, 'SUPPLY DROP!', '#34d399');
+      this.spawnShockwave(sx, sz, 2.8, 0x34d399, 0.45);
     }
   }
 

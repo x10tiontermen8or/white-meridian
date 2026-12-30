@@ -187,6 +187,8 @@ export interface AccessibilitySettings {
   colorblindMode: boolean;
   graphicsQuality?: 'high' | 'balanced' | 'fast';
   showFps?: boolean;
+  reticleStyle?: 'ring' | 'cross' | 'dot';
+  showGhost?: boolean;
 }
 
 export interface RunStats {
