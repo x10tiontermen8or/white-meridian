@@ -2692,6 +2692,14 @@ export class GameEngine {
       if (!obs.blocksMovement) continue;
       const res = resolveCircleVsAABB(p.x, p.z, WORLD_CONSTANTS.PLAYER_RADIUS, obs.x, obs.z, obs.w, obs.d);
       if (res.collided) {
+        // Action-hero Dash-Bash: smash straight through destructible timber crates!
+        if (obs.destructible && !obs.destroyed && p.dashActiveTimer > 0) {
+          this.damageCrate(obs, 120);
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.028);
+          this.shake(0.28, p.dashDirX, p.dashDirZ);
+          this.spawnFloatingLabel(obs.x, 2.0, obs.z, 'SMASH!', '#fbbf24');
+          continue;
+        }
         p.x = res.x;
         p.z = res.z;
       }

@@ -262,6 +262,15 @@ export class DioramaPropsEnhancer {
       const pane = new THREE.Mesh(this.tg(new THREE.PlaneGeometry(bossRoom.width * 0.68, 2.0)), glassMat);
       pane.position.set(bossRoom.centerX, 3.3, backZ + 0.02);
       this.group.add(pane);
+      // Grounded sage architectural cooling fins backing S02's conservatory glass wall
+      const finMat = this.tm(new THREE.MeshStandardMaterial({ color: 0x4b6a60, roughness: 0.68, flatShading: true }));
+      for (const fx of [-8.2, -3.8, 3.8, 8.2]) {
+        const fin = new THREE.Mesh(this.tg(new THREE.BoxGeometry(0.95, 3.4, 1.9)), finMat);
+        fin.position.set(bossRoom.centerX + fx, 1.6, backZ - 1.05);
+        fin.rotation.x = 0.14;
+        fin.castShadow = true;
+        this.group.add(fin);
+      }
       // Etched botanical meridian floor ring & cardinal cross under Mimic-Host
       const mRingGeo = this.tg(new THREE.RingGeometry(4.6, 4.82, 48));
       mRingGeo.rotateX(-Math.PI / 2);
@@ -443,6 +452,15 @@ export class DioramaPropsEnhancer {
         const cap = new THREE.Mesh(this.tg(new THREE.OctahedronGeometry(0.45, 0)), redMat);
         cap.position.set(bossRoom.centerX + px, 4.85, bossRoom.centerZ + pz);
         this.group.add(p, cap);
+        // Glowing golden energy conduit beam linking each corner pylon cleanly up to the Broadcast ring!
+        const conduitGeo = this.tg(new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(bossRoom.centerX + px, 4.85, bossRoom.centerZ + pz),
+          new THREE.Vector3(bossRoom.centerX, 2.4, bossRoom.centerZ),
+        ]));
+        const conduitMat = this.tm(
+          new THREE.LineBasicMaterial({ color: 0xf5b942, transparent: true, opacity: 0.32 })
+        );
+        this.group.add(new THREE.Line(conduitGeo, conduitMat));
       }
       // Ascending molten gold embers spiraling up around the obsidian vault monolith!
       const embGeo = this.tg(new THREE.OctahedronGeometry(0.09, 0));
