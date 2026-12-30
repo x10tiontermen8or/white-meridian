@@ -224,6 +224,23 @@ export class DioramaPropsEnhancer {
         this.group.add(mm);
         this.motes.push({ mesh: mm, baseX: bx, baseZ: bz, minY: 0.6, height: 4.5, speed: 0.16 + (i % 4) * 0.05, phase: i * 0.37 });
       }
+      // Subtle north-wall frosted conservatory skylight arch ribs & glass rim frame!
+      const frameMat = this.tm(new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.42, metalness: 0.25 }));
+      const glassMat = this.tm(
+        new THREE.MeshBasicMaterial({ color: 0xcffafe, transparent: true, opacity: 0.24, side: THREE.DoubleSide })
+      );
+      const backZ = bossRoom.centerZ - bossRoom.depth * 0.5 - 0.55;
+      const topBar = new THREE.Mesh(this.tg(new THREE.BoxGeometry(bossRoom.width * 0.72, 0.22, 0.22)), frameMat);
+      topBar.position.set(bossRoom.centerX, 4.35, backZ);
+      this.group.add(topBar);
+      for (const frac of [-0.34, -0.17, 0, 0.17, 0.34]) {
+        const rib = new THREE.Mesh(this.tg(new THREE.BoxGeometry(0.18, 4.4, 0.2)), frameMat);
+        rib.position.set(bossRoom.centerX + bossRoom.width * frac, 2.2, backZ);
+        this.group.add(rib);
+      }
+      const pane = new THREE.Mesh(this.tg(new THREE.PlaneGeometry(bossRoom.width * 0.68, 2.0)), glassMat);
+      pane.position.set(bossRoom.centerX, 3.3, backZ + 0.02);
+      this.group.add(pane);
     } else if (theme.index === 2) {
       // Sector 3: Industrial hazard chevron deck strips + rotating gantry warning beacon
       const tex = makeChevronStripTexture();

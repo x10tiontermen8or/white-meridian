@@ -256,9 +256,18 @@ export class Persistence {
         },
         standardBest: sanitizeEntries(parsed.standardBest),
         pureSkillBest: sanitizeEntries(parsed.pureSkillBest),
-        bossRushBest: typeof parsed.bossRushBest === 'number' ? parsed.bossRushBest : undefined,
-        endlessBestWave: typeof parsed.endlessBestWave === 'number' ? Math.max(0, Math.floor(parsed.endlessBestWave)) : 0,
-        endlessBestScore: typeof parsed.endlessBestScore === 'number' ? Math.max(0, Math.round(parsed.endlessBestScore)) : 0,
+        bossRushBest:
+          typeof parsed.bossRushBest === 'number' && Number.isFinite(parsed.bossRushBest) && parsed.bossRushBest > 0
+            ? parsed.bossRushBest
+            : undefined,
+        endlessBestWave:
+          typeof parsed.endlessBestWave === 'number' && Number.isFinite(parsed.endlessBestWave)
+            ? Math.max(0, Math.floor(parsed.endlessBestWave))
+            : 0,
+        endlessBestScore:
+          typeof parsed.endlessBestScore === 'number' && Number.isFinite(parsed.endlessBestScore)
+            ? Math.max(0, Math.round(parsed.endlessBestScore))
+            : 0,
         customMutators: sanitizeMutators(parsed.customMutators),
         bestSectorSplits: Array.isArray(parsed.bestSectorSplits)
           ? parsed.bestSectorSplits

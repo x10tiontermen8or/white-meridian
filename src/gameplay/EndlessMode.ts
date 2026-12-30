@@ -9,6 +9,26 @@ export function isEndlessBossWave(wave: number): boolean {
   return wave > 0 && wave % 5 === 0;
 }
 
+const ENDLESS_THEME_CYCLE = [3, 4, 2] as const;
+
+export function getEndlessThemeSectorIndex(wave: number): number {
+  const safeWave = Math.max(1, Math.floor(wave));
+  const tier = Math.floor((safeWave - 1) / 5) % ENDLESS_THEME_CYCLE.length;
+  return ENDLESS_THEME_CYCLE[tier];
+}
+
+export function formatRushTimer(seconds: number): string {
+  const s = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
+  const mins = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+}
+
+export function clampOverclockTimer(seconds: number): number {
+  if (!Number.isFinite(seconds)) return 0;
+  return Math.max(0, Math.min(4.0, seconds));
+}
+
 export function buildEndlessWaveSpawns(
   wave: number,
   arena: RoomDef,

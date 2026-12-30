@@ -12,7 +12,7 @@ function mem(): StorageLike {
 describe('Wave 15–20 Systems', () => {
   it('places Signal Cache shrines clear of obstacles in non-boss rooms across seeds', () => {
     for (let s = 1; s <= 12; s++) {
-      const layout = generateSectorLayout(0, s * 1337);
+      const layout = generateSectorLayout(s * 1337, 0);
       const shrine = createShrineForSector(layout.rooms, s * 1337);
       assert.ok(shrine !== null);
       assert.ok(shrine.roomIndex === 1 || shrine.roomIndex === 2);

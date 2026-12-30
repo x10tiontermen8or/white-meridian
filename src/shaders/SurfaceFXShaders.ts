@@ -209,6 +209,7 @@ export function createDiegeticPlayerRingMaterial(colorHex: number): THREE.Shader
       uTime: { value: 0 },
       uHpRatio: { value: 1 },
       uBleed: { value: 0 },
+      uOverclock: { value: 0 },
       uAimAngle: { value: 0 },
       uColor: { value: new THREE.Color(colorHex) },
     },
@@ -223,6 +224,7 @@ export function createDiegeticPlayerRingMaterial(colorHex: number): THREE.Shader
       uniform float uTime;
       uniform float uHpRatio;
       uniform float uBleed;
+      uniform float uOverclock;
       uniform float uAimAngle;
       uniform vec3 uColor;
       varying vec2 vUv;
@@ -241,6 +243,14 @@ export function createDiegeticPlayerRingMaterial(colorHex: number): THREE.Shader
         vec3 hpTint = uHpRatio < 0.3 ? vec3(0.95, 0.25, 0.25) : uColor;
         vec3 col = mix(vec3(0.08, 0.14, 0.22), hpTint * 1.15, fillMask);
         float alpha = track * mix(0.28, 0.88, fillMask);
+
+        // Overclock radiant gold rotating harmonic ring
+        if (uOverclock > 0.01) {
+          float ocBand = smoothstep(0.76, 0.79, r) * smoothstep(0.90, 0.86, r);
+          float ocSweep = 0.45 + 0.55 * sin(ang * 3.0 - uTime * 9.5);
+          col = mix(col, vec3(1.0, 0.86, 0.36), ocBand * ocSweep);
+          alpha = max(alpha, ocBand * (0.35 + 0.5 * ocSweep) * clamp(uOverclock + 0.25, 0.0, 1.0));
+        }
 
         // Thermal-Static Bleed outer pulsing hazard ring
         if (uBleed > 0.01) {

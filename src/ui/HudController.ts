@@ -4,6 +4,7 @@ import type { UpgradeDef } from '../gameplay/Upgrades';
 import { getPotentialSynergiesForUpgrade } from '../gameplay/Upgrades';
 import type { LeaderboardEntry } from '../gameplay/Persistence';
 import { getComboStyleRank } from '../gameplay/CharacterLore';
+import { formatRushTimer } from '../gameplay/EndlessMode';
 import { getUpgradeIcon, UI_ICONS } from './SvgIcons';
 import { buildDescentMapHtml } from './DioramaDescentView';
 import { copyChallengeLink, copyEmojiShareGrid, exportRunCardPng } from './RunCardExporter';
@@ -180,6 +181,7 @@ export class HudController {
     sessionMode?: SessionMode;
     endlessWave?: number;
     endlessBestWave?: number;
+    rushElapsedSeconds?: number;
     perfectDeflects?: number;
     pactMultiplier?: number;
     botStatus?: 'offline' | 'active' | 'intercept' | 'disabled';
@@ -202,7 +204,7 @@ export class HudController {
       opts.sessionMode === 'DAILY'
         ? ' · DAILY'
         : opts.sessionMode === 'BOSS_RUSH'
-          ? ' · RUSH'
+          ? ` · RUSH ${formatRushTimer(opts.rushElapsedSeconds ?? 0)}`
           : '';
     this.sectorBadge.textContent =
       opts.sessionMode === 'TRAINING'
@@ -400,7 +402,7 @@ export class HudController {
           <button type="button" class="pill-btn ${settings.showFps ? 'selected' : ''}" id="opt-fps">FPS</button>
           <button type="button" class="pill-btn" id="opt-photo">PHOTO [H]</button>
         </div>
-        <div class="pause-keys">WASD Move · LMB/J Strike · RMB/K Deflect · Space Dash · Q/E Pulse · C Ping · Tab Map</div>
+        <div class="pause-keys">WASD Move · LMB/J Strike · RMB/K Deflect · Space Dash · Q/E Pulse · C Ping · Tab Map · H Photo</div>
         <div class="modal-actions">
           <button type="button" class="primary-btn" id="btn-resume">RESUME</button>
           <button type="button" class="ghost-btn" id="btn-dos-p">DOSSIER</button>

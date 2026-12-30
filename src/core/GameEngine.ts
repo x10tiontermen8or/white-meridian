@@ -16,6 +16,8 @@ import { decodeSeedFromCode, getDailyChallenge, parseChallengeParams } from '../
 import { computePactScoreMultiplier } from '../gameplay/CustomRun';
 import {
   buildEndlessWaveSpawns,
+  clampOverclockTimer,
+  getEndlessThemeSectorIndex,
   isEndlessBossWave,
   isEndlessUpgradeWave,
 } from '../gameplay/EndlessMode';
@@ -267,6 +269,8 @@ export class GameEngine {
   private endlessWave = 1;
   private endlessWaveDelay = 0;
   private endlessWaitingClear = false;
+  private endlessVisualSector = 3;
+  private reviveWarnTimer = 0;
   private footprintTimers: number[] = [0, 0];
 
   // Run state
@@ -935,6 +939,8 @@ export class GameEngine {
     this.endlessWave = 1;
     this.endlessWaveDelay = 0;
     this.endlessWaitingClear = false;
+    this.endlessVisualSector = 3;
+    this.reviveWarnTimer = 0;
 
     // Boss Rush jumps directly into Sector 1 Boss Arena; Endless uses Sector 4 circular arena!
     if (sessionMode === 'BOSS_RUSH') {
@@ -1667,6 +1673,7 @@ export class GameEngine {
       sessionMode: this.sessionMode,
       endlessWave: this.endlessWave,
       endlessBestWave: this.persistence.state.endlessBestWave ?? 0,
+      rushElapsedSeconds: this.elapsedSeconds,
       perfectDeflects: this.totalPerfectDeflects,
       pactMultiplier: computePactScoreMultiplier(Array.from(this.activeMutators)),
       botStatus: !this.bot
@@ -2594,7 +2601,7 @@ export class GameEngine {
 
     // Update active movement physics
     p.chilledTimer = Math.max(0, (p.chilledTimer ?? 0) - realDt);
-    this.overclockTimers[p.id] = Math.max(0, (this.overclockTimers[p.id] ?? 0) - realDt);
+    this.overclockTimers[p.id] = clampOverclockTimer((this.overclockTimers[p.id] ?? 0) - realDt);
     const overSpeed = (this.overclockTimers[p.id] ?? 0) > 0 ? 1.18 : 1.0;
     if ((this.overclockTimers[p.id] ?? 0) > 0 && Math.random() < realDt * 9) {
       this.spawnParticles(p.x + (Math.random() - 0.5) * 0.5, 0.7, p.z + (Math.random() - 0.5) * 0.5, 0xfef08a, 1, 'spark');
@@ -3117,6 +3124,11 @@ export class GameEngine {
         }
       } else {
         target.reviveProgress = Math.max(0, target.reviveProgress - realDt * 0.15);
+        this.reviveWarnTimer -= realDt;
+        if (this.reviveWarnTimer <= 0) {
+          this.reviveWarnTimer = 1.8;
+          this.spawnFloatingLabel(target.x, 2.2, target.z, 'REVIVE!', '#34d399');
+        }
       }
     }
   }
@@ -3399,6 +3411,14 @@ export class GameEngine {
       this.bossRig.root.visible = true;
       this.lastBossPhase = 1;
       this.audio.playBossHorn();
+    }
+    const targetVisual = getEndlessThemeSectorIndex(wave);
+    if (wave > 1 && targetVisual !== this.endlessVisualSector) {
+      this.endlessVisualSector = targetVisual;
+      const shifted = getSectorTheme(targetVisual);
+      this.theme = shifted;
+      this.applyThemeLighting(shifted);
+      this.hud.showRadioLog(`W${String(wave).padStart(2, '0')}`, 'ATMOSPHERE SHIFT', `${shifted.name} lighting engaged.`);
     }
     this.motionGraphics.triggerSectorStinger(
       this.sectorIndex,
@@ -3876,7 +3896,14 @@ export class GameEngine {
         for (const b of this.barrels) {
           if (b.exploded || b.roomIndex !== this.currentRoomIndex) continue;
           if (Math.hypot(proj.x - b.x, proj.z - b.z) < b.radius + proj.radius) {
-            this.detonateBarrel(b);
+            const alreadyFusing = this.pendingBarrelBlasts.some((pb) => pb.barrel === b);
+            if (!proj.deflected && proj.damage < 24 && !alreadyFusing) {
+              this.pendingBarrelBlasts.push({ barrel: b, timer: 0.45 });
+              this.spawnFloatingLabel(b.x, 2.05, b.z, 'FUSE!', b.kind === 'cryo' ? '#38bdf8' : '#fb923c');
+              this.spawnParticles(b.x, 1.0, b.z, b.kind === 'cryo' ? 0x7dd3fc : 0xfbbf24, 5, 'spark');
+            } else {
+              this.detonateBarrel(b);
+            }
             alive = false;
             break;
           }
@@ -4165,7 +4192,23 @@ export class GameEngine {
     for (let i = this.pendingBarrelBlasts.length - 1; i >= 0; i--) {
       const pb = this.pendingBarrelBlasts[i];
       pb.timer -= dt;
+      const bMesh = this.barrelMeshes.get(pb.barrel.id);
+      if (bMesh && !pb.barrel.exploded) {
+        const pulse = 1 + Math.sin(this.elapsedSeconds * 44) * 0.09;
+        bMesh.scale.set(pulse, 1 / pulse, pulse);
+        if (Math.random() < dt * 14) {
+          this.spawnParticles(
+            pb.barrel.x,
+            1.1,
+            pb.barrel.z,
+            pb.barrel.kind === 'cryo' ? 0x7dd3fc : 0xfbbf24,
+            1,
+            'spark'
+          );
+        }
+      }
       if (pb.timer <= 0) {
+        if (bMesh) bMesh.scale.setScalar(1);
         this.pendingBarrelBlasts.splice(i, 1);
         if (!pb.barrel.exploded) this.detonateBarrel(pb.barrel);
       }
@@ -4369,6 +4412,8 @@ export class GameEngine {
     rig.groundRingMat.uniforms.uTime.value = uTimeVal;
     rig.groundRingMat.uniforms.uHpRatio.value = hpRatio;
     rig.groundRingMat.uniforms.uBleed.value = p.bleedStacks;
+    rig.groundRingMat.uniforms.uOverclock.value =
+      (this.overclockTimers[p.id] ?? 0) > 0 ? clamp(this.overclockTimers[p.id] / 2.6, 0, 1) : 0;
     rig.groundRingMat.uniforms.uAimAngle.value = p.aimAngle;
 
     // Dash pips
@@ -4838,6 +4883,8 @@ export class GameEngine {
       pos.setXYZ(0, b.x, 0.9, b.z);
       pos.setXYZ(1, patient.x, 0.75, patient.z);
       pos.needsUpdate = true;
+      (ln.material as THREE.LineBasicMaterial).opacity =
+        0.52 + 0.34 * Math.sin(this.elapsedSeconds * 18 + b.x);
     }
     for (const [id, ln] of this.tetherLines) {
       if (!activeIds.has(id)) {

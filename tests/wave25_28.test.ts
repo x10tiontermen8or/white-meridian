@@ -25,7 +25,7 @@ describe('Wave 25–28 Endless Mode & RunTips', () => {
   });
 
   it('spawns safe escalating squads with elites from Wave 3 onward', () => {
-    const layout = generateSectorLayout(3, 999);
+    const layout = generateSectorLayout(999, 3);
     const arena = layout.rooms[layout.bossArenaIndex];
     const w1 = buildEndlessWaveSpawns(1, arena, 999, arena.centerX, arena.centerZ + 3);
     const w4 = buildEndlessWaveSpawns(4, arena, 999, arena.centerX, arena.centerZ + 3);

@@ -35,7 +35,7 @@ describe('Wave 32 Full-Stack Invariants', () => {
 
   it('generates valid Endless spawns across 50 seeds x waves 1, 3, 5, 10 without NaN or wall clipping', () => {
     for (let s = 1; s <= 50; s++) {
-      const layout = generateSectorLayout(3, s * 777);
+      const layout = generateSectorLayout(s * 777, 3);
       const arena = layout.rooms[layout.bossArenaIndex];
       const maxR = arena.radius ?? 12.5;
       for (const w of [1, 3, 5, 10]) {

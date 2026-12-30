@@ -117,6 +117,17 @@ export const DioramaPostShader = {
       vec3 coolTint = mix(vec3(0.92, 0.96, 1.04), vec3(0.84, 0.92, 1.08), uIsDark);
       col = mix(col, vec3(luma) * coolTint, uSlowFactor * 0.34);
 
+      // Subtle architectural survey hairline grid sheen when time freezes in Kinematic Static
+      if (uSlowFactor > 0.18) {
+        vec2 gUv = fract(vUv * (uResolution / 64.0));
+        vec2 gEdge = min(gUv, 1.0 - gUv);
+        float px = 1.0 / 64.0;
+        float gLine = 1.0 - smoothstep(px * 0.4, px * 1.4, min(gEdge.x, gEdge.y));
+        float gMask = smoothstep(0.24, 0.72, distFromCenter) * smoothstep(0.18, 0.85, uSlowFactor);
+        vec3 gTint = mix(vec3(0.32, 0.56, 0.80), vec3(0.55, 0.82, 1.0), uIsDark);
+        col = mix(col, gTint, gLine * gMask * 0.13);
+      }
+
       // Anamorphic horizontal golden lens flare streak on Perfect Deflects & heavy blasts!
       if (uFlare > 0.01) {
         float streakY = exp(-abs(vUv.y - 0.5) * 26.0);
