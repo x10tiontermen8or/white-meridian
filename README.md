@@ -42,7 +42,7 @@ A 2.5D tilt-shift tactical roguelite survival diorama built with **Vite + TypeSc
 | Mini-Map Radar | `Tab` | `Tab` | — |
 | Mute Audio (1P) | `M` | `M` | — |
 | Photo Mode (Paused) | `H` | `H` | — |
-| Title Preview / Deploy | `1`–`5`, `C`, `S`, `L`, `D`, `Enter` | `1`–`5`, `C`, `S`, `L`, `D`, `Enter` | — |
+| Title Preview / Deploy | `1`–`5`, `C`, `S`, `L`, `D`, `M`, `Enter` | `1`–`5`, `C`, `S`, `L`, `D`, `M`, `Enter` | — |
 | Pause / Restart | `Esc` / `P`, `R` | `Esc` / `P`, `R` | `Start`, `A` |
 
 Touch devices automatically display a virtual joystick and action cluster (including a dynamic pulsing `PULSE` button when charged).
@@ -53,5 +53,5 @@ Touch devices automatically display a virtual joystick and action cluster (inclu
 npm install
 npm run dev       # Start dev server (http://localhost:5173)
 npm run build     # Typecheck and build vendor-split production bundle
-npm test          # Run unit tests (95 tests across 42 suites, incl. 1,000-layout, 5-boss & 8-enemy fuzz tests)
+npm test          # Run unit tests (96 tests across 43 suites, incl. 1,000-layout, 5-boss & 8-enemy fuzz tests)
 ```

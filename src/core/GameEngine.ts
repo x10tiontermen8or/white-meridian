@@ -3571,6 +3571,9 @@ export class GameEngine {
       this.bossRig.root.visible = true;
       this.lastBossPhase = 1;
       this.audio.playBossHorn();
+      this.audio.playChainMilestone(5);
+      this.spawnShockwave(br.centerX, br.centerZ, 13.5, 0xfef08a, 0.7);
+      this.spawnFloatingLabel(br.centerX, 3.2, br.centerZ, `MILESTONE W${String(wave).padStart(2, '0')}!`, '#fef08a');
     }
     const targetVisual = getEndlessThemeSectorIndex(wave);
     if (wave > 1 && targetVisual !== this.endlessVisualSector) {

@@ -670,7 +670,7 @@ export function generateSectorLayout(runSeed: number, sectorIndex: number): Sect
     const propCount = room.kind === 'boss' ? 14 : 10;
     for (let p = 0; p < propCount; p++) {
       const side = p % 2 === 0 ? -1 : 1;
-      const px = room.centerX + side * (halfW + rng.range(2.2, 6.2));
+      const px = room.centerX + side * (halfW + rng.range(3.2, 7.0));
       const pz = room.centerZ + rng.range(-halfD - 1.5, halfD + 1.5);
       let kind: PropDef['kind'] = 'pine';
       if (sectorIndex === 0) kind = rng.pick(['pine', 'pine', 'pine', 'radar_dish', 'antenna', 'crate_stack']);
