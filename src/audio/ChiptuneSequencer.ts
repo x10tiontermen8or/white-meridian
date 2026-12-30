@@ -128,11 +128,14 @@ export class ChiptuneSequencer {
       this.playTone(freq, wave, 0.14 + (1 - timeScale) * 0.12, vol, now, this.arpBus ?? this.destination);
     }
 
-    // Bass pulse
+    // Bass pulse (+ subterranean octave weight in Sectors 4–5!)
     const bassDeg = bassPat[stepInBar];
     if (bassDeg >= 0 && (this.intensity > 0.2 || stepInBar === 0)) {
       const bassFreq = this.scale[bassDeg % this.scale.length] * 0.5 * pitchDrift;
       this.playTone(bassFreq, 'triangle', 0.2, 0.072, now, this.bassBus ?? this.destination);
+      if (this.sectorIndex >= 3 && stepInBar % 4 === 0) {
+        this.playTone(bassFreq * 0.5, 'sine', 0.34, 0.055, now, this.bassBus ?? this.destination);
+      }
     }
 
     // Boss lead melody stem
@@ -156,6 +159,9 @@ export class ChiptuneSequencer {
       }
       if ((stepInBar % 2 === 1 && this.intensity > 0.55) || this.intensity >= 0.9) {
         this.playHat(now, 0.018 * this.intensity);
+      }
+      if (this.sectorIndex >= 2 && this.intensity >= 0.72 && (stepInBar === 2 || stepInBar === 6)) {
+        this.playHat(now, 0.028 * this.intensity);
       }
     }
   }

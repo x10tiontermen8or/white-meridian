@@ -241,6 +241,22 @@ export class DioramaPropsEnhancer {
       const pane = new THREE.Mesh(this.tg(new THREE.PlaneGeometry(bossRoom.width * 0.68, 2.0)), glassMat);
       pane.position.set(bossRoom.centerX, 3.3, backZ + 0.02);
       this.group.add(pane);
+      // Etched botanical meridian floor ring & cardinal cross under Mimic-Host
+      const mRingGeo = this.tg(new THREE.RingGeometry(4.6, 4.82, 48));
+      mRingGeo.rotateX(-Math.PI / 2);
+      const mLineMat = this.tm(
+        new THREE.MeshBasicMaterial({ color: 0x059669, transparent: true, opacity: 0.24, depthWrite: false })
+      );
+      const mRing = new THREE.Mesh(mRingGeo, mLineMat);
+      mRing.position.set(bossRoom.centerX, 0.032, bossRoom.centerZ);
+      this.group.add(mRing);
+      for (const rot of [0, Math.PI * 0.5]) {
+        const bar = new THREE.Mesh(this.tg(new THREE.PlaneGeometry(11.4, 0.14)), mLineMat);
+        bar.rotation.x = -Math.PI / 2;
+        bar.rotation.z = rot;
+        bar.position.set(bossRoom.centerX, 0.031, bossRoom.centerZ);
+        this.group.add(bar);
+      }
     } else if (theme.index === 2) {
       // Sector 3: Industrial hazard chevron deck strips + rotating gantry warning beacon
       const tex = makeChevronStripTexture();
@@ -284,6 +300,25 @@ export class DioramaPropsEnhancer {
       siloDish.add(sBar, sTip);
       this.group.add(siloMast, siloCollar, siloDish);
       this.spinners.push({ obj: siloDish, speed: 0.95, axis: 'y' });
+      // Rotating translucent dusk searchlight cone sweeping gently across the concrete silo deck!
+      const sweepPivot = new THREE.Group();
+      sweepPivot.position.set(bossRoom.centerX, 0.04, bossRoom.centerZ);
+      const sweepGeo = this.tg(new THREE.CircleGeometry(10.5, 24, -0.22, 0.44));
+      sweepGeo.rotateX(-Math.PI / 2);
+      const sweepMat = this.tm(
+        new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.09, depthWrite: false })
+      );
+      const sweepCone = new THREE.Mesh(sweepGeo, sweepMat);
+      sweepPivot.add(sweepCone);
+      const targetRingGeo = this.tg(new THREE.RingGeometry(5.6, 5.82, 48));
+      targetRingGeo.rotateX(-Math.PI / 2);
+      const targetRing = new THREE.Mesh(
+        targetRingGeo,
+        this.tm(new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.22, depthWrite: false }))
+      );
+      targetRing.position.set(bossRoom.centerX, 0.033, bossRoom.centerZ);
+      this.group.add(sweepPivot, targetRing);
+      this.spinners.push({ obj: sweepPivot, speed: 0.42, axis: 'y' });
     } else if (theme.index === 3) {
       // Sector 4: Sub-glacial glowing blue ice crystals ringing outer pit + rising steam rings
       const crysMat = this.tm(
@@ -396,6 +431,24 @@ export class DioramaPropsEnhancer {
           speed: -0.26,
           phase: (i / 4) * Math.PI * 2,
         });
+      }
+      // Etched golden obsidian vault sigil rings & meridian rays on the floor
+      const sigMat = this.tm(
+        new THREE.MeshBasicMaterial({ color: 0xf5b942, transparent: true, opacity: 0.28, depthWrite: false })
+      );
+      for (const [rIn, rOut] of [[4.2, 4.38], [8.1, 8.28]]) {
+        const srGeo = this.tg(new THREE.RingGeometry(rIn, rOut, 48));
+        srGeo.rotateX(-Math.PI / 2);
+        const sr = new THREE.Mesh(srGeo, sigMat);
+        sr.position.set(bossRoom.centerX, 0.038, bossRoom.centerZ);
+        this.group.add(sr);
+      }
+      for (let i = 0; i < 4; i++) {
+        const ray = new THREE.Mesh(this.tg(new THREE.PlaneGeometry(16.6, 0.12)), sigMat);
+        ray.rotation.x = -Math.PI / 2;
+        ray.rotation.z = (i * Math.PI) / 4;
+        ray.position.set(bossRoom.centerX, 0.036, bossRoom.centerZ);
+        this.group.add(ray);
       }
     }
   }

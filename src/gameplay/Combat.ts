@@ -369,3 +369,17 @@ export function isInsideRoom(room: RoomDef, x: number, z: number, margin = 0): b
     Math.abs(z - room.centerZ) <= room.depth * 0.5 - margin
   );
 }
+
+export function evaluateParrySynergyWindow(
+  nowSec: number,
+  ownLastParrySec: number,
+  allyLastParrySec?: number
+): 'none' | 'multi' | 'synchro' {
+  if (allyLastParrySec !== undefined && allyLastParrySec >= 0 && nowSec - allyLastParrySec <= 0.65) {
+    return 'synchro';
+  }
+  if (ownLastParrySec >= 0 && nowSec - ownLastParrySec <= 0.18) {
+    return 'multi';
+  }
+  return 'none';
+}

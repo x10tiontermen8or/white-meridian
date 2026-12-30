@@ -94,17 +94,37 @@ export class AtmosphereSystem {
       shelf.position.set(centerX, -8.5, sectorMidZ);
       this.group.add(shelf);
     } else if (theme.index === 1) {
-      // Subtle conservatory skylight framing cleanly along far side walls (never crossing center camera view!)
+      // Grounded conservatory side-wing plinths & glasshouse cornice framing cleanly outside rooms
       const trussMat = this.trackMat(
-        new THREE.MeshStandardMaterial({ color: 0x628076, roughness: 0.45, metalness: 0.5 })
+        new THREE.MeshStandardMaterial({ color: 0x628076, roughness: 0.48, metalness: 0.38 })
       );
-      for (let i = 0; i < 4; i++) {
-        const zPos = centerZ - i * 20 - 8;
-        const postL = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.42, 6.2, 0.42)), trussMat);
-        postL.position.set(centerX - 16.5, 3.1, zPos);
-        const postR = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.42, 6.2, 0.42)), trussMat);
-        postR.position.set(centerX + 16.5, 3.1, zPos);
-        this.group.add(postL, postR);
+      const footMat = this.trackMat(
+        new THREE.MeshStandardMaterial({ color: 0x455c55, roughness: 0.72 })
+      );
+      const eaveMat = this.trackMat(
+        new THREE.MeshBasicMaterial({ color: 0xcffafe, transparent: true, opacity: 0.22, side: THREE.DoubleSide })
+      );
+      for (const side of [-1, 1]) {
+        const xPos = centerX + side * 17.4;
+        const plinth = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.1, 0.5, 68)), footMat);
+        plinth.position.set(xPos, 0.25, centerZ - 36);
+        this.group.add(plinth);
+        const beam = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.32, 0.28, 68)), trussMat);
+        beam.position.set(xPos, 5.4, centerZ - 36);
+        this.group.add(beam);
+        const strip = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(1.8, 66)), eaveMat);
+        strip.rotation.x = -Math.PI / 2;
+        strip.rotation.y = side * 0.35;
+        strip.position.set(xPos - side * 0.7, 5.65, centerZ - 36);
+        this.group.add(strip);
+        for (let i = 0; i < 4; i++) {
+          const zPos = centerZ - i * 20 - 8;
+          const post = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.42, 5.4, 0.42)), trussMat);
+          post.position.set(xPos, 2.7, zPos);
+          const cap = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.74, 0.35, 0.74)), footMat);
+          cap.position.set(xPos, 0.18, zPos);
+          this.group.add(post, cap);
+        }
       }
     } else if (theme.index === 3) {
       // Deep hexagonal basalt bore-shaft wall pillars kept strictly OUTSIDE camera corridor + rim-lit slate!
@@ -193,11 +213,14 @@ export class AtmosphereSystem {
     const beaconMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xff3b30 }));
     this.beaconMats.push(beaconMat);
     for (const [mx, mz] of [[-16.5, 4.5], [16.5, -18], [-17.5, -42], [17.5, -62]]) {
-      const tower = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.12, 0.38, 12, 4)), mastMat);
-      tower.position.set(centerX + mx, 5.2, centerZ + mz);
+      const foot = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.62, 0.86, 0.55, 6)), mastMat);
+      foot.position.set(centerX + mx, 0.25, centerZ + mz);
+      this.group.add(foot);
+      const tower = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.12, 0.36, 12, 4)), mastMat);
+      tower.position.set(centerX + mx, 6.0, centerZ + mz);
       this.group.add(tower);
       const bulb = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(0.28, 8, 8)), beaconMat);
-      bulb.position.set(centerX + mx, 11.4, centerZ + mz);
+      bulb.position.set(centerX + mx, 12.15, centerZ + mz);
       this.group.add(bulb);
     }
 
@@ -255,11 +278,12 @@ export class AtmosphereSystem {
       this.points.position.set(focusX, 0, focusZ);
       const pos = this.positions;
       const spd = this.speeds;
+      const gust = 1.0 + Math.pow(Math.max(0, Math.sin(this.time * 0.36)), 2) * (this.rising ? 0.85 : 2.1);
       for (let i = 0; i < this.particleCount; i++) {
         const idx = i * 3;
-        pos[idx] += Math.sin(this.time * 0.4 + i) * 0.6 * moveDt - 0.55 * moveDt;
+        pos[idx] += (Math.sin(this.time * 0.4 + i) * 0.6 - 0.55 * gust) * moveDt;
         pos[idx + 1] += (this.rising ? 2.1 : -2.6) * spd[i] * moveDt;
-        pos[idx + 2] += 0.45 * moveDt;
+        pos[idx + 2] += 0.45 * gust * moveDt;
 
         if (pos[idx + 1] < 0) pos[idx + 1] = 14;
         if (pos[idx + 1] > 14) pos[idx + 1] = 0;

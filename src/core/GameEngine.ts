@@ -92,6 +92,7 @@ import {
   applyBleedHit,
   applyCleanKillSiphon,
   applyPerfectDeflectRecovery,
+  evaluateParrySynergyWindow,
   applyThermalVentPurge,
   clamp,
   computeBleedDrainPerSec,
@@ -243,6 +244,7 @@ export class GameEngine {
   private coopTetherLine: THREE.Line | null = null;
   private lowStamWarnCooldown = [0, 0];
   private overclockTimers = [0, 0];
+  private lastParryTimeByPlayer: [number, number] = [-10, -10];
   private shrineTickTimer = 0;
   private pendingBarrelBlasts: Array<{ barrel: BarrelEntity; timer: number }> = [];
   private flashTint = 'rgba(255, 255, 255, 0.85)';
@@ -918,6 +920,7 @@ export class GameEngine {
     this.splitBadges = [];
     this.lowStamWarnCooldown = [0, 0];
     this.overclockTimers = [0, 0];
+    this.lastParryTimeByPlayer = [-10, -10];
     this.lastBossPhase = 1;
     this.lastBarkTime = -10;
     this.animStates = [createSweeperAnimState(), createSweeperAnimState()];
@@ -2921,6 +2924,30 @@ export class GameEngine {
           }
         }
         if (p.deflectChain > this.maxDeflectChain) this.maxDeflectChain = p.deflectChain;
+        const parrySyn = evaluateParrySynergyWindow(
+          this.elapsedSeconds,
+          this.lastParryTimeByPlayer[p.id] ?? -10,
+          this.players.length > 1 ? this.lastParryTimeByPlayer[1 - p.id] : undefined
+        );
+        this.lastParryTimeByPlayer[p.id] = this.elapsedSeconds;
+        if (parrySyn === 'synchro') {
+          this.addScore(350);
+          for (const mate of this.players) {
+            if (!mate.downed) {
+              mate.hp = Math.min(mate.maxHp, mate.hp + 8);
+              mate.bleedStacks = 0;
+            }
+          }
+          this.audio.playParrySynergyChord();
+          this.spawnShockwave(p.x, p.z, 5.2, 0xfef08a, 0.45);
+          this.spawnFloatingLabel(p.x, 3.05, p.z, 'SYNCHRO PARRY!', '#fef08a');
+        } else if (parrySyn === 'multi') {
+          this.addScore(250);
+          p.bleedStacks = Math.max(0, p.bleedStacks - 1);
+          this.audio.playParrySynergyChord();
+          this.spawnShockwave(p.x, p.z, 4.4, 0xfde047, 0.36);
+          this.spawnFloatingLabel(p.x, 2.95, p.z, 'MULTI-PARRY!', '#fde047');
+        }
         if (p.deflectChain >= 3) {
           const wasActive = (this.overclockTimers[p.id] ?? 0) > 0;
           this.overclockTimers[p.id] = 2.6;
@@ -2947,7 +2974,8 @@ export class GameEngine {
         this.muzzleLight.position.set(proj.x, 1.4, proj.z);
         this.muzzleLight.color.setHex(0xfef08a);
         this.muzzleLight.intensity = 5.2;
-        this.shake(0.42, Math.cos(p.aimAngle), Math.sin(p.aimAngle));
+        const deflectShake = proj.kind === 'rail' ? 0.62 : proj.kind === 'heavy' ? 0.52 : 0.42;
+        this.shake(deflectShake, Math.cos(p.aimAngle), Math.sin(p.aimAngle));
         this.audio.playPerfectDeflectByKind(proj.kind, p.deflectChain);
         this.input.rumble(0.75, 0.45, 110);
         this.spawnParticles(proj.x, 0.78, proj.z, 0xfef08a, 18, 'spark');
@@ -3256,6 +3284,7 @@ export class GameEngine {
     this.hud.showRadioLog(dos.code, `${dos.name} OFFLINE`, dos.defeatLog);
     this.boss.defeated = true;
     this.boss.active = false;
+    this.audio.playBossDefeatDrop();
     this.boss.clones.length = 0;
     for (const [, cm] of this.bossCloneMeshes) {
       this.fxGroup.remove(cm);
@@ -3914,6 +3943,10 @@ export class GameEngine {
               this.spawnParticles(proj.x, 0.78, proj.z, proj.color, 5, 'spark');
             } else {
               this.spawnParticles(proj.x, 0.78, proj.z, proj.color, 6, 'spark');
+              this.spawnParticles(proj.x, 0.72, proj.z, this.theme.coverColor, 4, 'shard');
+              if (proj.kind === 'heavy' || proj.kind === 'rail') {
+                this.spawnDecal(proj.x, proj.z, 0.55, 'scorch', Math.atan2(proj.vz, proj.vx));
+              }
               alive = false;
             }
             break;
@@ -4049,13 +4082,18 @@ export class GameEngine {
       const line = this.projLines.get(proj.id);
       if (line) {
         const speed = Math.hypot(proj.vx, proj.vz) || 1;
-        const dx = (proj.vx / speed) * 4.2;
-        const dz = (proj.vz / speed) * 4.2;
+        const stretch = 4.2 + slowHairline * 5.2;
+        const dx = (proj.vx / speed) * stretch;
+        const dz = (proj.vz / speed) * stretch;
         const pos = line.geometry.attributes.position as THREE.BufferAttribute;
         pos.setXYZ(0, proj.x, 0, proj.z);
         pos.setXYZ(1, proj.x + dx, 0, proj.z + dz);
         pos.needsUpdate = true;
-        (line.material as THREE.LineBasicMaterial).opacity =
+        const lMat = line.material as THREE.LineBasicMaterial;
+        lMat.color.setHex(
+          proj.kind === 'rail' ? 0xfb7185 : proj.kind === 'heavy' || proj.kind === 'spore' ? 0xfbbf24 : 0xe2e8f0
+        );
+        lMat.opacity =
           proj.owner === 'enemy' || proj.owner === 'boss' ? slowHairline : 0;
       }
 

@@ -204,6 +204,12 @@ export class AudioEngine {
     this.currentSectorIndex = theme.index;
     this.sequencer?.setSector(theme);
     this.rebuildSectorReverb(theme.index);
+    if (this.ctx && this.droneOsc && this.ambienceFilter) {
+      const droneFreqs = [110, 123.47, 82.41, 61.74, 49.0];
+      const windBands = [820, 440, 310, 195, 145];
+      this.droneOsc.frequency.setTargetAtTime(droneFreqs[theme.index] ?? 110, this.ctx.currentTime, 0.35);
+      this.ambienceFilter.frequency.setTargetAtTime(windBands[theme.index] ?? 520, this.ctx.currentTime, 0.35);
+    }
   }
 
   setMusicIntensity(level: number): void {
@@ -908,5 +914,40 @@ export class AudioEngine {
     g.connect(this.sfxGain);
     osc.start(now);
     osc.stop(now + 0.11);
+  }
+
+  playParrySynergyChord(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    [587.33, 880, 1174.66, 1318.5].forEach((freq, i) => {
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = i % 2 === 0 ? 'triangle' : 'sine';
+      const t = now + i * 0.025;
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.055, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.62);
+      osc.connect(g);
+      g.connect(this.sfxGain!);
+      osc.start(t);
+      osc.stop(t + 0.68);
+    });
+  }
+
+  playBossDefeatDrop(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(118, now);
+    sub.frequency.exponentialRampToValueAtTime(28, now + 1.05);
+    sg.gain.setValueAtTime(0.24, now);
+    sg.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
+    sub.connect(sg);
+    sg.connect(this.sfxGain);
+    sub.start(now);
+    sub.stop(now + 1.2);
   }
 }
