@@ -229,6 +229,9 @@ export class GameEngine {
   private empMeshes = new Map<string, { group: THREE.Group; orb: THREE.Mesh; orbMat: THREE.MeshBasicMaterial }>();
   private signalShrine: SignalShrineState | null = null;
   private shrineVisual: { group: THREE.Group; fill: THREE.Mesh; crystal: THREE.Mesh; ringMat: THREE.MeshBasicMaterial } | null = null;
+  private coopTetherLine: THREE.Line | null = null;
+  private fpsEma = 60;
+  private fpsUiTimer = 0;
   private tetherLines = new Map<string, THREE.Line>();
   private elitesSlain = 0;
   private empOverrides = 0;
@@ -529,6 +532,10 @@ export class GameEngine {
       },
       onSettingsChange: (next) => {
         this.persistence.setSettings(next);
+        if (next.graphicsQuality) {
+          this.postPipeline.setQuality(next.graphicsQuality);
+        }
+        this.hud.setFpsReadout(Boolean(this.persistence.state.settings.showFps), this.fpsEma);
         this.audio.playUiClick();
       },
       onOpenDossier: () => {
@@ -658,6 +665,8 @@ export class GameEngine {
     if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.code === 'KeyM' && this.persistence.state.coopMode !== '2P_COOP') {
       this.toggleMute();
+    } else if (e.code === 'KeyH' && this.sm.state === 'PAUSED') {
+      this.hud.togglePhotoMode();
     }
   };
 
@@ -692,6 +701,11 @@ export class GameEngine {
     this.atmosphere.clear();
     this.envFactory.dispose();
     this.postPipeline.dispose();
+    if (this.coopTetherLine) {
+      this.coopTetherLine.geometry.dispose();
+      (this.coopTetherLine.material as THREE.Material).dispose();
+      this.coopTetherLine = null;
+    }
     this.aimReticle.geometry.dispose();
     this.aimReticleMat.dispose();
     this.meshFactory.dispose();
@@ -1051,6 +1065,7 @@ export class GameEngine {
     this.flareLight.intensity = 0;
     this.muzzleLight.intensity = 0;
     this.postPipeline.setBloomIntensity(theme.index >= 3 ? 0.34 : 0.16, theme.index >= 3 ? 0.86 : 1.08);
+    this.postPipeline.setQuality(this.persistence.state.settings.graphicsQuality ?? 'high');
     this.audio.setSector(theme);
   }
 
@@ -1650,6 +1665,40 @@ export class GameEngine {
     } else {
       this.enemyHpOverlay.render([], false);
     }
+    if (realDt > 0.001) {
+      this.fpsEma = this.fpsEma * 0.92 + Math.min(240, 1 / realDt) * 0.08;
+      this.fpsUiTimer += realDt;
+      if (this.fpsUiTimer >= 0.35) {
+        this.fpsUiTimer = 0;
+        this.hud.setFpsReadout(Boolean(this.persistence.state.settings.showFps), this.fpsEma);
+      }
+    }
+    // 2P Co-op translucent tether beam (emerald pulse when either teammate is downed!)
+    if (this.sm.state === 'PLAYING' && this.players.length >= 2) {
+      const a = this.players[0];
+      const b = this.players[1];
+      if (!this.coopTetherLine) {
+        const geo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(a.x, 0.3, a.z),
+          new THREE.Vector3(b.x, 0.3, b.z),
+        ]);
+        const mat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.32 });
+        this.coopTetherLine = new THREE.Line(geo, mat);
+        this.scene.add(this.coopTetherLine);
+      }
+      const pos = this.coopTetherLine.geometry.attributes.position as THREE.BufferAttribute;
+      pos.setXYZ(0, a.x, 0.3, a.z);
+      pos.setXYZ(1, b.x, 0.3, b.z);
+      pos.needsUpdate = true;
+      const anyDown = a.downed || b.downed;
+      const dist = Math.hypot(b.x - a.x, b.z - a.z);
+      this.coopTetherLine.visible = anyDown || dist > 6.0;
+      const lm = this.coopTetherLine.material as THREE.LineBasicMaterial;
+      lm.color.setHex(anyDown ? 0x34d399 : 0x38bdf8);
+      lm.opacity = anyDown ? 0.45 + Math.abs(Math.sin(this.elapsedSeconds * 6)) * 0.45 : Math.min(0.45, (dist - 6.0) * 0.08);
+    } else if (this.coopTetherLine) {
+      this.coopTetherLine.visible = false;
+    }
     this.tutorialCues.update(
       this.tutorialStatus,
       this.sectorIndex,
@@ -2142,13 +2191,27 @@ export class GameEngine {
       if (this.boss.phase !== this.lastBossPhase) {
         this.lastBossPhase = this.boss.phase;
         this.audio.setBossPhaseTempo(this.boss.phase);
-        this.hitstopTimer = Math.max(this.hitstopTimer, 0.06);
-        this.flareWash = 0.65;
+        this.audio.playBossHorn();
+        this.hitstopTimer = Math.max(this.hitstopTimer, 0.075);
+        this.flareWash = 0.72;
         this.flareLight.position.set(this.boss.x, 5.2, this.boss.z);
-        this.flareLight.color.setHex(0xf59e0b);
-        this.flareLight.intensity = 6.2;
-        this.spawnShockwave(this.boss.x, this.boss.z, 11, 0xf59e0b, 0.65);
+        this.flareLight.color.setHex(this.boss.phase >= 3 ? 0xf43f5e : 0xf59e0b);
+        this.flareLight.intensity = 6.8;
+        this.spawnShockwave(this.boss.x, this.boss.z, 13, this.boss.phase >= 3 ? 0xf43f5e : 0xf59e0b, 0.7);
         this.spawnFloatingLabel(this.boss.x, 3.0, this.boss.z, `PHASE ${this.boss.phase}`, '#fef08a');
+        this.motionGraphics.triggerSectorStinger(
+          this.sectorIndex,
+          this.boss.name,
+          this.boss.phase === 2 ? 'PHASE II — OVERDRIVE' : 'PHASE III — BLACKOUT',
+          this.boss.phase >= 3 ? '#f43f5e' : '#f59e0b'
+        );
+        // Fair cross-phase bullet clear: convert hostile rounds into harmless sparks!
+        for (const pr of [...this.projectiles]) {
+          if (pr.owner === 'enemy' || pr.owner === 'boss') {
+            this.spawnParticles(pr.x, 0.65, pr.z, 0xfbbf24, 3, 'spark');
+            this.removeProjectile(pr);
+          }
+        }
       }
     } else {
       this.flareLight.intensity = Math.max(0, this.flareLight.intensity - realDt * 4);

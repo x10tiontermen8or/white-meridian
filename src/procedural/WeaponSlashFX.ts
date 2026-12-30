@@ -26,7 +26,7 @@ const SLASH_FRAG = /* glsl */ `
   void main() {
     vec2 p = vUv * 2.0 - 1.0;
     float r = length(p);
-    float ring = smoothstep(0.54, 0.72, r) * (1.0 - smoothstep(0.92, 1.0, r));
+    float ring = smoothstep(0.38, 0.56, r) * (1.0 - smoothstep(0.84, 1.0, r));
     if (ring < 0.01) discard;
 
     float ang = atan(p.y, p.x); // -pi .. pi, front = 0 (+X)
@@ -90,8 +90,8 @@ export class WeaponSlashFX {
       },
     });
     const mesh = new THREE.Mesh(this.geo, mat);
-    const scale = radius * (isFinisher ? 2.45 : 2.1);
-    mesh.position.set(x, 0.82, z);
+    const scale = radius * (isFinisher ? 1.76 : 1.52);
+    mesh.position.set(x, 0.86, z);
     mesh.rotation.y = -aimAngle;
     mesh.scale.set(scale, 1, scale);
     this.group.add(mesh);

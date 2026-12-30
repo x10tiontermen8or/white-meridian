@@ -185,6 +185,8 @@ export interface AccessibilitySettings {
   shakeScale: number; // 0..1
   reducedMotion: boolean;
   colorblindMode: boolean;
+  graphicsQuality?: 'high' | 'balanced' | 'fast';
+  showFps?: boolean;
 }
 
 export interface RunStats {

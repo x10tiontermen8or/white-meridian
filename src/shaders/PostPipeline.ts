@@ -29,6 +29,7 @@ export class PostPipeline {
   private bloomPass: UnrealBloomPass | null = null;
   private dioramaPass: ShaderPass | null = null;
   private enabled = true;
+  private quality: 'high' | 'balanced' | 'fast' = 'high';
 
   constructor(
     renderer: THREE.WebGLRenderer,
@@ -95,17 +96,30 @@ export class PostPipeline {
     this.bloomPass.threshold = threshold;
   }
 
+  setQuality(tier: 'high' | 'balanced' | 'fast'): void {
+    this.quality = tier;
+    if (this.bloomPass) {
+      this.bloomPass.enabled = tier !== 'fast';
+      if (tier === 'balanced') {
+        this.bloomPass.strength = Math.min(this.bloomPass.strength, 0.16);
+      }
+    }
+    const maxDpr = tier === 'high' ? 2 : tier === 'balanced' ? 1.5 : 1;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    this.composer?.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+  }
+
   render(scene: THREE.Scene, camera: THREE.Camera, u: PostFrameUniforms): void {
-    if (this.enabled && this.composer && this.dioramaPass) {
+    if (this.quality !== 'fast' && this.enabled && this.composer && this.dioramaPass) {
       this.dioramaPass.uniforms.uTime.value = u.time;
       this.dioramaPass.uniforms.uSlowFactor.value = u.slowFactor;
       this.dioramaPass.uniforms.uBleedIntensity.value = u.bleedIntensity;
       this.dioramaPass.uniforms.uAberration.value = u.aberration;
       this.dioramaPass.uniforms.uFlare.value = u.flare;
       this.dioramaPass.uniforms.uIsDark.value = u.isDark ? 1.0 : 0.0;
-      (this.dioramaPass.uniforms.uMotionBlurDir.value as { x: number; y: number }).x = u.motionBlurX;
-      (this.dioramaPass.uniforms.uMotionBlurDir.value as { x: number; y: number }).y = u.motionBlurY;
-      this.dioramaPass.uniforms.uMotionBlurStrength.value = u.motionBlurStrength;
+      (this.dioramaPass.uniforms.uMotionBlurDir.value as { x: number; y: number }).x = this.quality === 'high' ? u.motionBlurX : 0;
+      (this.dioramaPass.uniforms.uMotionBlurDir.value as { x: number; y: number }).y = this.quality === 'high' ? u.motionBlurY : 0;
+      this.dioramaPass.uniforms.uMotionBlurStrength.value = this.quality === 'high' ? u.motionBlurStrength : 0;
       this.dioramaPass.uniforms.uLetterbox.value = u.letterbox;
       this.composer.render();
       return;

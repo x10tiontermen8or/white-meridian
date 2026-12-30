@@ -99,6 +99,8 @@ function createDefaultData(): PersistedData {
       shakeScale: 1.0,
       reducedMotion: false,
       colorblindMode: false,
+      graphicsQuality: 'high',
+      showFps: false,
     },
     standardBest: [],
     pureSkillBest: [],
@@ -234,6 +236,11 @@ export class Persistence {
               : 1.0,
           reducedMotion: Boolean(parsed.settings?.reducedMotion),
           colorblindMode: Boolean(parsed.settings?.colorblindMode),
+          graphicsQuality:
+            parsed.settings?.graphicsQuality === 'fast' || parsed.settings?.graphicsQuality === 'balanced'
+              ? parsed.settings.graphicsQuality
+              : 'high',
+          showFps: Boolean(parsed.settings?.showFps),
         },
         standardBest: sanitizeEntries(parsed.standardBest),
         pureSkillBest: sanitizeEntries(parsed.pureSkillBest),
@@ -292,6 +299,8 @@ export class Persistence {
           : this.data.settings.shakeScale,
       reducedMotion: next.reducedMotion ?? this.data.settings.reducedMotion,
       colorblindMode: next.colorblindMode ?? this.data.settings.colorblindMode,
+      graphicsQuality: next.graphicsQuality ?? this.data.settings.graphicsQuality ?? 'high',
+      showFps: next.showFps ?? this.data.settings.showFps ?? false,
     };
     this.save();
   }

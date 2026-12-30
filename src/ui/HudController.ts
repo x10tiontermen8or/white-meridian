@@ -33,6 +33,9 @@ export class HudController {
   private rankText: HTMLSpanElement;
   private bestLblEl: HTMLSpanElement;
   private bestText: HTMLSpanElement;
+  private fpsPill: HTMLSpanElement;
+  private photoHint: HTMLDivElement;
+  private photoMode = false;
   private muteBtn: HTMLButtonElement;
   private seedPauseLabel: HTMLSpanElement;
 
@@ -117,7 +120,10 @@ export class HudController {
     pauseBtn.innerHTML = UI_ICONS.pause;
     pauseBtn.onclick = () => this.cb.onPauseToggle();
 
-    right.append(bestPill, this.muteBtn, pauseBtn);
+    this.fpsPill = document.createElement('span');
+    this.fpsPill.className = 'fps-pill hidden';
+    this.fpsPill.textContent = '60 FPS';
+    right.append(this.fpsPill, bestPill, this.muteBtn, pauseBtn);
     this.topHud.append(left, right);
 
     // Razor-thin bottom center boss HP bar
@@ -147,8 +153,11 @@ export class HudController {
     this.modalLayer.className = 'modal-layer hidden';
 
     this.seedPauseLabel = document.createElement('span');
+    this.photoHint = document.createElement('div');
+    this.photoHint.className = 'photo-hint hidden';
+    this.photoHint.textContent = 'PHOTO MODE · PRESS [H] TO EXIT';
 
-    this.root.append(this.topHud, this.bossBarWrap, this.radioToast, this.modalLayer);
+    this.root.append(this.topHud, this.bossBarWrap, this.radioToast, this.modalLayer, this.photoHint);
     parent.appendChild(this.root);
   }
 
@@ -299,8 +308,32 @@ export class HudController {
     this.radioTimer = 4.6;
   }
 
+  setFpsReadout(show: boolean, fps: number): void {
+    this.fpsPill.classList.toggle('hidden', !show);
+    if (show) this.fpsPill.textContent = `${Math.round(fps)} FPS`;
+  }
+
+  togglePhotoMode(): boolean {
+    this.photoMode = !this.photoMode;
+    this.topHud.classList.toggle('photo-hide', this.photoMode);
+    this.modalLayer.classList.toggle('photo-hide', this.photoMode);
+    this.bossBarWrap.classList.toggle('photo-hide', this.photoMode);
+    this.photoHint.classList.toggle('hidden', !this.photoMode);
+    return this.photoMode;
+  }
+
+  clearPhotoMode(): void {
+    if (!this.photoMode) return;
+    this.photoMode = false;
+    this.topHud.classList.remove('photo-hide');
+    this.modalLayer.classList.remove('photo-hide');
+    this.bossBarWrap.classList.remove('photo-hide');
+    this.photoHint.classList.add('hidden');
+  }
+
   hideModal(): void {
     this.clearModalKeyHandler();
+    this.clearPhotoMode();
     this.modalState = null;
     this.modalLayer.classList.add('hidden');
     this.modalLayer.innerHTML = '';
@@ -346,6 +379,9 @@ export class HudController {
           <button type="button" class="pill-btn ${settings.shakeScale === 0 ? '' : 'selected'}" id="opt-shake">SHAKE ${Math.round(settings.shakeScale * 100)}%</button>
           <button type="button" class="pill-btn ${settings.reducedMotion ? 'selected' : ''}" id="opt-motion">REDUCED FX</button>
           <button type="button" class="pill-btn ${settings.colorblindMode ? 'selected' : ''}" id="opt-cb">HI-CONTRAST</button>
+          <button type="button" class="pill-btn selected" id="opt-gfx">GFX ${(settings.graphicsQuality ?? 'high').toUpperCase()}</button>
+          <button type="button" class="pill-btn ${settings.showFps ? 'selected' : ''}" id="opt-fps">FPS</button>
+          <button type="button" class="pill-btn" id="opt-photo">PHOTO [H]</button>
         </div>
         <div class="pause-keys">WASD Move · LMB/J Strike · RMB/K Deflect · Space Dash · Q/E Pulse · C Ping · Tab Map</div>
         <div class="modal-actions">
@@ -380,6 +416,23 @@ export class HudController {
       settings.colorblindMode = !settings.colorblindMode;
       btn.classList.toggle('selected', settings.colorblindMode);
       this.cb.onSettingsChange?.({ colorblindMode: settings.colorblindMode });
+    });
+    this.modalLayer.querySelector('#opt-gfx')?.addEventListener('click', (ev) => {
+      const btn = ev.currentTarget as HTMLButtonElement;
+      const cur = settings.graphicsQuality ?? 'high';
+      const next = cur === 'high' ? 'balanced' : cur === 'balanced' ? 'fast' : 'high';
+      settings.graphicsQuality = next;
+      btn.textContent = `GFX ${next.toUpperCase()}`;
+      this.cb.onSettingsChange?.({ graphicsQuality: next });
+    });
+    this.modalLayer.querySelector('#opt-fps')?.addEventListener('click', (ev) => {
+      const btn = ev.currentTarget as HTMLButtonElement;
+      settings.showFps = !settings.showFps;
+      btn.classList.toggle('selected', settings.showFps);
+      this.cb.onSettingsChange?.({ showFps: settings.showFps });
+    });
+    this.modalLayer.querySelector('#opt-photo')?.addEventListener('click', () => {
+      this.togglePhotoMode();
     });
     this.modalLayer.querySelector('#btn-resume')?.addEventListener('click', () => this.cb.onPauseToggle());
     this.modalLayer.querySelector('#btn-dos-p')?.addEventListener('click', () => this.cb.onOpenDossier?.());
