@@ -1456,6 +1456,12 @@ body {
 .dos-tabs {
   margin-bottom: 14px;
   flex-wrap: wrap;
+  gap: 4px;
+}
+
+.dos-tabs .pill-btn {
+  padding: 5px 9px;
+  font-size: 9.5px;
 }
 .dos-rank-bar {
   display: flex;

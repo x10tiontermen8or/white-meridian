@@ -19,6 +19,17 @@ export interface LeaderboardEntry {
   timestamp: number;
 }
 
+export interface RunHistoryEntry {
+  score: number;
+  sectorReached: number;
+  elapsedSeconds: number;
+  seedCode: string;
+  runMode: RunMode;
+  peakStyleRank: string;
+  victory: boolean;
+  timestamp: number;
+}
+
 export interface PersistedData {
   version: 1;
   muted: boolean;
@@ -38,6 +49,7 @@ export interface PersistedData {
   pureSkillBest: LeaderboardEntry[];
   bossRushBest?: number;
   bestSectorSplits?: number[];
+  runHistory?: RunHistoryEntry[];
   bestGhost?: GhostSample[];
 }
 
@@ -90,6 +102,7 @@ function createDefaultData(): PersistedData {
     },
     standardBest: [],
     pureSkillBest: [],
+    runHistory: [],
   };
 }
 
@@ -229,6 +242,11 @@ export class Persistence {
           ? parsed.bestSectorSplits
               .slice(0, 5)
               .map((n) => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.round(n) : 0))
+          : [],
+        runHistory: Array.isArray(parsed.runHistory)
+          ? parsed.runHistory
+              .filter((r): r is RunHistoryEntry => typeof r === 'object' && r !== null && typeof r.seedCode === 'string')
+              .slice(0, 10)
           : [],
         bestGhost: Array.isArray(parsed.bestGhost) ? parsed.bestGhost.slice(0, 600) : [],
       };
@@ -373,6 +391,18 @@ export class Persistence {
     if (board.length > MAX_LEADERBOARD_ENTRIES) {
       board.length = MAX_LEADERBOARD_ENTRIES;
     }
+    const hist = (this.data.runHistory ??= []);
+    hist.unshift({
+      score: entry.score,
+      sectorReached: entry.sectorReached,
+      elapsedSeconds: entry.elapsedSeconds,
+      seedCode: entry.seedCode,
+      runMode: stats.runMode,
+      peakStyleRank: stats.peakStyleRank ?? 'D',
+      victory: entry.victory,
+      timestamp: entry.timestamp,
+    });
+    if (hist.length > 10) hist.length = 10;
     this.save();
     return board;
   }

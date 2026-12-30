@@ -9,18 +9,24 @@ import {
   type SuitSkinId,
 } from '../gameplay/CharacterLore';
 import { ACHIEVEMENTS } from '../gameplay/Achievements';
+import { SYNERGY_EVOLUTIONS, UPGRADE_POOL } from '../gameplay/Upgrades';
+import type { RunHistoryEntry } from '../gameplay/Persistence';
+import type { RunMode } from '../core/types';
 import { UI_ICONS } from './SvgIcons';
 
 export interface DossierCallbacks {
   onSelectSkin: (id: SuitSkinId) => void;
   onSelectLead?: (id: 'vera' | 'kova') => void;
+  onReplaySeed?: (seedCode: string, mode: RunMode) => void;
   onClose: () => void;
 }
+
+type DossierTab = 'crew' | 'suits' | 'synergy' | 'logs' | 'bosses' | 'intel' | 'history' | 'medals';
 
 export class DossierModal {
   private backdrop: HTMLDivElement;
   private panel: HTMLDivElement;
-  private tab: 'crew' | 'suits' | 'logs' | 'bosses' | 'intel' | 'medals' = 'crew';
+  private tab: DossierTab = 'crew';
   private cb: DossierCallbacks;
   private handleEsc = (e: KeyboardEvent): void => {
     if (e.key === 'Escape' && !this.backdrop.classList.contains('hidden')) {
@@ -55,6 +61,7 @@ export class DossierModal {
     leadSweeper?: 'vera' | 'kova';
     unlockedSkins: readonly string[];
     bossRushBest?: number;
+    runHistory?: readonly RunHistoryEntry[];
   }): void {
     this.render(data);
     this.backdrop.classList.remove('hidden');
@@ -74,15 +81,18 @@ export class DossierModal {
     leadSweeper?: 'vera' | 'kova';
     unlockedSkins: readonly string[];
     bossRushBest?: number;
+    runHistory?: readonly RunHistoryEntry[];
   }): void {
     const rank = computeMasteryRank(data.stats, data.collectedLogs.length);
     const achList = data.achievements ?? [];
-    const tabs: Array<{ id: 'crew' | 'logs' | 'bosses' | 'intel' | 'suits' | 'medals'; label: string }> = [
+    const tabs: Array<{ id: DossierTab; label: string }> = [
       { id: 'crew', label: 'CREW' },
       { id: 'suits', label: 'SUITS' },
+      { id: 'synergy', label: 'CODEX' },
       { id: 'logs', label: `LOGS ${data.collectedLogs.length}/10` },
       { id: 'bosses', label: 'TARGETS' },
       { id: 'intel', label: 'INTEL' },
+      { id: 'history', label: 'HISTORY' },
       { id: 'medals', label: `MEDALS ${achList.length}/${ACHIEVEMENTS.length}` },
     ];
 
@@ -142,6 +152,41 @@ export class DossierModal {
           `;
         }).join('') +
         `</div>`;
+    } else if (this.tab === 'synergy') {
+      const nameOf = (id: string) => UPGRADE_POOL.find((u) => u.id === id)?.name ?? id.toUpperCase();
+      bodyHtml = `<div class="dos-list">` +
+        SYNERGY_EVOLUTIONS.map(
+          (syn) => `
+          <div class="dos-log" style="border-left:3px solid ${syn.accent}">
+            <div class="dos-head"><strong style="color:${syn.accent}">◆ ${syn.name}</strong><span>EVOLUTION</span></div>
+            <p class="dos-p">${syn.tagline}</p>
+            <div class="dos-meta">${nameOf(syn.requires[0])} + ${nameOf(syn.requires[1])}</div>
+          </div>
+        `
+        ).join('') +
+        `</div>`;
+    } else if (this.tab === 'history') {
+      const hist = data.runHistory ?? [];
+      bodyHtml =
+        hist.length === 0
+          ? `<div class="dos-log locked"><p class="dos-p">No recorded deployments yet. Finish a run to archive seeds and replay them anytime.</p></div>`
+          : `<div class="dos-list">` +
+            hist
+              .map((h) => {
+                const m = Math.floor(h.elapsedSeconds / 60);
+                const s = String(h.elapsedSeconds % 60).padStart(2, '0');
+                return `
+                  <div class="dos-log" style="display:flex;justify-content:space-between;align-items:center;gap:10px;${h.victory ? 'border-left:3px solid #34d399' : ''}">
+                    <div>
+                      <div class="dos-head"><strong>${h.victory ? 'CLEAR' : `S0${h.sectorReached}`} · ${h.score.toLocaleString()}</strong><span>${h.peakStyleRank} · ${m}:${s}</span></div>
+                      <div class="dos-meta">${h.runMode === 'PURE_SKILL' ? 'PURE SKILL' : 'STANDARD'} · SEED ${h.seedCode}</div>
+                    </div>
+                    <button type="button" class="pill-btn" data-replay-seed="${h.seedCode}" data-replay-mode="${h.runMode}">REPLAY</button>
+                  </div>
+                `;
+              })
+              .join('') +
+            `</div>`;
     } else if (this.tab === 'intel') {
       bodyHtml = `<div class="dos-list">` +
         ENEMY_BESTIARY.map(
@@ -212,6 +257,14 @@ export class DossierModal {
         const id = btn.dataset.lead as 'vera' | 'kova';
         this.cb.onSelectLead?.(id);
         this.render({ ...data, leadSweeper: id });
+      });
+    });
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-replay-seed]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const seed = btn.dataset.replaySeed!;
+        const mode = (btn.dataset.replayMode === 'PURE_SKILL' ? 'PURE_SKILL' : 'STANDARD') as RunMode;
+        this.hide();
+        this.cb.onReplaySeed?.(seed, mode);
       });
     });
   }

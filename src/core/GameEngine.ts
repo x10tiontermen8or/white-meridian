@@ -12,7 +12,8 @@ import {
   type SectorLayout,
   type SessionMode,
 } from './types';
-import { getDailyChallenge, parseChallengeParams } from '../gameplay/DailyChallenge';
+import { decodeSeedFromCode, getDailyChallenge, parseChallengeParams } from '../gameplay/DailyChallenge';
+import { createShrineForSector, stepSignalShrine, type SignalShrineState } from '../gameplay/RoomEvents';
 import { DestructibleSystem } from '../procedural/DestructibleSystem';
 import { EnvironmentalSignage } from '../procedural/EnvironmentalSignage';
 import { DioramaPropsEnhancer } from '../procedural/DioramaPropsEnhancer';
@@ -226,6 +227,8 @@ export class GameEngine {
   private pickupMeshes = new Map<string, THREE.Mesh>();
   private empConsoles: EmpConsoleEntity[] = [];
   private empMeshes = new Map<string, { group: THREE.Group; orb: THREE.Mesh; orbMat: THREE.MeshBasicMaterial }>();
+  private signalShrine: SignalShrineState | null = null;
+  private shrineVisual: { group: THREE.Group; fill: THREE.Mesh; crystal: THREE.Mesh; ringMat: THREE.MeshBasicMaterial } | null = null;
   private tetherLines = new Map<string, THREE.Line>();
   private elitesSlain = 0;
   private empOverrides = 0;
@@ -475,6 +478,12 @@ export class GameEngine {
         if (this.sm.state === 'TITLE') {
           this.loadSector(0, this.runSeed, true);
         }
+      },
+      onReplaySeed: (seedCode, mode) => {
+        this.audio.unlock();
+        this.audio.playUiClick();
+        this.persistence.setRunMode(mode);
+        this.startNewRun('CAMPAIGN', seedCode);
       },
       onClose: () => this.audio.playUiClick(),
     });
@@ -733,6 +742,7 @@ export class GameEngine {
       leadSweeper: this.persistence.state.leadSweeper,
       unlockedSkins: this.persistence.getUnlockedSkins(),
       bossRushBest: this.persistence.state.bossRushBest,
+      runHistory: this.persistence.state.runHistory ?? [],
     });
   }
 
@@ -777,7 +787,7 @@ export class GameEngine {
     this.audio.setMusicIntensity(0.18);
   }
 
-  public startNewRun(sessionMode: SessionMode = 'CAMPAIGN'): void {
+  public startNewRun(sessionMode: SessionMode = 'CAMPAIGN', overrideSeedCode?: string): void {
     this.input.clearAll();
     this.hud.hideModal();
     this.titleOverlay.setVisible(false);
@@ -786,7 +796,10 @@ export class GameEngine {
     this.activeMutator = undefined;
     const challenge = parseChallengeParams();
 
-    if (sessionMode === 'DAILY') {
+    if (overrideSeedCode) {
+      this.seedCode = overrideSeedCode.toUpperCase().slice(0, 6);
+      this.runSeed = decodeSeedFromCode(this.seedCode);
+    } else if (sessionMode === 'DAILY') {
       const daily = getDailyChallenge();
       this.runSeed = daily.seedNumber;
       this.seedCode = daily.seedCode;
@@ -954,6 +967,16 @@ export class GameEngine {
     this.pickups.length = 0;
     this.empMeshes.clear();
     this.empConsoles.length = 0;
+    if (this.shrineVisual) {
+      this.fxGroup.remove(this.shrineVisual.group);
+      this.shrineVisual.group.traverse((obj) => {
+        const m = obj as THREE.Mesh;
+        if (m.geometry) m.geometry.dispose();
+        if (m.material) (m.material as THREE.Material).dispose();
+      });
+      this.shrineVisual = null;
+    }
+    this.signalShrine = null;
     for (const [, ln] of this.tetherLines) {
       this.fxGroup.remove(ln);
       ln.geometry.dispose();
@@ -1346,6 +1369,33 @@ export class GameEngine {
     this.signage.build(this.layout.rooms, this.theme);
     this.dioramaProps.build(this.layout.rooms, this.theme);
     this.footprints.setSector(this.theme.index);
+    this.slashFx.setDarkSector(this.theme.index >= 2);
+    if (!isTitleDemo && this.sessionMode !== 'BOSS_RUSH' && this.sessionMode !== 'TRAINING') {
+      this.signalShrine = createShrineForSector(this.layout.rooms, seed + index * 31);
+      if (this.signalShrine) {
+        const g = new THREE.Group();
+        g.position.set(this.signalShrine.x, 0.06, this.signalShrine.z);
+        const outerGeo = new THREE.RingGeometry(this.signalShrine.radius - 0.14, this.signalShrine.radius, 36);
+        outerGeo.rotateX(-Math.PI / 2);
+        const ringMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false });
+        const outer = new THREE.Mesh(outerGeo, ringMat);
+        const fillGeo = new THREE.CircleGeometry(this.signalShrine.radius - 0.16, 36);
+        fillGeo.rotateX(-Math.PI / 2);
+        const fill = new THREE.Mesh(
+          fillGeo,
+          new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false })
+        );
+        fill.scale.setScalar(0.01);
+        const crystal = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.42, 0),
+          new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.9, roughness: 0.2, metalness: 0.4 })
+        );
+        crystal.position.y = 1.15;
+        g.add(outer, fill, crystal);
+        this.fxGroup.add(g);
+        this.shrineVisual = { group: g, fill, crystal, ringMat };
+      }
+    }
     this.signalSurge = createSignalSurgeState();
 
     // Apply Daily Mutator effects
@@ -1552,6 +1602,10 @@ export class GameEngine {
             barrels: this.barrels
               .filter((b) => !b.exploded && b.roomIndex === this.currentRoomIndex)
               .map((b) => ({ x: b.x, z: b.z, kind: b.kind })),
+            shrine:
+              this.signalShrine && !this.signalShrine.claimed && this.signalShrine.roomIndex === this.currentRoomIndex
+                ? { x: this.signalShrine.x, z: this.signalShrine.z }
+                : null,
             logs: this.loreTerminals
               .filter((l) => !l.collected && l.roomIndex === this.currentRoomIndex)
               .map((l) => ({ x: l.x, z: l.z })),
@@ -1859,6 +1913,30 @@ export class GameEngine {
     this.signage.update(dt, this.players.some((pl) => pl.dashActiveTimer > 0) ? 0.5 : 0);
     this.updateLoreTerminals(realDt);
     this.updateEmpConsoles(realDt);
+    if (this.signalShrine && this.shrineVisual) {
+      this.shrineVisual.crystal.rotation.y += realDt * 1.9;
+      this.shrineVisual.crystal.position.y = 1.15 + Math.sin(this.elapsedSeconds * 3.1) * 0.14;
+      if (!this.signalShrine.claimed && this.signalShrine.roomIndex === this.currentRoomIndex) {
+        const res = stepSignalShrine(this.signalShrine, dt, this.players);
+        this.shrineVisual.fill.scale.setScalar(Math.max(0.01, this.signalShrine.progress));
+        this.shrineVisual.ringMat.opacity = res.capturing ? 0.95 : 0.55 + Math.sin(this.elapsedSeconds * 4) * 0.15;
+        if (res.claimedNow) {
+          this.addScore(450);
+          for (const pl of this.players) {
+            if (!pl.downed) {
+              pl.hp = Math.min(pl.maxHp, pl.hp + 30);
+              pl.stamina = pl.maxStamina;
+              pl.resonanceCharge = Math.min(100, pl.resonanceCharge + 45);
+            }
+          }
+          this.shrineVisual.group.visible = false;
+          this.audio.playUpgradePick(true);
+          this.spawnShockwave(this.signalShrine.x, this.signalShrine.z, 5.2, 0xfbbf24, 0.55);
+          this.spawnParticles(this.signalShrine.x, 1.1, this.signalShrine.z, 0xfef08a, 24, 'spark');
+          this.spawnFloatingLabel(this.signalShrine.x, 2.55, this.signalShrine.z, 'CACHE CLAIMED +450', '#fde047');
+        }
+      }
+    }
     this.updatePickups(realDt);
     this.updateDashGhosts(realDt);
 

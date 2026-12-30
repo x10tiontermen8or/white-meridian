@@ -54,24 +54,33 @@ export class WeaponSlashFX {
   public readonly group = new THREE.Group();
   private geo: THREE.PlaneGeometry;
   private active: SlashInstance[] = [];
+  private isDark = false;
 
   constructor() {
     this.geo = new THREE.PlaneGeometry(1, 1);
     this.geo.rotateX(-Math.PI / 2);
   }
 
+  setDarkSector(dark: boolean): void {
+    this.isDark = dark;
+  }
+
   spawn(x: number, z: number, aimAngle: number, radius: number, swingDir: number, comboStep: number): void {
     const isFinisher = comboStep >= 2;
     const isStep2 = comboStep === 1;
-    const core = isFinisher ? 0xfef08a : isStep2 ? 0xe0f2fe : 0xbae6fd;
-    const edge = isFinisher ? 0xf59e0b : isStep2 ? 0x06b6d4 : 0x3b82f6;
+    const core = this.isDark
+      ? isFinisher ? 0xfef08a : isStep2 ? 0xe0f2fe : 0xbae6fd
+      : isFinisher ? 0xf59e0b : isStep2 ? 0x0284c7 : 0x1d4ed8;
+    const edge = this.isDark
+      ? isFinisher ? 0xf59e0b : isStep2 ? 0x06b6d4 : 0x3b82f6
+      : isFinisher ? 0xea580c : isStep2 ? 0x0369a1 : 0x1e3a8a;
 
     const mat = new THREE.ShaderMaterial({
       vertexShader: SLASH_VERT,
       fragmentShader: SLASH_FRAG,
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: this.isDark ? THREE.AdditiveBlending : THREE.NormalBlending,
       side: THREE.DoubleSide,
       uniforms: {
         uProgress: { value: 0.05 },

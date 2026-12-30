@@ -10,6 +10,7 @@ export interface MiniMapSnapshot {
   enemies: Array<{ x: number; z: number; kind: 'normal' | 'elite' | 'beacon' | 'boss' }>;
   vents: Array<{ x: number; z: number; ready: boolean }>;
   barrels?: Array<{ x: number; z: number; kind: 'fuel' | 'cryo' }>;
+  shrine?: { x: number; z: number } | null;
   logs: Array<{ x: number; z: number }>;
   emps: Array<{ x: number; z: number }>;
   doorOpen: boolean;
@@ -106,6 +107,15 @@ export class MiniMapOverlay {
       ctx.beginPath();
       ctx.arc(tx(b.x), tz(b.z), 2.1, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Signal Cache Shrine
+    if (snap.shrine) {
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(tx(snap.shrine.x), tz(snap.shrine.z), 4.6, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     // Field logs & EMP consoles
