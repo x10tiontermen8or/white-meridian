@@ -822,6 +822,7 @@ export class GameEngine {
     if (this.sm.state === 'PLAYING') {
       this.input.clearAll();
       this.sm.transition('PAUSED');
+      this.audio.setPaused(true);
       const buildItems = Object.entries(this.upgradeStacks)
         .filter(([, n]) => n > 0)
         .map(([id, stacks]) => {
@@ -844,11 +845,13 @@ export class GameEngine {
       this.dossierModal.hide();
       this.hud.hideModal();
       this.sm.transition(target);
+      this.audio.setPaused(false);
       this.touchControls.setVisible(target === 'PLAYING');
     }
   }
 
   private returnToTitle(): void {
+    this.audio.setPaused(false);
     this.input.clearAll();
     this.hud.hideModal();
     this.sm.force('TITLE');
@@ -2116,6 +2119,9 @@ export class GameEngine {
         this.ghostMesh.visible = true;
         this.ghostMesh.position.set(sample.x, 0.72, sample.z);
         this.ghostMesh.rotation.y += realDt * 1.4;
+        if (Math.random() < realDt * 5) {
+          this.spawnParticles(sample.x, 0.45, sample.z, 0x38bdf8, 1, 'spark');
+        }
       } else {
         this.ghostMesh.visible = false;
       }
@@ -3091,9 +3097,14 @@ export class GameEngine {
     this.flareWash = 0.8;
     this.cameraRig.addZoomPunch(1.1);
     this.shake(0.65);
-    this.spawnShockwave(p.x, p.z, 12, 0x38bdf8, 0.55);
+    this.spawnShockwave(p.x, p.z, 12.2, 0x38bdf8, 0.55);
+    this.spawnShockwave(p.x, p.z, 8.2, 0xfef08a, 0.42);
+    this.spawnParticles(p.x, 0.9, p.z, 0x38bdf8, 22, 'spark');
+    this.spawnParticles(p.x, 0.9, p.z, 0xfef08a, 12, 'spark');
+    p.bleedStacks = 0;
     this.spawnFloatingLabel(p.x, 2.5, p.z, 'MERIDIAN PULSE!', '#38bdf8');
     // Simultaneously reflect EVERY nearby enemy projectile back along radial vectors!
+    let reflectedCount = 0;
     for (const proj of this.projectiles) {
       if (proj.owner === 'player' || proj.owner === 'bot' || proj.deflected) continue;
       const d = Math.hypot(proj.x - p.x, proj.z - p.z);
@@ -3109,7 +3120,12 @@ export class GameEngine {
         const m = this.projMeshes.get(proj.id);
         if (m) (m.material as THREE.MeshBasicMaterial).color.setHex(0x38bdf8);
         this.attachShockConeIfRail(proj);
+        reflectedCount++;
       }
+    }
+    if (reflectedCount > 0) {
+      this.addScore(reflectedCount * 120);
+      this.spawnFloatingLabel(p.x, 2.95, p.z, `REFLECTED ×${reflectedCount}!`, '#fef08a');
     }
     this.emitShockwaveAttack(p, 7.5, 36, 0x38bdf8);
   }
@@ -4784,7 +4800,7 @@ export class GameEngine {
     for (const tile of this.boss.fallingTiles) {
       const mesh = this.fallingTileMeshes.get(tile.id);
       if (!mesh) continue;
-      mesh.position.y = -0.35 + tile.yOffset;
+      mesh.position.y = (tile.state === 'warning' ? -0.26 : -0.39) + tile.yOffset;
       mesh.visible = tile.state !== 'gone';
       const mat = mesh.material as THREE.MeshStandardMaterial;
       if (tile.state === 'warning') {

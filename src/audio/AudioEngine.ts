@@ -188,11 +188,17 @@ export class AudioEngine {
     }
   }
 
+  private paused = false;
+
   setMuted(muted: boolean): void {
     this.muted = muted;
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.78, this.ctx.currentTime, 0.03);
     }
+  }
+
+  setPaused(paused: boolean): void {
+    this.paused = paused;
   }
 
   isMuted(): boolean {
@@ -230,9 +236,11 @@ export class AudioEngine {
     if (!this.ctx || !this.musicFilter) return;
 
     const hpDuck = 1 - Math.max(0, Math.min(1, lowHpFactor)) * 0.45;
-    const targetCutoff = isPlaying
-      ? (480 + Math.pow(Math.max(0, Math.min(1, worldTimeScale)), 0.72) * 3900) * hpDuck
-      : 1600;
+    const targetCutoff = this.paused
+      ? 360
+      : isPlaying
+        ? (480 + Math.pow(Math.max(0, Math.min(1, worldTimeScale)), 0.72) * 3900) * hpDuck
+        : 1600;
     this.musicFilter.frequency.setTargetAtTime(targetCutoff, this.ctx.currentTime, 0.05);
 
     if (this.ambienceGain) {
@@ -331,8 +339,30 @@ export class AudioEngine {
   }
 
   playFootstep(surfaceIndex: number): void {
-    const freq = surfaceIndex === 0 ? 1150 : surfaceIndex === 1 ? 1950 : 760;
-    this.playNoise(0.045, freq, 2.2, 0.032);
+    if (surfaceIndex === 0) {
+      this.playNoise(0.055, 1180, 1.4, 0.036); // Snow crunch
+    } else if (surfaceIndex === 1) {
+      this.playNoise(0.032, 2150, 3.6, 0.028); // Hollow ceramic tile click
+    } else if (surfaceIndex === 2) {
+      this.playNoise(0.04, 640, 2.0, 0.034); // Concrete boot thud
+    } else if (surfaceIndex === 3) {
+      this.playNoise(0.042, 1520, 4.2, 0.03); // Steel catwalk ring
+      if (this.ctx && this.sfxGain && !this.muted) {
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(240 + Math.random() * 40, now);
+        g.gain.setValueAtTime(0.018, now);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
+        osc.connect(g);
+        g.connect(this.sfxGain);
+        osc.start(now);
+        osc.stop(now + 0.065);
+      }
+    } else {
+      this.playNoise(0.048, 460, 1.8, 0.038); // Obsidian monolith resonance step
+    }
   }
 
   playShieldRaise(): void {
