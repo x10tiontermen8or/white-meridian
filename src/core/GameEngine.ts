@@ -2401,6 +2401,8 @@ export class GameEngine {
       this.bossAuraLight.intensity = (1.6 + this.boss.phase * 0.75 + Math.sin(this.elapsedSeconds * 5) * 0.4) * blackoutDim;
       if (this.boss.phase !== this.lastBossPhase) {
         this.lastBossPhase = this.boss.phase;
+        this.hemiLight.intensity = this.theme.hemiIntensity * (this.theme.index <= 1 ? 0.72 : 1.0) * (this.boss.phase >= 2 ? 0.8 : 1.0);
+        this.bossAuraLight.intensity += 1.8;
         this.audio.setBossPhaseTempo(this.boss.phase);
         this.hitstopTimer = Math.max(this.hitstopTimer, 0.075);
         this.flareWash = 0.72;
@@ -3410,6 +3412,7 @@ export class GameEngine {
         return;
       }
       if (this.sessionMode === 'BOSS_RUSH') {
+        this.sectorSplits[this.sectorIndex] = Math.round(this.elapsedSeconds);
         if (this.sectorIndex >= WORLD_CONSTANTS.MAX_SECTORS - 1) {
           this.persistence.recordBossRushTime(this.elapsedSeconds);
           this.finishRun(true);
@@ -3670,6 +3673,7 @@ export class GameEngine {
           getAscensionDef(this.persistence.state.ascension).scoreMult
         ).toFixed(2)
       ),
+      ascension: this.persistence.state.ascension,
       victory,
     };
 
@@ -4492,6 +4496,9 @@ export class GameEngine {
         if (Math.hypot(p.x - v.x, p.z - v.z) <= v.radius + 0.3) {
           p.ventProgress += realDt * 1.65 * this.mods.ventSpeedMult;
           highestProg = Math.max(highestProg, p.ventProgress);
+          if (Math.random() < realDt * 10) {
+            this.spawnParticles(p.x, 0.55, p.z, 0x34d399, 1, 'spark');
+          }
           if (p.ventProgress >= 1) {
             p.ventProgress = 0;
             v.cooldown = v.maxCooldown;

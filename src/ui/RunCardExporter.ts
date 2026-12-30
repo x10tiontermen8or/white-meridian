@@ -62,6 +62,7 @@ export function exportRunCardPng(stats: RunStats): void {
     .filter(Boolean)
     .join(' · ');
   const mutLabel = stats.mutator ? ` · ${stats.mutator.toUpperCase().replace('_', ' ')}` : '';
+  const ascTag = stats.ascension && stats.ascension > 0 ? ` · A${stats.ascension}` : '';
   const stageLabel =
     stats.sessionMode === 'ENDLESS'
       ? `ENDLESS · WAVE ${String(stats.sectorReached).padStart(2, '0')}`
@@ -73,7 +74,7 @@ export function exportRunCardPng(stats: RunStats): void {
     ['TIME', `${mins}:${secs}${splits ? `  (${splits})` : ''}`],
     ['PARRIES / STYLE', `${stats.perfectDeflects} (×${stats.maxDeflectChain}) · PEAK ${stats.peakStyleRank ?? 'D'}`],
     ['ELITES / EMP', `${stats.elitesSlain ?? 0} ELITES · ${stats.empOverrides ?? 0} EMP · ${stats.logsCollected ?? 0}/10 LOGS`],
-    ['RANK / SEED', `${stats.rankCode ?? 'R01'} · ${stats.seedCode} · ${stats.runMode === 'PURE_SKILL' ? 'PURE' : 'STD'}${stats.pactMultiplier && stats.pactMultiplier > 1 ? ` · ×${stats.pactMultiplier.toFixed(2)}` : ''}`],
+    ['RANK / SEED', `${stats.rankCode ?? 'R01'} · ${stats.seedCode} · ${stats.runMode === 'PURE_SKILL' ? 'PURE' : 'STD'}${ascTag}${stats.pactMultiplier && stats.pactMultiplier > 1 ? ` · ×${stats.pactMultiplier.toFixed(2)}` : ''}`],
   ];
   rows.forEach(([k, v], i) => {
     ctx.fillStyle = stats.victory ? 'rgba(241,245,249,0.62)' : 'rgba(20,34,53,0.58)';
@@ -81,6 +82,19 @@ export function exportRunCardPng(stats: RunStats): void {
     ctx.fillStyle = ink;
     ctx.fillText(v, 310, 250 + i * 42);
   });
+
+  // Visual 5-segment sector progress bar at bottom right of card
+  for (let n = 1; n <= 5; n++) {
+    ctx.fillStyle =
+      n < stats.sectorReached || stats.victory
+        ? '#34d399'
+        : n === stats.sectorReached
+          ? '#fbbf24'
+          : stats.victory
+            ? 'rgba(255,255,255,0.18)'
+            : 'rgba(20,34,53,0.18)';
+    ctx.fillRect(640 + (n - 1) * 40, 128, 32, 12);
+  }
 
   const a = document.createElement('a');
   a.download = `white-meridian-${stats.seedCode}.png`;
@@ -96,9 +110,10 @@ export function formatEmojiRunGrid(stats: RunStats): string {
   const mins = Math.floor(stats.elapsedSeconds / 60);
   const secs = String(stats.elapsedSeconds % 60).padStart(2, '0');
   const mode = stats.runMode === 'PURE_SKILL' ? 'PURE' : 'STD';
+  const asc = stats.ascension && stats.ascension > 0 ? ` A${stats.ascension}` : '';
   const pact = stats.pactMultiplier && stats.pactMultiplier > 1 ? ` ×${stats.pactMultiplier.toFixed(2)}` : '';
   return [
-    `WHITE MERIDIAN · ${outcome} · ${Math.round(stats.score).toLocaleString()} (${mode}${pact})`,
+    `WHITE MERIDIAN · ${outcome} · ${Math.round(stats.score).toLocaleString()} (${mode}${asc}${pact})`,
     `${blocks} ${stats.peakStyleRank ?? 'D'} · ${stats.perfectDeflects} PARRIES · ${mins}:${secs}`,
     `SEED ${stats.seedCode}`,
   ].join('\n');

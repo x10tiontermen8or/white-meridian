@@ -213,6 +213,7 @@ export interface RunStats {
   peakStyleRank?: string;
   sectorSplits?: number[];
   pactMultiplier?: number;
+  ascension?: number;
   victory: boolean;
   mutator?: DailyMutatorId;
 }
