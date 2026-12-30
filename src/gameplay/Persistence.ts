@@ -50,6 +50,8 @@ export interface PersistedData {
   standardBest: LeaderboardEntry[];
   pureSkillBest: LeaderboardEntry[];
   bossRushBest?: number;
+  endlessBestWave?: number;
+  endlessBestScore?: number;
   bestSectorSplits?: number[];
   runHistory?: RunHistoryEntry[];
   bestGhost?: GhostSample[];
@@ -252,6 +254,8 @@ export class Persistence {
         standardBest: sanitizeEntries(parsed.standardBest),
         pureSkillBest: sanitizeEntries(parsed.pureSkillBest),
         bossRushBest: typeof parsed.bossRushBest === 'number' ? parsed.bossRushBest : undefined,
+        endlessBestWave: typeof parsed.endlessBestWave === 'number' ? Math.max(0, Math.floor(parsed.endlessBestWave)) : 0,
+        endlessBestScore: typeof parsed.endlessBestScore === 'number' ? Math.max(0, Math.round(parsed.endlessBestScore)) : 0,
         bestSectorSplits: Array.isArray(parsed.bestSectorSplits)
           ? parsed.bestSectorSplits
               .slice(0, 5)
@@ -459,6 +463,20 @@ export class Persistence {
       this.data.bossRushBest = t;
       this.save();
     }
+  }
+
+  recordEndlessResult(wave: number, score: number): void {
+    let changed = false;
+    if (wave > (this.data.endlessBestWave ?? 0)) {
+      this.data.endlessBestWave = wave;
+      changed = true;
+    }
+    const sc = Math.round(score);
+    if (sc > (this.data.endlessBestScore ?? 0)) {
+      this.data.endlessBestScore = sc;
+      changed = true;
+    }
+    if (changed) this.save();
   }
 
   recordSectorSplit(

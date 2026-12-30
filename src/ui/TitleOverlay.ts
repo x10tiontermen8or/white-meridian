@@ -219,9 +219,12 @@ export class TitleOverlay {
     const brLabel = brBest
       ? `BOSS RUSH · ${Math.floor(brBest / 60)}:${String(brBest % 60).padStart(2, '0')}`
       : 'BOSS RUSH';
+    const endWave = state.endlessBestWave ?? 0;
+    const endLabel = endWave > 0 ? `ENDLESS · W${String(endWave).padStart(2, '0')}` : 'ENDLESS';
     const specials: Array<{ mode: SessionMode; label: string; title: string }> = [
       { mode: 'DAILY', label: `DAILY · ${daily.mutator.label}`, title: daily.mutator.description },
       { mode: 'BOSS_RUSH', label: brLabel, title: 'Fight all 5 bosses back-to-back' },
+      { mode: 'ENDLESS', label: endLabel, title: 'Survive escalating arena waves with upgrades every 2 waves' },
       { mode: 'TRAINING', label: 'RANGE 00', title: 'Practice Perfect Deflect chains' },
     ];
     for (const s of specials) {

@@ -178,6 +178,8 @@ export class HudController {
     isDarkSector: boolean;
     realDt: number;
     sessionMode?: SessionMode;
+    endlessWave?: number;
+    endlessBestWave?: number;
     perfectDeflects?: number;
     botStatus?: 'offline' | 'active' | 'intercept' | 'disabled';
     players?: Array<{
@@ -202,7 +204,11 @@ export class HudController {
           ? ' · RUSH'
           : '';
     this.sectorBadge.textContent =
-      opts.sessionMode === 'TRAINING' ? 'RNG 00' : `S0${opts.sectorIndex + 1}${modeTag}`;
+      opts.sessionMode === 'TRAINING'
+        ? 'RNG 00'
+        : opts.sessionMode === 'ENDLESS'
+          ? `W${String(opts.endlessWave ?? 1).padStart(2, '0')}`
+          : `S0${opts.sectorIndex + 1}${modeTag}`;
     const rIdx = opts.roomIndex ?? 0;
     this.roomPipsEl.innerHTML = [0, 1, 2, 3]
       .map(
@@ -231,6 +237,9 @@ export class HudController {
     if (opts.sessionMode === 'TRAINING') {
       this.bestLblEl.textContent = 'PARRIES';
       this.bestText.textContent = String(opts.perfectDeflects ?? 0);
+    } else if (opts.sessionMode === 'ENDLESS') {
+      this.bestLblEl.textContent = 'BEST W';
+      this.bestText.textContent = String(Math.max(opts.endlessBestWave ?? 0, opts.endlessWave ?? 1));
     } else {
       this.bestLblEl.textContent = 'BEST';
       this.bestText.textContent = Math.round(Math.max(opts.bestScore, opts.score)).toLocaleString();
@@ -445,7 +454,8 @@ export class HudController {
     choices: UpgradeDef[],
     sectorCleared: number,
     activeSynergies: Array<{ name: string; accent: string }> = [],
-    currentStacks: Record<string, number> = {}
+    currentStacks: Record<string, number> = {},
+    unit: 'SECTOR' | 'WAVE' = 'SECTOR'
   ): void {
     this.clearModalKeyHandler();
     this.modalState = 'UPGRADE';
@@ -479,7 +489,7 @@ export class HudController {
       .join('');
     this.modalLayer.innerHTML = `
       <div class="modal-card wide ui-interactive">
-        <div class="modal-eyebrow">SECTOR 0${sectorCleared} CLEARED · SELECT AUGMENT [1–3]</div>
+        <div class="modal-eyebrow">${unit} ${String(sectorCleared).padStart(2, '0')} CLEARED · SELECT AUGMENT [1–3]</div>
         <h2 class="modal-title">SIGNAL SALVAGE</h2>
         ${synHtml}
         <div class="upgrade-grid">${cardsHtml}</div>

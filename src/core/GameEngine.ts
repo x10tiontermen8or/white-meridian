@@ -13,6 +13,11 @@ import {
   type SessionMode,
 } from './types';
 import { decodeSeedFromCode, getDailyChallenge, parseChallengeParams } from '../gameplay/DailyChallenge';
+import {
+  buildEndlessWaveSpawns,
+  isEndlessBossWave,
+  isEndlessUpgradeWave,
+} from '../gameplay/EndlessMode';
 import { createShrineForSector, stepSignalShrine, type SignalShrineState } from '../gameplay/RoomEvents';
 import { DestructibleSystem } from '../procedural/DestructibleSystem';
 import { EnvironmentalSignage } from '../procedural/EnvironmentalSignage';
@@ -255,6 +260,9 @@ export class GameEngine {
   private killCamTimer = 0;
   private pendingAfterKillCam: (() => void) | null = null;
   private trainingRespawnTimer = 0;
+  private endlessWave = 1;
+  private endlessWaveDelay = 0;
+  private endlessWaitingClear = false;
   private footprintTimers: number[] = [0, 0];
 
   // Run state
@@ -904,9 +912,12 @@ export class GameEngine {
 
     this.cameraRig.setVictoryOrbit(false);
     this.motionGraphics.triggerWipe();
-    this.loadSector(0, this.runSeed, false);
+    this.loadSector(sessionMode === 'ENDLESS' ? 3 : 0, this.runSeed, false);
+    this.endlessWave = 1;
+    this.endlessWaveDelay = 0;
+    this.endlessWaitingClear = false;
 
-    // Boss Rush jumps directly into Sector 1 Boss Arena; Training Range spawns practice targets!
+    // Boss Rush jumps directly into Sector 1 Boss Arena; Endless uses Sector 4 circular arena!
     if (sessionMode === 'BOSS_RUSH') {
       const br = this.layout.rooms[this.layout.bossArenaIndex];
       this.currentRoomIndex = this.layout.bossArenaIndex;
@@ -915,6 +926,21 @@ export class GameEngine {
         this.players[0].z = br.centerZ + 6.2;
       }
       this.cameraRig.snap(br.centerX, br.centerZ - 0.5, 12.8);
+    } else if (sessionMode === 'ENDLESS') {
+      const br = this.layout.rooms[this.layout.bossArenaIndex];
+      this.currentRoomIndex = this.layout.bossArenaIndex;
+      if (this.players[0]) {
+        this.players[0].x = br.centerX;
+        this.players[0].z = br.centerZ + 3.2;
+      }
+      if (this.boss) {
+        this.boss.defeated = true;
+        this.boss.active = false;
+      }
+      if (this.bossRig) this.bossRig.root.visible = false;
+      this.spawnEndlessWave(1);
+      this.cameraRig.snap(br.centerX, br.centerZ, 14.2);
+      this.hud.showRadioLog('ENDLESS', 'BORE-SHAFT ARENA', 'Survive escalating waves. Upgrades every 2 waves; Boss every 5.');
     } else if (sessionMode === 'TRAINING') {
       for (const v of this.vents) v.maxCooldown = 3.0;
       this.hud.showRadioLog('RANGE 00', 'DEFLECT CHAMBER', 'Practice Perfect Deflects [RMB/K], Strikes [LMB/J], and Meridian Pulse [Q/E].');
@@ -930,11 +956,23 @@ export class GameEngine {
     this.touchControls.setVisible(true);
     this.motionGraphics.triggerSectorStinger(
       this.sectorIndex,
-      sessionMode === 'BOSS_RUSH' ? 'BOSS RUSH' : sessionMode === 'TRAINING' ? 'RANGE 00' : this.theme.code,
-      sessionMode === 'TRAINING' ? 'DEFLECT CHAMBER' : sessionMode === 'BOSS_RUSH' ? 'GAUNTLET 01–05' : this.theme.name,
+      sessionMode === 'BOSS_RUSH'
+        ? 'BOSS RUSH'
+        : sessionMode === 'ENDLESS'
+          ? 'ENDLESS'
+          : sessionMode === 'TRAINING'
+            ? 'RANGE 00'
+            : this.theme.code,
+      sessionMode === 'TRAINING'
+        ? 'DEFLECT CHAMBER'
+        : sessionMode === 'BOSS_RUSH'
+          ? 'GAUNTLET 01–05'
+          : sessionMode === 'ENDLESS'
+            ? 'WAVE 01'
+            : this.theme.name,
       this.theme.accentHex
     );
-    this.audio.setMusicIntensity(sessionMode === 'BOSS_RUSH' ? 0.92 : 0.45);
+    this.audio.setMusicIntensity(sessionMode === 'BOSS_RUSH' ? 0.92 : sessionMode === 'ENDLESS' ? 0.72 : 0.45);
   }
 
   private getActiveLoadout(): LoadoutSelection {
@@ -1591,6 +1629,8 @@ export class GameEngine {
       bestScore: this.persistence.getBestScore(this.persistence.state.runMode),
       isDarkSector: this.theme.index >= 3,
       sessionMode: this.sessionMode,
+      endlessWave: this.endlessWave,
+      endlessBestWave: this.persistence.state.endlessBestWave ?? 0,
       perfectDeflects: this.totalPerfectDeflects,
       botStatus: !this.bot
         ? 'offline'
@@ -3195,6 +3235,10 @@ export class GameEngine {
 
     // Dramatic 1.3s slow-mo Kill-Cam zoom before advancing!
     const afterFn = () => {
+      if (this.sessionMode === 'ENDLESS') {
+        this.sm.force('PLAYING');
+        return;
+      }
       if (this.sessionMode === 'BOSS_RUSH') {
         if (this.sectorIndex >= WORLD_CONSTANTS.MAX_SECTORS - 1) {
           this.persistence.recordBossRushTime(this.elapsedSeconds);
@@ -3251,12 +3295,68 @@ export class GameEngine {
       p.maxDashCharges = 2 + this.mods.extraDashCharges;
       p.dashCharges = p.maxDashCharges;
     }
+    if (this.sessionMode === 'ENDLESS') {
+      this.audio.playUpgradePick(unlockedNow.length > 0);
+      this.hud.hideModal();
+      this.endlessWaitingClear = false;
+      this.sm.force('PLAYING');
+      this.touchControls.setVisible(true);
+      this.endlessWave++;
+      this.spawnEndlessWave(this.endlessWave);
+      if (unlockedNow.length > 0) {
+        const syn = unlockedNow[0];
+        this.hud.showRadioLog('SYNERGY', syn.name, syn.tagline);
+      }
+      return;
+    }
     this.openSectorClearCard();
     this.audio.playUpgradePick(unlockedNow.length > 0);
     if (unlockedNow.length > 0) {
       const syn = unlockedNow[0];
       this.hud.showRadioLog('SYNERGY', syn.name, syn.tagline);
     }
+  }
+
+  private spawnEndlessWave(wave: number): void {
+    const br = this.layout.rooms[this.layout.bossArenaIndex];
+    const p0 = this.players[0];
+    const spawns = buildEndlessWaveSpawns(
+      wave,
+      br,
+      this.runSeed,
+      p0?.x ?? br.centerX,
+      p0?.z ?? br.centerZ
+    );
+    for (const sp of spawns) {
+      const en = createEnemyFromSpawn(sp, Math.min(8, Math.floor((wave - 1) * 0.75)));
+      this.enemies.push(en);
+      const rig = this.meshFactory.buildEnemyRig(sp.archetype, sp.elite);
+      rig.root.position.set(en.x, en.y, en.z);
+      this.entityGroup.add(rig.root);
+      this.enemyRigs.set(en.id, rig);
+    }
+    if (isEndlessBossWave(wave) && this.boss && this.bossRig) {
+      this.boss.hp = Math.round(this.boss.maxHp * (0.7 + wave * 0.08));
+      this.boss.maxHp = this.boss.hp;
+      this.boss.defeated = false;
+      this.boss.active = true;
+      this.boss.phase = 1;
+      this.boss.state = 'idle';
+      this.boss.stateTimer = 1.0;
+      this.boss.staggerTimer = 0;
+      this.boss.x = br.centerX;
+      this.boss.z = br.centerZ;
+      this.bossRig.root.visible = true;
+      this.lastBossPhase = 1;
+      this.audio.playBossHorn();
+    }
+    this.motionGraphics.triggerSectorStinger(
+      this.sectorIndex,
+      'ENDLESS',
+      isEndlessBossWave(wave) ? `WAVE ${String(wave).padStart(2, '0')} · BOSS` : `WAVE ${String(wave).padStart(2, '0')}`,
+      isEndlessBossWave(wave) ? '#f43f5e' : '#38bdf8'
+    );
+    this.spawnShockwave(br.centerX, br.centerZ, 12, isEndlessBossWave(wave) ? 0xf43f5e : 0x38bdf8, 0.55);
   }
 
   private openSectorClearCard(): void {
@@ -3336,6 +3436,9 @@ export class GameEngine {
     };
 
     const board = this.persistence.recordRun(stats);
+    if (this.sessionMode === 'ENDLESS') {
+      this.persistence.recordEndlessResult(this.endlessWave, stats.score);
+    }
     this.checkAchievements({ stats });
     const doneBounties = evaluateDailyBounties(
       getDailyBounties(),
@@ -3407,6 +3510,42 @@ export class GameEngine {
     }
 
     // Check if current room enemies are cleared -> unlock next blast door (or respawn Range 00 targets!)
+    if (this.sessionMode === 'ENDLESS') {
+      const brIdx = this.layout.bossArenaIndex;
+      const aliveEnemies = this.enemies.some((e) => e.roomIndex === brIdx && e.hp > 0);
+      const bossAlive = Boolean(this.boss && this.boss.active && !this.boss.defeated);
+      if (!aliveEnemies && !bossAlive && !this.endlessWaitingClear) {
+        this.endlessWaveDelay += realDt;
+        if (this.endlessWaveDelay >= 1.25) {
+          this.endlessWaveDelay = 0;
+          this.addScore(150 * this.endlessWave);
+          this.persistence.recordEndlessResult(this.endlessWave, this.score);
+          for (const pl of this.players) {
+            if (!pl.downed) pl.hp = Math.min(pl.maxHp, pl.hp + 15);
+          }
+          this.audio.playSectorClearFanfare();
+          if (isEndlessUpgradeWave(this.endlessWave) && this.persistence.state.runMode === 'STANDARD') {
+            this.upgradeChoices = rollUpgradeChoices(this.upgradeStacks, this.rng, 3);
+            if (this.upgradeChoices.length > 0) {
+              this.endlessWaitingClear = true;
+              this.sm.transition('UPGRADE');
+              this.touchControls.setVisible(false);
+              this.hud.showUpgradeModal(
+                this.upgradeChoices,
+                this.endlessWave,
+                getActiveSynergies(this.upgradeStacks),
+                this.upgradeStacks,
+                'WAVE'
+              );
+              return;
+            }
+          }
+          this.endlessWave++;
+          this.spawnEndlessWave(this.endlessWave);
+        }
+      }
+      return;
+    }
     if (this.sessionMode === 'TRAINING' && this.currentRoomIndex === 0) {
       const alive = this.enemies.some((e) => e.roomIndex === 0 && e.hp > 0);
       if (!alive) {

@@ -11,7 +11,7 @@ export type CoopMode = '1P_BOT' | '1P_SOLO' | '2P_COOP';
 
 export type RunMode = 'STANDARD' | 'PURE_SKILL';
 
-export type SessionMode = 'CAMPAIGN' | 'BOSS_RUSH' | 'TRAINING' | 'DAILY';
+export type SessionMode = 'CAMPAIGN' | 'BOSS_RUSH' | 'TRAINING' | 'DAILY' | 'ENDLESS';
 
 export type DailyMutatorId =
   | 'zero_vents'
