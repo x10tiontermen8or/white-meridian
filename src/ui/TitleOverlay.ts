@@ -222,7 +222,8 @@ export class TitleOverlay {
     const deployBtn = document.createElement('button');
     deployBtn.type = 'button';
     deployBtn.className = 'deploy-btn';
-    deployBtn.innerHTML = `<span>DEPLOY</span>${UI_ICONS.play}`;
+    const dMult = computePactScoreMultiplier(state.customMutators ?? []);
+    deployBtn.innerHTML = `<span>${dMult > 1 ? `DEPLOY ×${dMult.toFixed(2)}` : 'DEPLOY'}</span>${UI_ICONS.play}`;
     deployBtn.onclick = () => this.cb.onDeploy('CAMPAIGN');
 
     const extraModes = document.createElement('div');

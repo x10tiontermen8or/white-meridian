@@ -181,6 +181,7 @@ export class HudController {
     endlessWave?: number;
     endlessBestWave?: number;
     perfectDeflects?: number;
+    pactMultiplier?: number;
     botStatus?: 'offline' | 'active' | 'intercept' | 'disabled';
     players?: Array<{
       label: string;
@@ -208,7 +209,7 @@ export class HudController {
         ? 'RNG 00'
         : opts.sessionMode === 'ENDLESS'
           ? `W${String(opts.endlessWave ?? 1).padStart(2, '0')}`
-          : `S0${opts.sectorIndex + 1}${modeTag}`;
+          : `S0${opts.sectorIndex + 1}${modeTag}${opts.pactMultiplier && opts.pactMultiplier > 1 ? ` ×${opts.pactMultiplier.toFixed(2)}` : ''}`;
     const rIdx = opts.roomIndex ?? 0;
     const hidePips = opts.sessionMode === 'ENDLESS' || opts.sessionMode === 'TRAINING';
     this.roomPipsEl.style.display = hidePips ? 'none' : '';

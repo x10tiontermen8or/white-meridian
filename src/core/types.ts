@@ -210,6 +210,7 @@ export interface RunStats {
   empOverrides?: number;
   peakStyleRank?: string;
   sectorSplits?: number[];
+  pactMultiplier?: number;
   victory: boolean;
   mutator?: DailyMutatorId;
 }

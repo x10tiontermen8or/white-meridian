@@ -532,7 +532,10 @@ export class GameEngine {
         this.hud.setMuteIcon(false);
         this.titleOverlay.updateMuteIcon();
       },
-      onClose: () => this.audio.playUiClick(),
+      onClose: () => {
+        this.audio.playUiClick();
+        if (this.sm.state === 'TITLE') this.titleOverlay.setVisible(true);
+      },
     });
 
     this.titleOverlay = new TitleOverlay(this.uiLayer, this.persistence, {
@@ -1661,6 +1664,7 @@ export class GameEngine {
       endlessWave: this.endlessWave,
       endlessBestWave: this.persistence.state.endlessBestWave ?? 0,
       perfectDeflects: this.totalPerfectDeflects,
+      pactMultiplier: computePactScoreMultiplier(Array.from(this.activeMutators)),
       botStatus: !this.bot
         ? 'offline'
         : this.bot.state === 'disabled'
@@ -3487,6 +3491,7 @@ export class GameEngine {
       empOverrides: this.empOverrides,
       peakStyleRank: getComboStyleRank(this.peakCombo).label,
       sectorSplits: this.sectorSplits.length > 0 ? [...this.sectorSplits] : undefined,
+      pactMultiplier: computePactScoreMultiplier(Array.from(this.activeMutators)),
       victory,
     };
 

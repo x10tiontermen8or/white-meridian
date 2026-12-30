@@ -73,7 +73,7 @@ export function exportRunCardPng(stats: RunStats): void {
     ['TIME', `${mins}:${secs}${splits ? `  (${splits})` : ''}`],
     ['PARRIES / STYLE', `${stats.perfectDeflects} (×${stats.maxDeflectChain}) · PEAK ${stats.peakStyleRank ?? 'D'}`],
     ['ELITES / EMP', `${stats.elitesSlain ?? 0} ELITES · ${stats.empOverrides ?? 0} EMP · ${stats.logsCollected ?? 0}/10 LOGS`],
-    ['RANK / SEED', `${stats.rankCode ?? 'R01'} · ${stats.seedCode} · ${stats.runMode === 'PURE_SKILL' ? 'PURE' : 'STD'}`],
+    ['RANK / SEED', `${stats.rankCode ?? 'R01'} · ${stats.seedCode} · ${stats.runMode === 'PURE_SKILL' ? 'PURE' : 'STD'}${stats.pactMultiplier && stats.pactMultiplier > 1 ? ` · ×${stats.pactMultiplier.toFixed(2)}` : ''}`],
   ];
   rows.forEach(([k, v], i) => {
     ctx.fillStyle = stats.victory ? 'rgba(241,245,249,0.62)' : 'rgba(20,34,53,0.58)';
@@ -96,8 +96,9 @@ export function formatEmojiRunGrid(stats: RunStats): string {
   const mins = Math.floor(stats.elapsedSeconds / 60);
   const secs = String(stats.elapsedSeconds % 60).padStart(2, '0');
   const mode = stats.runMode === 'PURE_SKILL' ? 'PURE' : 'STD';
+  const pact = stats.pactMultiplier && stats.pactMultiplier > 1 ? ` ×${stats.pactMultiplier.toFixed(2)}` : '';
   return [
-    `WHITE MERIDIAN · ${outcome} · ${Math.round(stats.score).toLocaleString()} (${mode})`,
+    `WHITE MERIDIAN · ${outcome} · ${Math.round(stats.score).toLocaleString()} (${mode}${pact})`,
     `${blocks} ${stats.peakStyleRank ?? 'D'} · ${stats.perfectDeflects} PARRIES · ${mins}:${secs}`,
     `SEED ${stats.seedCode}`,
   ].join('\n');
