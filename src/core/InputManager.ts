@@ -38,6 +38,7 @@ export class InputManager {
   private p1DashBuf = 0;
   private p1StrikeBuf = 0;
   private p1DeflectBuf = 0;
+  private p1OverdriveBuf = 0;
 
   private p2DashBuf = 0;
   private p2StrikeBuf = 0;
@@ -135,6 +136,8 @@ export class InputManager {
     } else if (code === 'KeyK' || code === 'KeyG') {
       this.p1DeflectBuf = buf;
       this.pointerActive = false;
+    } else if (code === 'KeyQ' || code === 'KeyE') {
+      this.p1OverdriveBuf = buf;
     } else if (code === 'Enter' || code === 'Slash') {
       this.p2StrikeBuf = buf;
     } else if (code === 'Period' || code === 'ShiftRight') {
@@ -203,6 +206,7 @@ export class InputManager {
     this.p1DashBuf = 0;
     this.p1StrikeBuf = 0;
     this.p1DeflectBuf = 0;
+    this.p1OverdriveBuf = 0;
     this.p2DashBuf = 0;
     this.p2StrikeBuf = 0;
     this.p2DeflectBuf = 0;
@@ -237,10 +241,19 @@ export class InputManager {
     return false;
   }
 
+  consumeOverdrive(): boolean {
+    if (this.p1OverdriveBuf > 0) {
+      this.p1OverdriveBuf = 0;
+      return true;
+    }
+    return false;
+  }
+
   tickBuffers(realDt: number, isCoop = false): void {
     this.p1DashBuf = Math.max(0, this.p1DashBuf - realDt);
     this.p1StrikeBuf = Math.max(0, this.p1StrikeBuf - realDt);
     this.p1DeflectBuf = Math.max(0, this.p1DeflectBuf - realDt);
+    this.p1OverdriveBuf = Math.max(0, this.p1OverdriveBuf - realDt);
     this.p2DashBuf = Math.max(0, this.p2DashBuf - realDt);
     this.p2StrikeBuf = Math.max(0, this.p2StrikeBuf - realDt);
     this.p2DeflectBuf = Math.max(0, this.p2DeflectBuf - realDt);

@@ -86,6 +86,51 @@ export const UPGRADE_POOL: readonly UpgradeDef[] = [
   },
 ];
 
+export interface SynergyDef {
+  id: 'resonant_wake' | 'prism_volley' | 'absolute_zero' | 'sonic_lance';
+  name: string;
+  tagline: string;
+  requires: readonly [UpgradeId, UpgradeId];
+  accent: string;
+}
+
+export const SYNERGY_EVOLUTIONS: readonly SynergyDef[] = [
+  {
+    id: 'resonant_wake',
+    name: 'RESONANT WAKE',
+    tagline: 'Dash leaves crackling stasis traps behind',
+    requires: ['phase_surge', 'counter_pulse'],
+    accent: '#2dd4bf',
+  },
+  {
+    id: 'prism_volley',
+    name: 'PRISM VOLLEY',
+    tagline: 'Perfect parries split projectiles into 3',
+    requires: ['ricochet_link', 'overclocked_bevel'],
+    accent: '#fde047',
+  },
+  {
+    id: 'absolute_zero',
+    name: 'ABSOLUTE ZERO',
+    tagline: 'Thermal vents erupt in frost shatter nova',
+    requires: ['cryo_clot', 'thermal_lattice'],
+    accent: '#38bdf8',
+  },
+  {
+    id: 'sonic_lance',
+    name: 'SONIC LANCE',
+    tagline: 'Cleaves launch forward acoustic wave blades',
+    requires: ['acoustic_broadhead', 'kinetic_capacitor'],
+    accent: '#fb7185',
+  },
+];
+
+export function getActiveSynergies(stacks: Record<string, number>): SynergyDef[] {
+  return SYNERGY_EVOLUTIONS.filter(
+    (s) => (stacks[s.requires[0]] ?? 0) > 0 && (stacks[s.requires[1]] ?? 0) > 0
+  );
+}
+
 export interface UpgradeModifiers {
   perfectWindowBonus: number;
   deflectDamageMult: number;
@@ -101,10 +146,12 @@ export interface UpgradeModifiers {
   maxHpBonus: number;
   ventSpeedMult: number;
   counterPulseLevel: number;
+  synergies: Set<SynergyDef['id']>;
 }
 
 export function computeUpgradeModifiers(stacks: Record<string, number>): UpgradeModifiers {
   const get = (id: UpgradeId) => stacks[id] ?? 0;
+  const synergies = new Set(getActiveSynergies(stacks).map((s) => s.id));
   return {
     perfectWindowBonus: get('overclocked_bevel') * 0.06,
     deflectDamageMult: 1 + get('overclocked_bevel') * 0.35,
@@ -120,6 +167,7 @@ export function computeUpgradeModifiers(stacks: Record<string, number>): Upgrade
     maxHpBonus: get('thermal_lattice') * 25,
     ventSpeedMult: 1 + get('thermal_lattice') * 0.35,
     counterPulseLevel: get('counter_pulse'),
+    synergies,
   };
 }
 

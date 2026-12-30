@@ -394,6 +394,17 @@ function updateRelayWalker(boss: BossEntity, target: PlayerEntity, ctx: BossAICo
         }
         ctx.onBossSfx('heavy');
         boss.stateTimer = 0.65;
+        // Phase 2 upgrade: Relay-Walker also drops a blizzard smoke mortar cover burst!
+        if (boss.phase === 2) {
+          ctx.spawnHazard({
+            x: boss.x + Math.cos(boss.telegraphAngle + 0.5) * 4.5,
+            z: boss.z + Math.sin(boss.telegraphAngle + 0.5) * 4.5,
+            radius: 3.1,
+            duration: 1.25,
+            damage: 16,
+            kind: 'cryo',
+          });
+        }
       }
     }
   } else if (boss.state === 'attack') {
@@ -476,6 +487,9 @@ function updateMimicHost(boss: BossEntity, target: PlayerEntity, ctx: BossAICont
         boss.stateTimer = 4.2;
         boss.attackSubTimer = 0.3;
         ctx.onFloatingText(boss.x, boss.z, 'REGEN — DEFLECT DART!', '#34d399');
+        // Phase 2 evolution: Mimic-Host sprouts spore parasite adds during regen!
+        ctx.spawnParasite(boss.x - 2.6, boss.z + 1.5);
+        ctx.spawnParasite(boss.x + 2.6, boss.z + 1.5);
         ctx.onBossSfx('horn');
       } else {
         boss.state = 'telegraph';
@@ -652,6 +666,22 @@ function updateGatekeeperTwins(boss: BossEntity, target: PlayerEntity, ctx: Boss
         }
         ctx.onBossSfx('heavy');
         boss.stateTimer = 0.55;
+        // Phase 2 synchronized cross-beam assist from Elevated Sniper!
+        if (boss.phase === 2 && sniper && sniper.hp > 0) {
+          const sa = Math.atan2(target.z - sniper.z, target.x - sniper.x);
+          ctx.spawnProjectile({
+            x: sniper.x + Math.cos(sa) * 0.9,
+            z: sniper.z + Math.sin(sa) * 0.9,
+            vx: Math.cos(sa) * 20,
+            vz: Math.sin(sa) * 20,
+            kind: 'rail',
+            damage: 20,
+            owner: 'boss',
+            sourceEnemyId: sniper.id,
+            radius: 0.2,
+            color: 0xfde047,
+          });
+        }
       }
     }
   } else if (boss.state === 'attack') {

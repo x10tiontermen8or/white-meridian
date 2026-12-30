@@ -11,6 +11,23 @@ export type CoopMode = '1P_BOT' | '1P_SOLO' | '2P_COOP';
 
 export type RunMode = 'STANDARD' | 'PURE_SKILL';
 
+export type SessionMode = 'CAMPAIGN' | 'BOSS_RUSH' | 'TRAINING' | 'DAILY';
+
+export type DailyMutatorId = 'zero_vents' | 'double_snipers' | 'perma_dusk';
+
+export interface DailyMutatorDef {
+  id: DailyMutatorId;
+  label: string;
+  description: string;
+}
+
+export interface GhostSample {
+  t: number;
+  x: number;
+  z: number;
+  s: number; // sectorIndex
+}
+
 export type VaneVariantId = 'standard' | 'bastion' | 'razor';
 
 export type BotBehaviorId = 'spotter' | 'interceptor' | 'siphon';
@@ -166,7 +183,9 @@ export interface RunStats {
   bleedPurged: number;
   coopMode: CoopMode;
   runMode: RunMode;
+  sessionMode?: SessionMode;
   victory: boolean;
+  mutator?: DailyMutatorId;
 }
 
 export const WORLD_CONSTANTS = {

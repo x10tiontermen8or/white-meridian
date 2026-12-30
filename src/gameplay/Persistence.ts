@@ -1,4 +1,4 @@
-import type { CoopMode, LoadoutSelection, RunMode, RunStats } from '../core/types';
+import type { CoopMode, GhostSample, LoadoutSelection, RunMode, RunStats } from '../core/types';
 import { DEFAULT_UNLOCKS } from './Unlocks';
 
 export interface LeaderboardEntry {
@@ -20,6 +20,8 @@ export interface PersistedData {
   unlocks: string[];
   standardBest: LeaderboardEntry[];
   pureSkillBest: LeaderboardEntry[];
+  bossRushBest?: number;
+  bestGhost?: GhostSample[];
 }
 
 export interface StorageLike {
@@ -140,6 +142,8 @@ export class Persistence {
         unlocks: Array.from(unlocks),
         standardBest: sanitizeEntries(parsed.standardBest),
         pureSkillBest: sanitizeEntries(parsed.pureSkillBest),
+        bossRushBest: typeof parsed.bossRushBest === 'number' ? parsed.bossRushBest : undefined,
+        bestGhost: Array.isArray(parsed.bestGhost) ? parsed.bestGhost.slice(0, 600) : [],
       };
     } catch {
       return fallback;
@@ -217,5 +221,51 @@ export class Persistence {
   getBestScore(mode: RunMode): number {
     const board = mode === 'PURE_SKILL' ? this.data.pureSkillBest : this.data.standardBest;
     return board.length > 0 ? board[0].score : 0;
+  }
+
+  saveGhost(samples: GhostSample[], score: number): void {
+    const prevBest = this.getBestScore(this.data.runMode);
+    if (score >= prevBest && samples.length > 2) {
+      this.data.bestGhost = samples.slice(0, 600);
+      this.save();
+    }
+  }
+
+  recordBossRushTime(elapsedSeconds: number): void {
+    const t = Math.round(elapsedSeconds);
+    if (!this.data.bossRushBest || t < this.data.bossRushBest) {
+      this.data.bossRushBest = t;
+      this.save();
+    }
+  }
+
+  async syncOptionalOnlineLeaderboard(stats: RunStats): Promise<boolean> {
+    // Optional Supabase leaderboard hook — safe local no-op unless explicitly configured via global config.
+    const cfg = (
+      globalThis as unknown as {
+        __WM_SUPABASE__?: { url?: string; anonKey?: string };
+      }
+    ).__WM_SUPABASE__;
+    if (!cfg?.url || !cfg.anonKey || typeof fetch === 'undefined') return false;
+    try {
+      const res = await fetch(`${cfg.url}/rest/v1/leaderboard`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: cfg.anonKey,
+          Authorization: `Bearer ${cfg.anonKey}`,
+        },
+        body: JSON.stringify({
+          seed_code: stats.seedCode,
+          score: Math.round(stats.score),
+          sector: stats.sectorReached,
+          mode: stats.runMode,
+          victory: stats.victory,
+        }),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
   }
 }

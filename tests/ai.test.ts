@@ -80,6 +80,9 @@ function makePlayer(id: number, x: number, z: number): PlayerEntity {
     onVentId: null,
     lastMoveDirX: 0,
     lastMoveDirZ: -1,
+    resonanceCharge: 0,
+    stealthShieldTimer: 0,
+    thermalFootTimer: 0,
   };
 }
 

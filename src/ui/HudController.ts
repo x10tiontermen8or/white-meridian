@@ -3,6 +3,8 @@ import type { UnlockEvaluation } from '../gameplay/Unlocks';
 import type { UpgradeDef } from '../gameplay/Upgrades';
 import type { LeaderboardEntry } from '../gameplay/Persistence';
 import { getUpgradeIcon, UI_ICONS } from './SvgIcons';
+import { buildDescentMapHtml } from './DioramaDescentView';
+import { copyChallengeLink, exportRunCardPng } from './RunCardExporter';
 
 export interface HudCallbacks {
   onPauseToggle: () => void;
@@ -138,6 +140,7 @@ export class HudController {
       bleedStacks: number;
       dashCharges: number;
       maxDashCharges: number;
+      resonanceCharge?: number;
       isP2: boolean;
     }>;
     boss?: { active: boolean; name: string; subtitle: string; hpRatio: number; phase: number };
@@ -153,23 +156,31 @@ export class HudController {
 
     if (opts.players && opts.players.length > 0 && showTop) {
       const key = opts.players
-        .map((pl) => `${pl.label}:${Math.round(pl.hpRatio * 100)}:${pl.bleedStacks}:${pl.dashCharges}:${pl.maxDashCharges}`)
+        .map(
+          (pl) =>
+            `${pl.label}:${Math.round(pl.hpRatio * 100)}:${pl.bleedStacks}:${pl.dashCharges}:${pl.maxDashCharges}:${Math.floor((pl.resonanceCharge ?? 0) / 5)}`
+        )
         .join('|');
       if (key !== this.lastVitalKey) {
         this.lastVitalKey = key;
         this.vitalStrip.innerHTML = opts.players
           .map((pl) => {
             const pct = Math.max(0, Math.min(100, pl.hpRatio * 100)).toFixed(0);
+            const res = Math.max(0, Math.min(100, pl.resonanceCharge ?? 0));
             const pips = Array.from({ length: pl.maxDashCharges })
               .map((_, idx) => `<span class="dash-pip ${idx < pl.dashCharges ? 'filled' : ''}"></span>`)
               .join('');
             const fillCls = `vital-fill ${pl.isP2 ? 'p2' : ''} ${pl.bleedStacks > 0 ? 'bleed' : ''}`;
+            const resHtml = !pl.isP2
+              ? `<div class="res-row"><div class="res-bar"><div class="res-fill ${res >= 100 ? 'ready' : ''}" style="width:${res.toFixed(0)}%"></div></div>${res >= 100 ? '<span class="res-q">Q</span>' : ''}</div>`
+              : '';
             return `
               <div class="vital-row">
                 <span class="vital-tag">${pl.label}</span>
                 <div class="vital-bar"><div class="${fillCls}" style="width:${pct}%"></div></div>
               </div>
               <div class="dash-pip-row">${pips}</div>
+              ${resHtml}
             `;
           })
           .join('');
@@ -231,9 +242,19 @@ export class HudController {
     this.modalLayer.querySelector('#btn-title-p')?.addEventListener('click', () => this.cb.onReturnTitle());
   }
 
-  showUpgradeModal(choices: UpgradeDef[], sectorCleared: number): void {
+  showUpgradeModal(
+    choices: UpgradeDef[],
+    sectorCleared: number,
+    activeSynergies: Array<{ name: string; accent: string }> = []
+  ): void {
     this.modalState = 'UPGRADE';
     this.modalLayer.classList.remove('hidden');
+    const synHtml =
+      activeSynergies.length > 0
+        ? `<div class="synergy-strip">${activeSynergies
+            .map((s) => `<span class="syn-badge" style="--syn:${s.accent}">◆ ${s.name}</span>`)
+            .join('')}</div>`
+        : '';
     const cardsHtml = choices
       .map(
         (c) => `
@@ -249,6 +270,7 @@ export class HudController {
       <div class="modal-card wide ui-interactive">
         <div class="modal-eyebrow">SECTOR 0${sectorCleared} CLEARED · SELECT AUGMENT</div>
         <h2 class="modal-title">SIGNAL SALVAGE</h2>
+        ${synHtml}
         <div class="upgrade-grid">${cardsHtml}</div>
       </div>
     `;
@@ -264,9 +286,10 @@ export class HudController {
     this.modalState = 'SECTOR_CLEAR';
     this.modalLayer.classList.remove('hidden');
     this.modalLayer.innerHTML = `
-      <div class="modal-card compact ui-interactive">
-        <div class="modal-eyebrow">SECTOR 0${sectorCleared} SECURED</div>
+      <div class="modal-card wide ui-interactive">
+        <div class="modal-eyebrow">SECTOR 0${sectorCleared} SECURED · DESCENDING</div>
         <h2 class="modal-title">${nextSectorName}</h2>
+        ${buildDescentMapHtml(sectorCleared)}
         <div class="modal-log">“${radioLog}”</div>
         <div class="modal-actions">
           <button type="button" class="primary-btn" id="btn-next-sector">DESCEND</button>
@@ -279,7 +302,8 @@ export class HudController {
   showEndModal(
     stats: RunStats,
     newUnlocks: UnlockEvaluation[],
-    board: LeaderboardEntry[]
+    board: LeaderboardEntry[],
+    synergies: Array<{ name: string; accent: string }> = []
   ): void {
     this.modalState = stats.victory ? 'VICTORY' : 'GAMEOVER';
     this.modalLayer.classList.remove('hidden');
@@ -289,6 +313,12 @@ export class HudController {
     const unlockHtml =
       newUnlocks.length > 0
         ? `<div class="unlock-strip">${newUnlocks.map((u) => `<span>★ ${u.label}</span>`).join('')}</div>`
+        : '';
+    const synHtml =
+      synergies.length > 0
+        ? `<div class="synergy-strip">${synergies
+            .map((s) => `<span class="syn-badge" style="--syn:${s.accent}">◆ ${s.name}</span>`)
+            .join('')}</div>`
         : '';
 
     const boardRows = board
@@ -315,15 +345,24 @@ export class HudController {
           <div class="stat"><span>TIME</span><strong>${mins}:${secs}</strong></div>
           <div class="stat"><span>PARRIES</span><strong>${stats.perfectDeflects} (${stats.maxDeflectChain}×)</strong></div>
         </div>
+        ${synHtml}
         ${unlockHtml}
         ${board.length > 0 ? `<div class="lb-list">${boardRows}</div>` : ''}
         <div class="modal-actions">
           <button type="button" class="primary-btn" id="btn-retry">${stats.victory ? 'PLAY AGAIN' : 'RETRY [R]'}</button>
+          <button type="button" class="ghost-btn" id="btn-png-card">SAVE CARD</button>
+          <button type="button" class="ghost-btn" id="btn-copy-link">COPY SEED</button>
           <button type="button" class="ghost-btn" id="btn-end-title">TITLE</button>
         </div>
       </div>
     `;
     this.modalLayer.querySelector('#btn-retry')?.addEventListener('click', () => this.cb.onRestart());
+    this.modalLayer.querySelector('#btn-png-card')?.addEventListener('click', () => exportRunCardPng(stats));
+    this.modalLayer.querySelector('#btn-copy-link')?.addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget as HTMLButtonElement;
+      const ok = await copyChallengeLink(stats);
+      btn.textContent = ok ? 'LINK COPIED!' : `SEED: ${stats.seedCode}`;
+    });
     this.modalLayer.querySelector('#btn-end-title')?.addEventListener('click', () => this.cb.onReturnTitle());
   }
 

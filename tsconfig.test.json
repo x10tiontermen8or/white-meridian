@@ -17,6 +17,7 @@
     "src/core/types.ts",
     "src/procedural/SectorGenerator.ts",
     "src/gameplay/Combat.ts",
+    "src/gameplay/DailyChallenge.ts",
     "src/gameplay/Upgrades.ts",
     "src/gameplay/Unlocks.ts",
     "src/gameplay/Persistence.ts",

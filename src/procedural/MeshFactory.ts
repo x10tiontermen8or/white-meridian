@@ -23,6 +23,13 @@ import {
   createKineticSlashMaterial,
   createWindDriftMaterial,
 } from '../shaders/CinemaShaders';
+import {
+  createReflectiveSurfaceMaterial,
+  createSkylightCausticMaterial,
+  createVisionConeMaterial,
+} from '../shaders/ReflectionAndFxShaders';
+import { buildVariantVaneExtras, VerletScarf } from './CharacterRigEnhancer';
+import type { VaneVariantId } from '../core/types';
 
 function createRoundedRectShape(w: number, d: number, r: number): THREE.Shape {
   const hw = w * 0.5;
@@ -71,6 +78,7 @@ export interface PlayerRig {
   body: THREE.Group;
   bootL: THREE.Mesh;
   bootR: THREE.Mesh;
+  scarf: VerletScarf;
   vanePivot: THREE.Group;
   vaneBladeMat: THREE.MeshStandardMaterial;
   vaneBevelMat: THREE.MeshStandardMaterial;
@@ -99,6 +107,8 @@ export interface EnemyRig {
   telegraphMat: THREE.ShaderMaterial;
   chargeBulb: THREE.Mesh;
   chargeMat: THREE.MeshBasicMaterial;
+  visionCone: THREE.Mesh;
+  visionMat: THREE.ShaderMaterial;
   shieldMesh?: THREE.Mesh;
   paintReticle: THREE.Mesh;
   primaryMat: THREE.MeshStandardMaterial;
@@ -319,6 +329,28 @@ export class MeshFactory {
         const wind = new THREE.Mesh(windGeo, windMat);
         wind.position.set(room.centerX, 0.055, room.centerZ);
         group.add(wind);
+
+        // Glossy frozen ice puddles (S1) / wet rain-slick concrete puddles (S3)
+        const puddleMat = this.m(
+          createReflectiveSurfaceMaterial(theme.index === 0 ? 0xbae6fd : 0x7c8ea6, theme.index === 2)
+        );
+        shaderMaterials.push(puddleMat);
+        const pGeo = this.g(new THREE.PlaneGeometry(4.4, 3.2));
+        pGeo.rotateX(-Math.PI / 2);
+        const puddle = new THREE.Mesh(pGeo, puddleMat);
+        puddle.position.set(room.centerX + (room.index % 2 === 0 ? -3.4 : 3.2), 0.032, room.centerZ - 1.2);
+        group.add(puddle);
+      }
+
+      // Shimmering frosted skylight caustics dancing across Sector 2 Conservatory floor!
+      if (theme.index === 1) {
+        const causMat = this.m(createSkylightCausticMaterial(0xe6fff5));
+        shaderMaterials.push(causMat);
+        const cGeo = this.g(new THREE.PlaneGeometry(room.width * 0.9, room.depth * 0.9));
+        cGeo.rotateX(-Math.PI / 2);
+        const caus = new THREE.Mesh(cGeo, causMat);
+        caus.position.set(room.centerX, 0.034, room.centerZ);
+        group.add(caus);
       }
 
       // Sector 5 animated GLSL molten geothermal sea beneath floating obsidian monolith!
@@ -845,7 +877,7 @@ export class MeshFactory {
     return g;
   }
 
-  buildPlayerRig(playerIndex: 0 | 1, vaneColor: number): PlayerRig {
+  buildPlayerRig(playerIndex: 0 | 1, vaneColor: number, vaneVariant: VaneVariantId = 'standard'): PlayerRig {
     const root = new THREE.Group();
     const trimColor = playerIndex === 0 ? 0x2563eb : 0xf4685b; // Cobalt P1 / Coral P2
     const coatColor = playerIndex === 0 ? 0xf1f5f9 : 0xfff1ee;
@@ -984,6 +1016,13 @@ export class MeshFactory {
     const bevel = new THREE.Mesh(bevelGeo, vaneBevelMat);
     bevel.position.set(0.56, 0.03, 0);
     vanePivot.add(bevel);
+    const vaneExtras = buildVariantVaneExtras(vaneVariant, vaneColor);
+    for (const geo of vaneExtras.geometries) this.g(geo);
+    for (const mat of vaneExtras.materials) this.m(mat);
+    vanePivot.add(vaneExtras.group);
+
+    // Verlet-physics trailing field scarf!
+    const scarf = new VerletScarf(trimColor);
 
     // Custom GLSL Hexagonal Fresnel Resonance Vane Shield Barrier!
     const arcGeo = this.g(new THREE.CylinderGeometry(1.22, 1.22, 1.48, 28, 1, true, -0.96 + Math.PI * 0.5, 1.92));
@@ -1005,6 +1044,7 @@ export class MeshFactory {
       body,
       bootL,
       bootR,
+      scarf,
       vanePivot,
       vaneBladeMat,
       vaneBevelMat,
@@ -1158,6 +1198,16 @@ export class MeshFactory {
     telegraphLine.position.y = 0.12;
     root.add(telegraphLine);
 
+    // Soft tactical stealth vision cone shown while enemy is unalerted!
+    const coneLen = archetype === 'sniper' ? 9.5 : 6.2;
+    const vGeo = this.g(new THREE.PlaneGeometry(coneLen, 4.2));
+    vGeo.rotateX(-Math.PI / 2);
+    vGeo.translate(coneLen * 0.5, 0, 0);
+    const visionMat = this.m(createVisionConeMaterial(0xfbbf24));
+    const visionCone = new THREE.Mesh(vGeo, visionMat);
+    visionCone.position.y = 0.07;
+    body.add(visionCone);
+
     // Blooming muzzle charge glint sphere (signals exact firing moment for Perfect Deflect!)
     const chargeMat = this.m(
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 })
@@ -1196,6 +1246,8 @@ export class MeshFactory {
       telegraphMat,
       chargeBulb,
       chargeMat,
+      visionCone,
+      visionMat,
       shieldMesh,
       paintReticle,
       primaryMat,

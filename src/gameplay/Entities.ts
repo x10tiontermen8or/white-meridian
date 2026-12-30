@@ -50,6 +50,9 @@ export interface PlayerEntity {
   onVentId: string | null;
   lastMoveDirX: number;
   lastMoveDirZ: number;
+  resonanceCharge: number; // 0..100 for Meridian Pulse overdrive (Q / E)
+  stealthShieldTimer: number;
+  thermalFootTimer: number;
 }
 
 export type BotState =
@@ -208,6 +211,7 @@ export interface ProjectileEntity {
   maxLife: number;
   deflected: boolean;
   perfectDeflected: boolean;
+  tennisBounces?: number;
   bouncesLeft: number;
   chainLeft: number;
   mortarTargetX?: number;

@@ -16,6 +16,7 @@ export class AudioEngine {
   private musicFilter: BiquadFilterNode | null = null;
   private musicGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
+  private sfxDestOverride: AudioNode | null = null;
   private reverbNode: ConvolverNode | null = null;
   private reverbSend: GainNode | null = null;
   private ambienceGain: GainNode | null = null;
@@ -226,8 +227,13 @@ export class AudioEngine {
     osc.stop(now + 0.18);
   }
 
+  private get sfxBus(): AudioNode | null {
+    return this.sfxDestOverride ?? this.sfxGain;
+  }
+
   private playNoise(duration: number, filterFreq: number, q: number, volume: number): void {
-    if (!this.ctx || !this.sfxGain || !this.noiseBuffer || this.muted) return;
+    const dest = this.sfxBus;
+    if (!this.ctx || !dest || !this.noiseBuffer || this.muted) return;
     const now = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
@@ -240,7 +246,7 @@ export class AudioEngine {
     g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     src.connect(filter);
     filter.connect(g);
-    g.connect(this.sfxGain);
+    g.connect(dest);
     src.start(now);
     src.stop(now + duration + 0.02);
   }
@@ -356,7 +362,8 @@ export class AudioEngine {
   }
 
   playEnemyFire(kind: 'bullet' | 'heavy' | 'rail' | 'spore'): void {
-    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const dest = this.sfxBus;
+    if (!this.ctx || !dest || this.muted) return;
     const now = this.ctx.currentTime;
     if (kind === 'rail') {
       const osc = this.ctx.createOscillator();
@@ -367,7 +374,7 @@ export class AudioEngine {
       g.gain.setValueAtTime(0.18, now);
       g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
       osc.connect(g);
-      g.connect(this.sfxGain);
+      g.connect(dest);
       osc.start(now);
       osc.stop(now + 0.24);
       this.playNoise(0.12, 2600, 1.5, 0.16);
@@ -382,7 +389,7 @@ export class AudioEngine {
       g.gain.setValueAtTime(0.1, now);
       g.gain.exponentialRampToValueAtTime(0.0001, now + 0.1);
       osc.connect(g);
-      g.connect(this.sfxGain);
+      g.connect(dest);
       osc.start(now);
       osc.stop(now + 0.12);
     } else {
@@ -454,6 +461,67 @@ export class AudioEngine {
     g.connect(this.sfxGain);
     osc.start(now);
     osc.stop(now + 0.45);
+  }
+
+  playSpatialEnemyFire(kind: 'bullet' | 'heavy' | 'rail' | 'spore', worldX: number, focusX: number): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const pan = Math.max(-0.85, Math.min(0.85, (worldX - focusX) / 14));
+    const panner = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
+    if (panner) {
+      panner.pan.value = pan;
+      panner.connect(this.sfxGain);
+      this.sfxDestOverride = panner;
+      try {
+        this.playEnemyFire(kind);
+      } finally {
+        this.sfxDestOverride = null;
+      }
+      window.setTimeout(() => panner.disconnect(), 450);
+      return;
+    }
+    this.playEnemyFire(kind);
+  }
+
+  playOverdrivePulse(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const chord = [261.63, 392, 523.25, 783.99, 1046.5];
+    chord.forEach((f, i) => {
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = i < 2 ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(f, now + i * 0.018);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.12, now + 0.58);
+      g.gain.setValueAtTime(0.0001, now + i * 0.018);
+      g.gain.exponentialRampToValueAtTime(0.11 - i * 0.014, now + i * 0.018 + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+      osc.connect(g);
+      g.connect(this.sfxGain!);
+      osc.start(now + i * 0.018);
+      osc.stop(now + 0.7);
+    });
+    this.playNoise(0.28, 2200, 1.4, 0.22);
+  }
+
+  playStealthTakedown(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(980, now + 0.14);
+    g.gain.setValueAtTime(0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.28);
+    this.playNoise(0.14, 1800, 2.5, 0.22);
+  }
+
+  playTennisBounce(bounces: number): void {
+    this.playPerfectDeflect(Math.min(10, 2 + bounces * 2));
   }
 
   playBossHorn(): void {

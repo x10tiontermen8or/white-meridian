@@ -22,6 +22,10 @@ const BASS_PATTERNS: readonly (readonly number[])[] = [
 export class ChiptuneSequencer {
   private ctx: AudioContext;
   private destination: AudioNode;
+  private padBus: GainNode | null = null;
+  private bassBus: GainNode | null = null;
+  private arpBus: GainNode | null = null;
+  private leadBus: GainNode | null = null;
   private step = 0;
   private accumulator = 0;
   private active = false;
@@ -34,6 +38,20 @@ export class ChiptuneSequencer {
   constructor(ctx: AudioContext, destination: AudioNode) {
     this.ctx = ctx;
     this.destination = destination;
+    if (typeof ctx.createGain === 'function') {
+      this.padBus = ctx.createGain();
+      this.bassBus = ctx.createGain();
+      this.arpBus = ctx.createGain();
+      this.leadBus = ctx.createGain();
+      this.padBus.gain.value = 0.85;
+      this.bassBus.gain.value = 0.35;
+      this.arpBus.gain.value = 0.25;
+      this.leadBus.gain.value = 0.0;
+      this.padBus.connect(destination);
+      this.bassBus.connect(destination);
+      this.arpBus.connect(destination);
+      this.leadBus.connect(destination);
+    }
   }
 
   setSector(theme: SectorTheme): void {
@@ -45,6 +63,12 @@ export class ChiptuneSequencer {
 
   setIntensity(level: number): void {
     this.intensity = Math.max(0, Math.min(1, level));
+    const t = this.ctx.currentTime;
+    // Adaptive real-time stem cross-fading (ambient pad -> bass pulse -> combat arp -> boss lead!)
+    this.padBus?.gain.setTargetAtTime(0.95 - this.intensity * 0.25, t, 0.25);
+    this.bassBus?.gain.setTargetAtTime(0.25 + this.intensity * 0.75, t, 0.2);
+    this.arpBus?.gain.setTargetAtTime(0.2 + Math.max(0, this.intensity - 0.2) * 0.9, t, 0.22);
+    this.leadBus?.gain.setTargetAtTime(this.intensity > 0.78 ? (this.intensity - 0.78) * 4.2 : 0, t, 0.28);
   }
 
   setActive(active: boolean): void {
@@ -76,9 +100,9 @@ export class ChiptuneSequencer {
     // Atmospheric pad chord on bar downbeats
     if (stepInBar === 0) {
       const rootFreq = this.scale[0] * (bar % 2 === 0 ? 0.5 : 0.667) * pitchDrift;
-      this.playTone(rootFreq, 'sine', 1.45, 0.055, now);
+      this.playTone(rootFreq, 'sine', 1.45, 0.055, now, this.padBus ?? this.destination);
       if (this.intensity > 0.3) {
-        this.playTone(rootFreq * 1.5, 'triangle', 1.1, 0.03, now);
+        this.playTone(rootFreq * 1.5, 'triangle', 1.1, 0.03, now, this.padBus ?? this.destination);
       }
     }
 
@@ -90,14 +114,21 @@ export class ChiptuneSequencer {
       const wave: OscillatorType =
         this.timbre === 'alpine' ? 'triangle' : this.timbre === 'vault' ? 'sawtooth' : 'square';
       const vol = this.timbre === 'alpine' ? 0.032 : 0.022;
-      this.playTone(freq, wave, 0.14 + (1 - timeScale) * 0.12, vol * (0.55 + this.intensity * 0.55), now);
+      this.playTone(freq, wave, 0.14 + (1 - timeScale) * 0.12, vol, now, this.arpBus ?? this.destination);
     }
 
     // Bass pulse
     const bassDeg = bassPat[stepInBar];
     if (bassDeg >= 0 && (this.intensity > 0.2 || stepInBar === 0)) {
       const bassFreq = this.scale[bassDeg % this.scale.length] * 0.5 * pitchDrift;
-      this.playTone(bassFreq, 'triangle', 0.2, 0.068 * (0.5 + this.intensity * 0.5), now);
+      this.playTone(bassFreq, 'triangle', 0.2, 0.072, now, this.bassBus ?? this.destination);
+    }
+
+    // Boss lead melody stem
+    if (this.intensity > 0.78 && stepInBar % 2 === 0) {
+      const deg = arpPat[(stepInBar + bar * 2) % arpPat.length];
+      const leadFreq = this.scale[deg % this.scale.length] * 2 * pitchDrift;
+      this.playTone(leadFreq, 'sawtooth', 0.16, 0.018, now, this.leadBus ?? this.destination);
     }
 
     // Subtle crisp hat / kick during combat & boss
@@ -116,7 +147,8 @@ export class ChiptuneSequencer {
     type: OscillatorType,
     duration: number,
     gainPeak: number,
-    time: number
+    time: number,
+    bus: AudioNode = this.destination
   ): void {
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -128,7 +160,7 @@ export class ChiptuneSequencer {
     g.gain.exponentialRampToValueAtTime(0.0001, time + duration);
 
     osc.connect(g);
-    g.connect(this.destination);
+    g.connect(bus);
     osc.start(time);
     osc.stop(time + duration + 0.02);
   }

@@ -1,4 +1,5 @@
-import type { CoopMode, LoadoutSelection, RunMode } from '../core/types';
+import type { CoopMode, LoadoutSelection, RunMode, SessionMode } from '../core/types';
+import { getDailyChallenge } from '../gameplay/DailyChallenge';
 import {
   BOT_BEHAVIORS,
   STARTING_PERKS,
@@ -8,7 +9,7 @@ import type { Persistence } from '../gameplay/Persistence';
 import { UI_ICONS } from './SvgIcons';
 
 export interface TitleOverlayCallbacks {
-  onDeploy: () => void;
+  onDeploy: (session: SessionMode) => void;
   onCoopChange: (mode: CoopMode) => void;
   onRunModeChange: (mode: RunMode) => void;
   onLoadoutChange: (loadout: LoadoutSelection) => void;
@@ -151,9 +152,27 @@ export class TitleOverlay {
     deployBtn.type = 'button';
     deployBtn.className = 'deploy-btn';
     deployBtn.innerHTML = `<span>DEPLOY</span>${UI_ICONS.play}`;
-    deployBtn.onclick = () => this.cb.onDeploy();
+    deployBtn.onclick = () => this.cb.onDeploy('CAMPAIGN');
 
-    dock.append(coopRow, modeRow, deployBtn);
+    const extraModes = document.createElement('div');
+    extraModes.className = 'pill-group extra-modes';
+    const daily = getDailyChallenge();
+    const specials: Array<{ mode: SessionMode; label: string; title: string }> = [
+      { mode: 'DAILY', label: `DAILY · ${daily.mutator.label}`, title: daily.mutator.description },
+      { mode: 'BOSS_RUSH', label: 'BOSS RUSH', title: 'Fight all 5 bosses back-to-back' },
+      { mode: 'TRAINING', label: 'RANGE 00', title: 'Practice Perfect Deflect chains' },
+    ];
+    for (const s of specials) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pill-btn';
+      b.title = s.title;
+      b.textContent = s.label;
+      b.onclick = () => this.cb.onDeploy(s.mode);
+      extraModes.appendChild(b);
+    }
+
+    dock.append(coopRow, modeRow, deployBtn, extraModes);
 
     const hint = document.createElement('div');
     hint.className = 'title-hint';
