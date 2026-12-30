@@ -32,6 +32,9 @@ export function createGroundWashMaterial(sectorIndex: number): THREE.ShaderMater
       uSector: { value: sectorIndex },
       uColor: { value: new THREE.Color(colorMap[sectorIndex] ?? 0xffffff) },
       uOpacity: { value: opacityMap[sectorIndex] ?? 0.1 },
+      uTrackerPos: { value: new THREE.Vector2(0, 0) },
+      uTrackerPulse: { value: -1 },
+      uTrackerColor: { value: new THREE.Color(sectorIndex >= 3 ? 0x38bdf8 : 0x0284c7) },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -48,6 +51,9 @@ export function createGroundWashMaterial(sectorIndex: number): THREE.ShaderMater
       uniform float uSector;
       uniform vec3 uColor;
       uniform float uOpacity;
+      uniform vec2 uTrackerPos;
+      uniform float uTrackerPulse;
+      uniform vec3 uTrackerColor;
       varying vec2 vUv;
       varying vec3 vWorldPos;
 
@@ -87,8 +93,22 @@ export function createGroundWashMaterial(sectorIndex: number): THREE.ShaderMater
         float edgeX = smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x);
         float edgeY = smoothstep(0.0, 0.12, vUv.y) * smoothstep(1.0, 0.88, vUv.y);
         float alpha = mask * edgeX * edgeY * uOpacity;
+        vec3 finalCol = uColor;
+
+        // Live 3D in-world Motion Tracker acoustic sonar wave sweeping across the floor!
+        if (uTrackerPulse >= 0.0 && uTrackerPulse < 1.0) {
+          float dist = length(wp - uTrackerPos);
+          float rad = 1.0 + uTrackerPulse * 21.0;
+          float waveRing = exp(-abs(dist - rad) * 2.2) * (1.0 - uTrackerPulse);
+          float echoRing = exp(-abs(dist - (rad - 1.55)) * 3.0) * (1.0 - uTrackerPulse) * 0.45;
+          float tMask = (waveRing + echoRing) * edgeX * edgeY * (uSector < 2.5 ? 0.34 : 0.48);
+          if (tMask > 0.01) {
+            finalCol = mix(finalCol, uTrackerColor, clamp(tMask / max(0.001, alpha + tMask), 0.0, 1.0));
+            alpha = clamp(alpha + tMask, 0.0, 0.72);
+          }
+        }
         if (alpha < 0.005) discard;
-        gl_FragColor = vec4(uColor, alpha);
+        gl_FragColor = vec4(finalCol, alpha);
       }
     `,
   });

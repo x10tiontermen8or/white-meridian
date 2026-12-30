@@ -133,23 +133,37 @@ export class TextureFactory {
         h.fill();
       }
       // Wind-swept snow ripples in both albedo and heightfield
-      a.strokeStyle = 'rgba(255,255,255,0.38)';
-      a.lineWidth = 2;
-      h.strokeStyle = 'rgba(200,200,200,0.48)';
-      h.lineWidth = 3;
+      a.strokeStyle = 'rgba(255,255,255,0.44)';
+      a.lineWidth = 2.2;
+      h.strokeStyle = 'rgba(208,208,208,0.55)';
+      h.lineWidth = 3.5;
       for (let i = 0; i < 6; i++) {
         const y = 26 + i * 38;
         a.beginPath();
         a.moveTo(16 + (i % 3) * 20, y);
         a.quadraticCurveTo(128, y + 7, 232 - (i % 2) * 24, y - 3);
         a.stroke();
+        // Sastrugi soft shadow trough just below each sunlit ridge
+        a.strokeStyle = 'rgba(130,158,188,0.16)';
+        a.beginPath();
+        a.moveTo(18 + (i % 3) * 20, y + 4);
+        a.quadraticCurveTo(128, y + 11, 230 - (i % 2) * 24, y + 1);
+        a.stroke();
+        a.strokeStyle = 'rgba(255,255,255,0.44)';
         h.beginPath();
         h.moveTo(16 + (i % 3) * 20, y);
         h.quadraticCurveTo(128, y + 7, 232 - (i % 2) * 24, y - 3);
         h.stroke();
       }
+      // Subtle micro-grain wind-packed frost crust layer
+      for (let i = 0; i < 180; i++) {
+        const px = (i * 71 + 19) % 256;
+        const py = (i * 137 + 31) % 256;
+        h.fillStyle = i % 2 === 0 ? 'rgba(148,148,148,0.35)' : 'rgba(104,104,104,0.35)';
+        h.fillRect(px, py, 3, 2);
+      }
       // Ice crystal micro-glints in roughness map!
-      for (let i = 0; i < 360; i++) {
+      for (let i = 0; i < 420; i++) {
         const sx = (i * 97 + 13) % 256;
         const sy = (i * 53 + 29) % 256;
         a.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.74)' : 'rgba(145,175,205,0.22)';
@@ -170,9 +184,27 @@ export class TextureFactory {
           const alt = ((gx / step) + (gy / step)) % 2 === 0;
           a.fillStyle = alt ? theme.floorBase : theme.floorAccent;
           a.fillRect(gx + 3, gy + 3, step - 6, step - 6);
+          // Per-tile subtle tonal variation + inner ceramic bevel highlight
+          const tint = (((gx * 7 + gy * 13) % 5) - 2) * 0.02;
+          a.fillStyle = tint >= 0 ? `rgba(255,255,255,${tint + 0.03})` : `rgba(30,52,48,${Math.abs(tint)})`;
+          a.fillRect(gx + 4, gy + 4, step - 8, step - 8);
+          a.strokeStyle = 'rgba(255,255,255,0.28)';
+          a.lineWidth = 1.5;
+          a.strokeRect(gx + 5, gy + 5, step - 10, step - 10);
+          // Baked corner crevice AO inside each tile edge
+          a.fillStyle = 'rgba(42,68,62,0.08)';
+          a.fillRect(gx + 3, gy + 3, step - 6, 4);
+          a.fillRect(gx + 3, gy + 3, 4, step - 6);
           h.fillStyle = alt ? '#e4e4e4' : '#d2d2d2';
           h.fillRect(gx + 3, gy + 3, step - 6, step - 6);
         }
+      }
+      // Micro-wear scuff speckles on ceramic glaze roughness
+      for (let i = 0; i < 160; i++) {
+        const sx = (i * 83 + 5) % 256;
+        const sy = (i * 47 + 19) % 256;
+        r.fillStyle = i % 3 === 0 ? '#747474' : '#323232';
+        r.fillRect(sx, sy, 3, 2);
       }
       // Deep matte grout lines
       a.strokeStyle = 'rgba(58, 86, 76, 0.34)';
@@ -200,15 +232,30 @@ export class TextureFactory {
         for (const y of [0, 128]) {
           a.strokeRect(x, y, 128, 128);
           h.strokeRect(x, y, 128, 128);
-          // Formwork tie bolts
+          // Formwork tie bolts + subtle rust drainage streaks
           for (const [bx, by] of [[x + 14, y + 14], [x + 114, y + 14], [x + 14, y + 114], [x + 114, y + 114]]) {
-            a.fillStyle = 'rgba(20, 28, 40, 0.38)';
+            a.fillStyle = 'rgba(20, 28, 40, 0.44)';
             a.beginPath(); a.arc(bx, by, 3, 0, Math.PI * 2); a.fill();
+            a.fillStyle = 'rgba(130, 82, 54, 0.16)';
+            a.fillRect(bx - 1, by + 3, 2, 12);
             h.fillStyle = '#404040';
             h.beginPath(); h.arc(bx, by, 3.5, 0, Math.PI * 2); h.fill();
           }
+          // Subtle baked corner crevice AO darkening
+          const ao = a.createLinearGradient(x, y, x, y + 18);
+          ao.addColorStop(0, 'rgba(18,24,34,0.2)');
+          ao.addColorStop(1, 'rgba(18,24,34,0)');
+          a.fillStyle = ao;
+          a.fillRect(x, y, 128, 18);
         }
       }
+      // Subtle hairline stress crack layer
+      a.strokeStyle = 'rgba(18,26,38,0.24)';
+      a.lineWidth = 1;
+      h.strokeStyle = '#3c3c3c';
+      h.lineWidth = 1.5;
+      a.beginPath(); a.moveTo(28, 92); a.lineTo(54, 108); a.lineTo(68, 146); a.stroke();
+      h.beginPath(); h.moveTo(28, 92); h.lineTo(54, 108); h.lineTo(68, 146); h.stroke();
       for (let i = 0; i < 480; i++) {
         const sx = (i * 43 + 7) % 256;
         const sy = (i * 113 + 17) % 256;
@@ -230,11 +277,22 @@ export class TextureFactory {
       for (const [qx, qy] of [[6, 6], [134, 6], [6, 134], [134, 134]]) {
         a.fillStyle = theme.floorBase;
         a.fillRect(qx, qy, 116, 116);
+        // Subtle crevice AO vignette per steel deck plate
+        a.strokeStyle = 'rgba(6,10,18,0.42)';
+        a.lineWidth = 4;
+        a.strokeRect(qx + 2, qy + 2, 112, 112);
         h.fillStyle = '#c4c4c4';
         h.fillRect(qx, qy, 116, 116);
-        a.strokeStyle = 'rgba(245, 158, 11, 0.2)';
+        a.strokeStyle = 'rgba(245, 158, 11, 0.24)';
         a.lineWidth = 2;
-        a.strokeRect(qx + 6, qy + 6, 104, 104);
+        a.strokeRect(qx + 7, qy + 7, 102, 102);
+        // Corner anchor bolts
+        for (const [bx, by] of [[qx + 12, qy + 12], [qx + 104, qy + 12], [qx + 12, qy + 104], [qx + 104, qy + 104]]) {
+          a.fillStyle = 'rgba(203,213,225,0.42)';
+          a.beginPath(); a.arc(bx, by, 2.5, 0, Math.PI * 2); a.fill();
+          h.fillStyle = '#f2f2f2';
+          h.beginPath(); h.arc(bx, by, 3, 0, Math.PI * 2); h.fill();
+        }
       }
       // Subtle diamond tread bumps
       h.fillStyle = '#ededed';
@@ -268,6 +326,24 @@ export class TextureFactory {
       a.moveTo(128, 0); a.lineTo(128, 256);
       a.moveTo(0, 128); a.lineTo(256, 128);
       a.stroke();
+      // Subtle geometric etched obsidian bus traces & micro gold vias
+      a.strokeStyle = 'rgba(245, 185, 66, 0.22)';
+      a.lineWidth = 1.5;
+      a.beginPath();
+      a.moveTo(20, 64); a.lineTo(64, 64); a.lineTo(84, 84);
+      a.moveTo(172, 172); a.lineTo(192, 192); a.lineTo(236, 192);
+      a.stroke();
+      a.fillStyle = 'rgba(251, 191, 36, 0.55)';
+      for (const [vx, vy] of [[84, 84], [172, 172], [128, 128]]) {
+        a.beginPath(); a.arc(vx, vy, 2.5, 0, Math.PI * 2); a.fill();
+      }
+      // Subtle specular mineral flecking across obsidian stone
+      for (let i = 0; i < 140; i++) {
+        const px = (i * 61 + 13) % 256;
+        const py = (i * 109 + 7) % 256;
+        r.fillStyle = i % 2 === 0 ? '#2e2e2e' : '#6e6e6e';
+        r.fillRect(px, py, 3, 2);
+      }
       // Gleaming inlaid brass grooves
       h.strokeStyle = '#454545';
       h.lineWidth = 4;
@@ -277,7 +353,7 @@ export class TextureFactory {
       r.strokeRect(4, 4, 248, 248);
     }
 
-    const normalCanvas = buildNormalFromHeight(heightC, theme.floorKind === 'snow' ? 1.8 : 2.6);
+    const normalCanvas = buildNormalFromHeight(heightC, theme.floorKind === 'snow' ? 2.1 : 3.0);
     return {
       map: this.track(finalizeTexture(albedoC, repeatX, repeatY, THREE.SRGBColorSpace)),
       normalMap: this.track(finalizeTexture(normalCanvas, repeatX, repeatY, THREE.NoColorSpace)),
@@ -307,10 +383,22 @@ export class TextureFactory {
     h.strokeStyle = '#303030';
     h.lineWidth = 3;
     for (let y = 0; y < 128; y += 32) {
+      // Subtle plank-to-plank hue variation + iron nail heads
+      ctx.fillStyle = y % 64 === 0 ? 'rgba(255,235,205,0.06)' : 'rgba(52,28,12,0.08)';
+      ctx.fillRect(0, y, 128, 32);
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(128, y); ctx.stroke();
       h.beginPath(); h.moveTo(0, y); h.lineTo(128, y); h.stroke();
+      ctx.fillStyle = 'rgba(32,26,22,0.55)';
+      ctx.fillRect(8, y + 6, 3, 3);
+      ctx.fillRect(116, y + 6, 3, 3);
+      ctx.fillRect(8, y + 23, 3, 3);
+      ctx.fillRect(116, y + 23, 3, 3);
     }
-    const normalCanvas = buildNormalFromHeight(hc, 2.2);
+    // Organic wood knot ellipse
+    ctx.strokeStyle = 'rgba(65,34,15,0.28)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(58, 48, 9, 4, 0.1, 0, Math.PI * 2); ctx.stroke();
+    const normalCanvas = buildNormalFromHeight(hc, 2.5);
     return {
       map: this.track(finalizeTexture(canvas, 1, 1, THREE.SRGBColorSpace)),
       normalMap: this.track(finalizeTexture(normalCanvas, 1, 1, THREE.NoColorSpace)),
@@ -387,8 +475,21 @@ export class TextureFactory {
     r.lineWidth = 4;
     for (let y = 0; y <= 128; y += 32) {
       a.beginPath(); a.moveTo(0, y); a.lineTo(128, y); a.stroke();
+      // Subtle top seam AO shadow & bottom bevel lip
+      a.fillStyle = 'rgba(10,16,28,0.1)';
+      a.fillRect(0, y + 1, 128, 4);
+      a.fillStyle = 'rgba(255,255,255,0.08)';
+      a.fillRect(0, Math.max(0, y - 3), 128, 2);
       h.beginPath(); h.moveTo(0, y); h.lineTo(128, y); h.stroke();
       r.beginPath(); r.moveTo(0, y); r.lineTo(128, y); r.stroke();
+    }
+    // Subtle vertical frost/weather drip streaks along panel joints
+    for (let sx = 16; sx < 128; sx += 36) {
+      const drip = a.createLinearGradient(0, 0, 0, 42);
+      drip.addColorStop(0, theme.index === 0 ? 'rgba(248,250,252,0.16)' : 'rgba(12,18,28,0.14)');
+      drip.addColorStop(1, 'rgba(0,0,0,0)');
+      a.fillStyle = drip;
+      a.fillRect(sx, 0, 4, 42);
     }
     for (let x = 0; x <= 128; x += 64) {
       a.beginPath(); a.moveTo(x, 0); a.lineTo(x, 128); a.stroke();

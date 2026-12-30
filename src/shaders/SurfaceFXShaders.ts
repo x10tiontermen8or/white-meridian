@@ -183,11 +183,13 @@ export function createLaserTelegraphMaterial(colorHex: number): THREE.ShaderMate
 
       void main() {
         if (uOpacity <= 0.01) discard;
-        float core = exp(-pow((vUv.y - 0.5) * 4.2, 2.0));
-        float pulse = smoothstep(0.2, 0.9, sin(vUv.x * 46.0 - uTime * 22.0) * 0.5 + 0.5);
-        float fadeEnd = smoothstep(1.0, 0.72, vUv.x);
-        float alpha = core * (0.45 + pulse * 0.55) * fadeEnd * uOpacity;
-        vec3 col = mix(uColor, vec3(1.0, 0.95, 0.9), core * 0.55) * 1.45;
+        float core = exp(-pow((vUv.y - 0.5) * 4.5, 2.0));
+        // Secondary fine outer laser containment rails!
+        float rail = exp(-pow((abs(vUv.y - 0.5) - 0.32) * 14.0, 2.0)) * 0.52;
+        float pulse = smoothstep(0.18, 0.92, sin(vUv.x * 50.0 - uTime * 24.0) * 0.5 + 0.5);
+        float fadeEnd = smoothstep(1.0, 0.74, vUv.x);
+        float alpha = (core * (0.48 + pulse * 0.52) + rail * (0.55 + pulse * 0.45)) * fadeEnd * uOpacity;
+        vec3 col = mix(uColor, vec3(1.0, 0.96, 0.9), clamp(core * 0.62 + rail * 0.25, 0.0, 1.0)) * 1.52;
         gl_FragColor = vec4(col, alpha);
       }
     `,

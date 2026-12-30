@@ -53,8 +53,9 @@ export function createResonanceShieldMaterial(baseColorHex: number): THREE.Shade
       void main() {
         if (uOpacity <= 0.005) discard;
 
-        // Horizontal acoustic wave bands scanning outward
+        // Horizontal acoustic wave bands scanning outward + crisp diagonal energy glint!
         float wave = sin(vUv.y * 28.0 - uTime * 14.0) * 0.5 + 0.5;
+        float diagSweep = exp(-pow(fract((vUv.x + vUv.y * 0.6) - uTime * 0.85) - 0.5, 2.0) * 32.0);
         float hexEdge = 1.0 - hexPattern(vec2(vUv.x * 11.0, vUv.y * 6.5));
 
         // Edge rims (top, bottom, left, right borders glow bright like machined tungsten!)
@@ -70,8 +71,8 @@ export function createResonanceShieldMaterial(baseColorHex: number): THREE.Shade
         float ripple = exp(-abs(centerDist - (1.0 - uPulse) * 0.9) * 18.0) * uPulse;
 
         vec3 tint = mix(uColor, uPerfectColor, clamp(uPerfect + uPulse * 0.85, 0.0, 1.0));
-        float alpha = (0.18 + hexEdge * 0.34 + wave * 0.16 + fresnel * 0.42 + border * 0.78 + ripple * 0.9) * uOpacity;
-        vec3 col = tint * (0.9 + border * 1.1 + uPerfect * 0.9 + ripple * 1.8 + hexEdge * 0.4);
+        float alpha = (0.18 + hexEdge * 0.36 + wave * 0.16 + diagSweep * 0.24 + fresnel * 0.42 + border * 0.8 + ripple * 0.92) * uOpacity;
+        vec3 col = tint * (0.95 + border * 1.15 + diagSweep * 0.75 + uPerfect * 0.95 + ripple * 1.85 + hexEdge * 0.45);
 
         gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
       }

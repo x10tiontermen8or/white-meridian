@@ -119,10 +119,15 @@ export function createVisionConeMaterial(colorHex = 0xfbbf24): THREE.ShaderMater
       void main() {
         if (uOpacity <= 0.01) discard;
         vec2 p = vUv;
-        float distFade = pow(1.0 - p.x, 1.4);
-        float scan = 0.78 + 0.22 * sin(p.x * 18.0 - uTime * 3.0);
-        float alpha = distFade * scan * uOpacity;
-        gl_FragColor = vec4(uColor, alpha);
+        float edgeY = smoothstep(0.0, 0.28, p.y) * smoothstep(1.0, 0.72, p.y);
+        float spread = abs(p.y - 0.5) * 2.0;
+        float coneClip = smoothstep(p.x * 0.92 + 0.1, p.x * 0.65, spread);
+        float distFade = pow(1.0 - p.x, 1.32);
+        // Sweeping holographic sensor range-band arc pulses
+        float rangeBand = smoothstep(0.75, 0.98, sin(p.x * 20.0 - uTime * 4.4)) * 0.45;
+        float scan = 0.72 + 0.28 * sin(p.x * 26.0 - uTime * 3.4);
+        float alpha = distFade * edgeY * coneClip * (scan + rangeBand) * uOpacity;
+        gl_FragColor = vec4(mix(uColor, vec3(1.0, 0.96, 0.85), rangeBand * 0.5), clamp(alpha, 0.0, 0.85));
       }
     `,
   });

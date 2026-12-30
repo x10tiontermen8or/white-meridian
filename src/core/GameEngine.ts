@@ -1628,10 +1628,17 @@ export class GameEngine {
     this.cameraRig.update(realDt);
     this.updateSunTarget();
 
-    // Animate room GLSL shaders (molten lava sea, swirling vent cores) & pooled muzzle flash decay
+    // Animate room GLSL shaders (molten lava sea, swirling vent cores, 3D floor motion-tracker sonar sweep!)
     const uTimeVal = this.sm.state === 'TITLE' ? this.titleTime : this.elapsedSeconds;
+    const pTrack = this.players[0];
+    const trackerCycle = this.sm.state === 'PLAYING' ? (this.elapsedSeconds * 0.42) % 1.0 : -1;
+    const trackerPulse = trackerCycle >= 0 && trackerCycle < 0.72 ? trackerCycle / 0.72 : -1;
     for (const sm of this.roomShaderMats) {
       sm.uniforms.uTime.value = uTimeVal;
+      if (sm.uniforms.uTrackerPulse && sm.uniforms.uTrackerPos && pTrack) {
+        (sm.uniforms.uTrackerPos.value as THREE.Vector2).set(pTrack.x, pTrack.z);
+        sm.uniforms.uTrackerPulse.value = trackerPulse;
+      }
     }
     this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - realDt * 24);
     this.aberrationPulse = Math.max(0, this.aberrationPulse - realDt * 3.8);
@@ -1684,7 +1691,17 @@ export class GameEngine {
           ? 0
           : this.cameraRig.letterboxAmount,
     });
-    this.motionGraphics.update(realDt, this.worldTimeScale, this.sm.state === 'PLAYING', this.theme.index >= 3);
+    const activeContacts =
+      this.enemies.filter((en) => en.roomIndex === this.currentRoomIndex && en.hp > 0).length +
+      (this.boss?.active && !this.boss.defeated && this.currentRoomIndex === this.layout.bossArenaIndex ? 1 : 0);
+    this.motionGraphics.update(
+      realDt,
+      this.worldTimeScale,
+      this.sm.state === 'PLAYING',
+      this.theme.index >= 3,
+      this.players[0]?.aimAngle ?? 0,
+      activeContacts
+    );
 
     this.hud.updateHud({
       state: this.sm.state,
@@ -1757,6 +1774,9 @@ export class GameEngine {
                 .map((en) => ({
                   x: en.x,
                   z: en.z,
+                  vx: en.vx,
+                  vz: en.vz,
+                  telegraphing: en.state === 'telegraph',
                   kind: (en.archetype === 'shield_beacon'
                     ? 'beacon'
                     : en.elite
@@ -1764,7 +1784,14 @@ export class GameEngine {
                       : 'normal') as 'normal' | 'elite' | 'beacon' | 'boss',
                 })),
               ...(this.boss?.active && !this.boss.defeated && this.currentRoomIndex === this.layout.bossArenaIndex
-                ? [{ x: this.boss.x, z: this.boss.z, kind: 'boss' as const }]
+                ? [{
+                    x: this.boss.x,
+                    z: this.boss.z,
+                    vx: this.boss.vx,
+                    vz: this.boss.vz,
+                    telegraphing: this.boss.state === 'telegraph',
+                    kind: 'boss' as const,
+                  }]
                 : []),
             ],
             vents: this.vents
@@ -1784,6 +1811,7 @@ export class GameEngine {
               .filter((ec) => !ec.used && ec.roomIndex === this.currentRoomIndex)
               .map((ec) => ({ x: ec.x, z: ec.z })),
             doorOpen: this.doors.some((d) => d.def.fromRoom === this.currentRoomIndex && d.open),
+            worldTimeScale: this.worldTimeScale,
           }
         : null,
       this.sm.state === 'PLAYING'
@@ -5239,13 +5267,17 @@ export class GameEngine {
       if (e.roomIndex !== this.currentRoomIndex || e.archetype !== 'sniper') continue;
       const d = Math.hypot(e.x - p0.x, e.z - p0.z);
       if (d > 8.5) {
-        blips.push({ angle: projectScreenAngle(e.x, e.z), kind: 'sniper' });
+        blips.push({ angle: projectScreenAngle(e.x, e.z), kind: 'sniper', distMeters: d });
       }
     }
     if (p0.bleedStacks > 0) {
       for (const v of this.vents) {
         if (v.roomIndex === this.currentRoomIndex && v.cooldown <= 0) {
-          blips.push({ angle: projectScreenAngle(v.x, v.z), kind: 'vent' });
+          blips.push({
+            angle: projectScreenAngle(v.x, v.z),
+            kind: 'vent',
+            distMeters: Math.hypot(v.x - p0.x, v.z - p0.z),
+          });
         }
       }
     }
@@ -5253,17 +5285,30 @@ export class GameEngine {
       blips.push({
         angle: projectScreenAngle(this.players[1].x, this.players[1].z),
         kind: 'revive',
+        distMeters: Math.hypot(this.players[1].x - p0.x, this.players[1].z - p0.z),
       });
     }
     if (this.boss?.active && !this.boss.defeated) {
-      blips.push({ angle: projectScreenAngle(this.boss.x, this.boss.z), kind: 'boss' });
+      blips.push({
+        angle: projectScreenAngle(this.boss.x, this.boss.z),
+        kind: 'boss',
+        distMeters: Math.hypot(this.boss.x - p0.x, this.boss.z - p0.z),
+      });
     }
     if (this.signalShrine && !this.signalShrine.claimed && this.signalShrine.roomIndex === this.currentRoomIndex) {
-      blips.push({ angle: projectScreenAngle(this.signalShrine.x, this.signalShrine.z), kind: 'shrine' });
+      blips.push({
+        angle: projectScreenAngle(this.signalShrine.x, this.signalShrine.z),
+        kind: 'shrine',
+        distMeters: Math.hypot(this.signalShrine.x - p0.x, this.signalShrine.z - p0.z),
+      });
     }
     for (const e of this.enemies) {
       if (e.roomIndex === this.currentRoomIndex && e.archetype === 'shield_beacon' && e.hp > 0) {
-        blips.push({ angle: projectScreenAngle(e.x, e.z), kind: 'beacon' });
+        blips.push({
+          angle: projectScreenAngle(e.x, e.z),
+          kind: 'beacon',
+          distMeters: Math.hypot(e.x - p0.x, e.z - p0.z),
+        });
       }
     }
     this.compassRing.update(blips.slice(0, 8), blips.length > 0);

@@ -1094,8 +1094,61 @@ body {
   border-color: rgba(241, 245, 249, 0.65);
 }
 
+.mg-brackets.static-lock .mg-brk {
+  border-color: rgba(56, 189, 248, 0.85);
+}
+
 .mg-brackets.gold-flash .mg-brk {
   border-color: #fde047 !important;
+}
+
+.mg-dial-sweep {
+  stroke: #38bdf8;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  opacity: 0.9;
+}
+
+.mg-telemetry {
+  position: absolute;
+  left: 16px;
+  bottom: 18px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: var(--glass-light);
+  border: 1px solid rgba(22, 33, 47, 0.1);
+  color: var(--ink-dark);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  backdrop-filter: blur(10px) saturate(1.2);
+  box-shadow: 0 4px 14px rgba(15, 28, 46, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+.mg-telemetry.dark {
+  background: var(--glass-dark);
+  border-color: rgba(56, 189, 248, 0.25);
+  color: #e0f2fe;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.mg-st-scan {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  top: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--mg-accent, #38bdf8), transparent);
+  box-shadow: 0 0 14px var(--mg-accent, #38bdf8);
+  animation: mgScanSweep 1.35s ease-in-out infinite;
+}
+
+@keyframes mgScanSweep {
+  0% { top: 0%; opacity: 0; }
+  20% { opacity: 0.95; }
+  80% { opacity: 0.95; }
+  100% { top: 100%; opacity: 0; }
 }
 
 .mg-brk.tl { top: var(--mg-inset); left: var(--mg-inset); border-top-width: 2px; border-left-width: 2px; }
@@ -2120,26 +2173,107 @@ body {
   letter-spacing: 0.14em;
 }
 
+.cp-dist {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #f8fafc;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+  white-space: nowrap;
+}
+
 .minimap-card {
   position: absolute;
-  right: 18px;
-  bottom: 22px;
-  padding: 6px;
-  border-radius: 10px;
-  background: rgba(12, 18, 28, 0.76);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(6px);
+  right: 16px;
+  bottom: 18px;
+  padding: 7px 8px 6px;
+  border-radius: 12px;
+  background: rgba(8, 16, 26, 0.8);
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  backdrop-filter: blur(12px) saturate(1.2);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(125, 211, 252, 0.2);
   pointer-events: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.minimap-card.danger {
+  border-color: rgba(244, 63, 94, 0.85);
+  box-shadow: 0 0 22px rgba(244, 63, 94, 0.42), inset 0 1px 0 rgba(254, 202, 202, 0.28);
+  animation: mtDangerPulse 0.65s ease-in-out infinite alternate;
+}
+
+@keyframes mtDangerPulse {
+  from { box-shadow: 0 0 14px rgba(244, 63, 94, 0.32), inset 0 1px 0 rgba(254, 202, 202, 0.2); }
+  to { box-shadow: 0 0 28px rgba(244, 63, 94, 0.62), inset 0 1px 0 rgba(254, 202, 202, 0.4); }
+}
+
+.mt-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: rgba(186, 230, 253, 0.88);
+  margin-bottom: 4px;
+}
+
+.mt-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: #38bdf8;
+  box-shadow: 0 0 8px #38bdf8;
+  animation: mtBlink 1.1s ease-in-out infinite;
+}
+
+.minimap-card.danger .mt-dot {
+  background: #f43f5e;
+  box-shadow: 0 0 8px #f43f5e;
+}
+
+@keyframes mtBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+.mt-telemetry {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #e0f2fe;
+  text-align: center;
+  margin-top: 3px;
+}
+
+.minimap-card.danger .mt-telemetry {
+  color: #fda4af;
 }
 
 .minimap-lbl {
   font-family: var(--font-mono);
-  font-size: 8px;
+  font-size: 7px;
   font-weight: 800;
   letter-spacing: 0.14em;
-  color: rgba(226, 232, 240, 0.72);
+  color: rgba(148, 163, 184, 0.78);
   text-align: center;
-  margin-top: 2px;
+  margin-top: 1px;
+}
+
+@media (max-width: 640px) {
+  .minimap-card {
+    display: none;
+  }
+  .mg-telemetry {
+    display: none;
+  }
 }
 
 .touch-btn.pulse {

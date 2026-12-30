@@ -92,20 +92,23 @@ export function createHazardRingMaterial(colorHex: number): THREE.ShaderMaterial
         if (r > 1.0) discard;
 
         float ang = atan(p.y, p.x);
-        // Marching dashed outer perimeter
-        float dash = smoothstep(0.1, 0.35, abs(sin(ang * 10.0 + uTime * 5.0)));
+        // Marching dashed outer perimeter + rotating cardinal crosshair ticks!
+        float dash = smoothstep(0.1, 0.35, abs(sin(ang * 12.0 + uTime * 5.2)));
         float outerRing = smoothstep(0.87, 0.92, r) * smoothstep(1.0, 0.95, r) * (0.55 + dash * 0.45);
+        float tickRing = smoothstep(0.76, 0.79, r) * smoothstep(0.92, 0.88, r)
+                       * smoothstep(0.92, 0.98, abs(cos((ang - uTime * 1.4) * 2.0)));
+        float innerRet = smoothstep(0.16, 0.18, r) * smoothstep(0.24, 0.21, r) * 0.6;
 
         // Expanding inner detonation fill circle
         float innerEdge = smoothstep(uProgress - 0.06, uProgress, r) * step(r, uProgress + 0.01);
-        float fill = step(r, uProgress) * (0.14 + uProgress * 0.24);
+        float fill = step(r, uProgress) * (0.14 + uProgress * 0.26);
 
         // Escalating warning strobe right before detonation
         float strobe = uProgress > 0.72 ? (0.65 + 0.35 * sin(uTime * 42.0)) : 1.0;
 
-        vec3 col = mix(uColor, vec3(1.0, 0.95, 0.85), innerEdge * 0.7 + (uProgress > 0.85 ? 0.35 : 0.0));
-        float alpha = clamp((outerRing * 0.95 + fill + innerEdge * 0.7) * strobe, 0.0, 1.0);
-        gl_FragColor = vec4(col * 1.45, alpha);
+        vec3 col = mix(uColor, vec3(1.0, 0.96, 0.86), innerEdge * 0.72 + tickRing * 0.35 + (uProgress > 0.85 ? 0.35 : 0.0));
+        float alpha = clamp((outerRing * 0.95 + tickRing * 0.65 + innerRet + fill + innerEdge * 0.74) * strobe, 0.0, 1.0);
+        gl_FragColor = vec4(col * 1.5, alpha);
       }
     `,
   });
@@ -232,10 +235,11 @@ export function createScanPulseMaterial(colorHex: number): THREE.ShaderMaterial 
         vec2 p = vUv * 2.0 - 1.0;
         float r = length(p);
         float ring = smoothstep(uProgress - 0.1, uProgress - 0.01, r) * smoothstep(uProgress + 0.03, uProgress, r);
-        float tail = smoothstep(uProgress - 0.25, uProgress, r) * step(r, uProgress) * 0.22;
-        float alpha = (ring + tail) * (1.0 - uProgress);
+        float echo = smoothstep(uProgress - 0.22, uProgress - 0.16, r) * smoothstep(uProgress - 0.12, uProgress - 0.15, r) * 0.55;
+        float tail = smoothstep(uProgress - 0.28, uProgress, r) * step(r, uProgress) * 0.22;
+        float alpha = (ring + echo + tail) * (1.0 - uProgress);
         if (alpha < 0.01) discard;
-        gl_FragColor = vec4(uColor * 1.5, clamp(alpha, 0.0, 1.0));
+        gl_FragColor = vec4(uColor * 1.6, clamp(alpha, 0.0, 1.0));
       }
     `,
   });
