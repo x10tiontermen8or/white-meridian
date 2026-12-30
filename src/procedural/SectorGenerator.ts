@@ -562,9 +562,7 @@ export function generateSectorLayout(runSeed: number, sectorIndex: number): Sect
       const patrolOffset = rng.range(1.8, 3.0) * (rng.chance(0.5) ? 1 : -1);
       const isElite = sectorIndex >= 1 && r >= 1 && e === 0 && rng.chance(0.55);
       const elite: EnemySpawnDef['elite'] = isElite
-        ? rng.chance(0.5)
-          ? 'overcharged'
-          : 'cryo'
+        ? rng.pick(['overcharged', 'cryo', 'volatile'] as const)
         : undefined;
       const spawn: EnemySpawnDef = {
         id: `r${r}_e_${e}`,

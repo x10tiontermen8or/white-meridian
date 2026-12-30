@@ -121,7 +121,7 @@ export interface EnemySpawnDef {
   facing: number;
   roomIndex: number;
   elevated?: boolean;
-  elite?: 'overcharged' | 'cryo';
+  elite?: 'overcharged' | 'cryo' | 'volatile';
   patrolA?: Vec2;
   patrolB?: Vec2;
 }

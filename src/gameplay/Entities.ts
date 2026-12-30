@@ -103,7 +103,7 @@ export interface EnemyEntity {
   maxShieldHp?: number;
   shieldArc: number;
   elevated: boolean;
-  elite?: 'overcharged' | 'cryo';
+  elite?: 'overcharged' | 'cryo' | 'volatile';
   alerted: boolean;
   alertTimer: number;
   state: 'patrol' | 'chase' | 'aim' | 'telegraph' | 'attack' | 'recover' | 'stagger';
@@ -238,6 +238,7 @@ export interface HazardRingEntity {
   damage: number;
   kind: 'mortar' | 'slam' | 'sweep' | 'explosion' | 'cryo';
   resolved: boolean;
+  damagesEnemies?: boolean;
 }
 
 export interface ThermalVentEntity {

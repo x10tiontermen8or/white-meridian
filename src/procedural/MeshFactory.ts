@@ -1286,7 +1286,7 @@ export class MeshFactory {
     return { root, cube, lensMat, pingRing, pingMat };
   }
 
-  buildEnemyRig(archetype: EnemyArchetype, elite?: 'overcharged' | 'cryo'): EnemyRig {
+  buildEnemyRig(archetype: EnemyArchetype, elite?: 'overcharged' | 'cryo' | 'volatile'): EnemyRig {
     const root = new THREE.Group();
     const radius = archetype === 'breacher' ? 0.56 : archetype === 'turret' ? 0.54 : archetype === 'parasite' ? 0.34 : 0.44;
     root.add(this.createContactShadow(radius * 1.12));
@@ -1519,7 +1519,7 @@ export class MeshFactory {
       eRingGeo.rotateX(-Math.PI / 2);
       const eRingMat = this.m(
         new THREE.MeshBasicMaterial({
-          color: elite === 'cryo' ? 0x38bdf8 : 0xf59e0b,
+          color: elite === 'cryo' ? 0x38bdf8 : elite === 'volatile' ? 0xf97316 : 0xf59e0b,
           transparent: true,
           opacity: 0.9,
         })

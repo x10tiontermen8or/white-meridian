@@ -256,6 +256,20 @@ export function updateEnemy(enemy: EnemyEntity, ctx: EnemyAIContext): void {
             moveX = (-dz / dist) * 1.5 * strafe;
             moveZ = (dx / dist) * 1.5 * strafe;
           }
+          // Flanking separation: spread out laterally instead of stacking single-file
+          if (ctx.allies) {
+            for (const ally of ctx.allies) {
+              if (ally === enemy || ally.archetype !== 'grunt') continue;
+              const adx = enemy.x - ally.x;
+              const adz = enemy.z - ally.z;
+              const ad = Math.hypot(adx, adz);
+              if (ad > 0.05 && ad < 2.2) {
+                const push = (2.2 - ad) * 1.25;
+                moveX += (adx / ad) * push;
+                moveZ += (adz / ad) * push;
+              }
+            }
+          }
           if (los && dist < 14 && enemy.fireCooldown <= 0) {
             enemy.state = 'telegraph';
             enemy.telegraphDuration = 0.48;
@@ -351,8 +365,9 @@ export function updateEnemy(enemy: EnemyEntity, ctx: EnemyAIContext): void {
           enemy.facing = lerpAngle(enemy.facing, angleToTarget, 1 - Math.exp(-6 * dt));
           if (!enemy.elevated) {
             if (dist < 6.8 && los) {
-              moveX = (-dx / dist) * 2.1;
-              moveZ = (-dz / dist) * 2.1;
+              const strafe = enemy.id.charCodeAt(enemy.id.length - 1) % 2 === 0 ? 1 : -1;
+              moveX = (-dx / dist) * 1.8 + (-dz / dist) * 1.15 * strafe;
+              moveZ = (-dz / dist) * 1.8 + (dx / dist) * 1.15 * strafe;
             } else if (!los) {
               moveX = (dx / dist) * 1.9;
               moveZ = (dz / dist) * 1.9;

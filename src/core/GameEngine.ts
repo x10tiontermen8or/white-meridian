@@ -3205,6 +3205,18 @@ export class GameEngine {
       this.spawnPickup(e.x, e.z, 'stamina');
       this.spawnFloatingLabel(e.x, 2.5, e.z, 'RELAY DOWN +25%', '#2dd4bf');
     }
+    if (e.elite === 'volatile') {
+      this.spawnHazard({
+        x: e.x,
+        z: e.z,
+        radius: 3.15,
+        duration: 0.68,
+        damage: 24,
+        kind: 'explosion',
+        damagesEnemies: true,
+      });
+      this.spawnFloatingLabel(e.x, 2.7, e.z, 'VOLATILE!', '#f97316');
+    }
     if (this.mods.staticHarpoonLevel > 0) {
       killer.dashCharges = Math.min(killer.maxDashCharges, killer.dashCharges + 1);
     }
@@ -4112,6 +4124,7 @@ export class GameEngine {
     duration: number;
     damage: number;
     kind: HazardRingEntity['kind'];
+    damagesEnemies?: boolean;
   }): void {
     const id = `haz_${Math.random().toString(36).slice(2, 9)}`;
     const haz: HazardRingEntity = {
@@ -4124,6 +4137,7 @@ export class GameEngine {
       damage: opts.damage,
       kind: opts.kind,
       resolved: false,
+      damagesEnemies: opts.damagesEnemies,
     };
     this.hazards.push(haz);
 
@@ -4176,6 +4190,14 @@ export class GameEngine {
           if (p.downed) continue;
           if (Math.hypot(p.x - h.x, p.z - h.z) <= h.radius) {
             this.damagePlayer(p, h.damage, h.x, h.z, 1);
+          }
+        }
+        if (h.damagesEnemies) {
+          for (const en of [...this.enemies]) {
+            if (en.roomIndex !== this.currentRoomIndex || en.hp <= 0) continue;
+            if (Math.hypot(en.x - h.x, en.z - h.z) <= h.radius + en.radius) {
+              this.damageEnemy(en, h.damage * 1.65, false, this.players[0]);
+            }
           }
         }
         if (vis) {

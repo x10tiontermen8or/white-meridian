@@ -69,10 +69,12 @@ export function buildEndlessWaveSpawns(
       }
     }
     const isElite = wave >= 3 && i === 0;
-    const eliteKind: 'overcharged' | 'cryo' | undefined = isElite
-      ? wave % 2 === 0
-        ? 'cryo'
-        : 'overcharged'
+    const eliteKind: 'overcharged' | 'cryo' | 'volatile' | undefined = isElite
+      ? wave % 3 === 0
+        ? 'volatile'
+        : wave % 2 === 0
+          ? 'cryo'
+          : 'overcharged'
       : undefined;
 
     spawns.push({
