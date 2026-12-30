@@ -21,6 +21,8 @@
     "src/gameplay/Unlocks.ts",
     "src/gameplay/Persistence.ts",
     "src/gameplay/Entities.ts",
+    "src/ai/EnemyAI.ts",
+    "src/ai/KestrelBotAI.ts",
     "tests/**/*.ts"
   ]
 }

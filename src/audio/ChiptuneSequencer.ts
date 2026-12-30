@@ -149,14 +149,18 @@ export class ChiptuneSequencer {
 
   private playHat(time: number, gainPeak: number): void {
     const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
     const g = this.ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(4800, time);
-    g.gain.setValueAtTime(gainPeak, time);
-    g.gain.exponentialRampToValueAtTime(0.0001, time + 0.028);
-    osc.connect(g);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(6200, time);
+    filter.type = 'highpass';
+    filter.frequency.value = 3400;
+    g.gain.setValueAtTime(gainPeak * 0.85, time);
+    g.gain.exponentialRampToValueAtTime(0.0001, time + 0.032);
+    osc.connect(filter);
+    filter.connect(g);
     g.connect(this.destination);
     osc.start(time);
-    osc.stop(time + 0.035);
+    osc.stop(time + 0.04);
   }
 }

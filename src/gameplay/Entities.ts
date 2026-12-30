@@ -72,6 +72,7 @@ export interface BotEntity {
   stateTimer: number;
   fireCooldown: number;
   interceptCooldown: number;
+  siphonCooldown?: number;
   disabledTimer: number;
   targetEnemyId: string | null;
   calloutProjId: string | null;
@@ -201,6 +202,7 @@ export interface ProjectileEntity {
   radius: number;
   damage: number;
   owner: 'player' | 'enemy' | 'boss' | 'bot';
+  ownerPlayerId?: number;
   sourceEnemyId?: string;
   life: number;
   maxLife: number;

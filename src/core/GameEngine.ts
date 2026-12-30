@@ -189,6 +189,7 @@ export class GameEngine {
 
   private worldTimeScale = 1.0;
   private hitstopTimer = 0;
+  private endLockoutTimer = 0;
   private flashAlpha = 0;
   private aberrationPulse = 0;
   private flareWash = 0;
@@ -559,7 +560,14 @@ export class GameEngine {
     this.mods = computeUpgradeModifiers({});
     this.worldTimeScale = 1.0;
     this.hitstopTimer = 0;
+    this.endLockoutTimer = 0;
     this.flashAlpha = 0;
+    this.aberrationPulse = 0;
+    this.flareWash = 0;
+    this.shieldPulseTimers = [0, 0];
+    this.footstepTimers = [0, 0];
+    this.walkPhases = [0, 0];
+    this.cameraRig.clearCinematics();
     this.tutorialStatus = { moved: false, dashed: false, struck: false, deflected: false };
 
     this.cameraRig.setVictoryOrbit(false);
@@ -974,7 +982,8 @@ export class GameEngine {
     this.lastRafTime = now;
     const realDt = Math.min(WORLD_CONSTANTS.FIXED_DT_CAP, Math.max(0.001, rawDt));
 
-    this.input.tickBuffers(realDt);
+    this.input.tickBuffers(realDt, this.persistence.state.coopMode === '2P_COOP');
+    this.endLockoutTimer = Math.max(0, this.endLockoutTimer - realDt);
     this.handleGlobalKeys();
 
     if (this.sm.state === 'TITLE') {
@@ -984,7 +993,7 @@ export class GameEngine {
     } else if (this.sm.state === 'PAUSED' || this.sm.state === 'UPGRADE' || this.sm.state === 'SECTOR_CLEAR') {
       this.audio.update(realDt, 0.12, 0, false);
     } else {
-      this.updateAmbientParticles(realDt * 0.35);
+      this.atmosphere.update(realDt * 0.35, realDt, this.cameraRig.focus.x, this.cameraRig.focus.z);
       this.updateParticlesAndFx(realDt * 0.45);
       this.audio.update(realDt, 0.1, 0, false);
     }
@@ -1034,7 +1043,10 @@ export class GameEngine {
       motionBlurX: mb.x,
       motionBlurY: mb.y,
       motionBlurStrength: this.sm.state === 'PLAYING' ? motionStrength : 0,
-      letterbox: this.sm.state === 'TITLE' ? 0 : this.cameraRig.letterboxAmount,
+      letterbox:
+        this.sm.state === 'TITLE' || this.sm.state === 'PAUSED'
+          ? 0
+          : this.cameraRig.letterboxAmount,
     });
     this.motionGraphics.update(realDt, this.worldTimeScale, this.sm.state === 'PLAYING', this.theme.index >= 3);
 
@@ -1081,7 +1093,7 @@ export class GameEngine {
       }
     }
     if (this.input.consumeRestart()) {
-      if (this.sm.state === 'GAMEOVER' || this.sm.state === 'VICTORY') {
+      if ((this.sm.state === 'GAMEOVER' || this.sm.state === 'VICTORY') && this.endLockoutTimer <= 0) {
         this.startNewRun();
       }
     }
@@ -1195,9 +1207,11 @@ export class GameEngine {
       this.aimReticle.visible = false;
     }
 
-    // Subtle breathing cloud-gobo sun intensity modulation
-    const gobo = 0.94 + Math.sin(this.elapsedSeconds * 0.32) * 0.06;
-    this.sunLight.intensity = this.theme.sunIntensity * (this.theme.index <= 1 ? 0.85 : 1.05) * gobo;
+    // Subtle breathing cloud-gobo sun intensity modulation (never overrides Volkov Blackout Phase 3!)
+    if (!(this.boss?.id === 'director_volkov' && this.boss.blackoutActive)) {
+      const gobo = 0.94 + Math.sin(this.elapsedSeconds * 0.32) * 0.06;
+      this.sunLight.intensity = this.theme.sunIntensity * (this.theme.index <= 1 ? 0.85 : 1.05) * gobo;
+    }
 
     // Velocity-based camera micro-banking roll on dashes & yaw neutrality during combat
     const p0 = this.players[0];
@@ -1276,26 +1290,16 @@ export class GameEngine {
         obstacles: activeObstacles,
         spawnProjectile: (opts) => this.spawnProjectile(opts),
         onMeleeHit: (pl, dmg, fx, fz) => this.damagePlayer(pl, dmg, fx, fz, 1),
+        onWallSlam: (slammed, nx, nz) => {
+          this.damageEnemy(slammed, 18, false, this.players[0]);
+          this.spawnFloatingLabel(slammed.x, 2.55, slammed.z, 'SLAM 18', '#fbbf24');
+          this.spawnParticles(slammed.x, 0.8, slammed.z, 0xfbbf24, 12, 'spark');
+          this.cameraRig.addShake(0.32, -nx, -nz);
+          this.cameraRig.addZoomPunch(0.35);
+        },
         onTelegraphTick: () => this.audio.playTelegraphTick(),
         onFireSfx: (kind) => this.audio.playEnemyFire(kind),
       });
-
-      // Wall-slam bonus damage when shoved hard into cover/walls!
-      const speed = Math.hypot(e.vx, e.vz);
-      if (e.staggerTimer > 0 && speed > 7.2 && e.wallSlamCooldown <= 0) {
-        for (const obs of activeObstacles) {
-          if (!obs.blocksMovement) continue;
-          const res = resolveCircleVsAABB(e.x, e.z, e.radius + 0.14, obs.x, obs.z, obs.w, obs.d);
-          if (res.collided) {
-            e.wallSlamCooldown = 0.45;
-            this.damageEnemy(e, 18, false, this.players[0]);
-            this.spawnFloatingLabel(e.x, 1.7, e.z, 'SLAM 18', '#fbbf24');
-            this.spawnParticles(e.x, 0.8, e.z, 0xfbbf24, 10, 'spark');
-            this.cameraRig.addShake(0.28, -res.normalX, -res.normalZ);
-            break;
-          }
-        }
-      }
 
       if (e.hp <= 0) {
         this.killEnemy(e, i, this.players[0], false);
@@ -1366,7 +1370,7 @@ export class GameEngine {
     this.updateHazards(dt);
     this.updateThermalVents(dt, realDt);
     this.updateParticlesAndFx(realDt);
-    this.updateAmbientParticles(dt + realDt * 0.15);
+    this.updateAmbientParticles(0);
 
     for (const d of this.radarDishes) {
       d.rotation.y += dt * 0.55;
@@ -1534,8 +1538,16 @@ export class GameEngine {
       this.checkPlayerDeflects(p, vane.guardArcMult, vane.deflectDamageMult * perkDeflectDmg);
     }
 
-    // Strike cleave (Resonance Vane kinetic slash!)
-    if ((input.strikePressed || (input.strikeHeld && p.strikeCooldown <= 0)) && p.strikeCooldown <= 0 && p.dashActiveTimer <= 0) {
+    // Strike cleave (Resonance Vane kinetic slash — fresh press cancels guard smoothly into counter-cleave!)
+    const canStrike =
+      (input.strikePressed || (input.strikeHeld && !p.guarding && p.strikeCooldown <= 0)) &&
+      p.strikeCooldown <= 0 &&
+      p.dashActiveTimer <= 0;
+    if (canStrike) {
+      if (input.strikePressed && p.guarding) {
+        p.guarding = false;
+        p.perfectWindowTimer = 0;
+      }
       this.triggerStrike(p, vane, false);
       if (vane.doubleCleave) {
         p.strikeFollowupTimer = 0.14;
@@ -1753,6 +1765,7 @@ export class GameEngine {
 
       proj.deflected = true;
       proj.owner = 'player';
+      proj.ownerPlayerId = p.id;
       proj.vx = res.reflectVx;
       proj.vz = res.reflectVz;
       proj.damage *= res.damageMultiplier;
@@ -1966,10 +1979,16 @@ export class GameEngine {
       this.spawnShockwave(this.boss.x, this.boss.z, 4.2, 0x34d399, 0.45);
     }
 
-    // Dam Gatekeeper Bruiser front armor reduction unless broken or flank!
-    if (this.boss.id === 'gatekeeper_twins' && this.boss.shieldBrokenTimer <= 0) {
+    // Dam Gatekeeper Bruiser front armor reduction / rear flank bonus (applies to reflected shots too!)
+    if (this.boss.id === 'gatekeeper_twins') {
       const fromAng = Math.atan2(fromZ - this.boss.z, fromX - this.boss.x);
-      if (Math.abs(angleDiff(fromAng, this.boss.facing)) < 1.15) {
+      const diff = Math.abs(angleDiff(fromAng, this.boss.facing));
+      if (diff > Math.PI * 0.58) {
+        mult = Math.max(mult, 1.85);
+        if (isPerfectReflect) {
+          this.spawnFloatingLabel(this.boss.x, 2.8, this.boss.z, 'REAR CRIT!', '#ffb347');
+        }
+      } else if (this.boss.shieldBrokenTimer <= 0 && diff < 1.15) {
         if (isPerfectReflect) {
           this.boss.shieldBrokenTimer = 4.6;
           this.boss.staggerTimer = 1.4;
@@ -2002,6 +2021,14 @@ export class GameEngine {
     if (!this.boss) return;
     this.boss.defeated = true;
     this.boss.active = false;
+    this.boss.clones.length = 0;
+    for (const [, cm] of this.bossCloneMeshes) {
+      this.fxGroup.remove(cm);
+      cm.geometry.dispose();
+      (cm.material as THREE.Material).dispose();
+    }
+    this.bossCloneMeshes.clear();
+    this.cameraRig.clearCinematics();
     this.addScore(1000 + this.sectorIndex * 450);
     this.audio.playExplosion();
     this.hitstopTimer = 0.08;
@@ -2072,6 +2099,8 @@ export class GameEngine {
 
   private finishRun(victory: boolean): void {
     this.sm.force(victory ? 'VICTORY' : 'GAMEOVER');
+    this.endLockoutTimer = 0.42;
+    this.cameraRig.clearCinematics();
     if (victory) {
       this.cameraRig.setVictoryOrbit(true);
       this.flareWash = 0.7;
@@ -2353,7 +2382,10 @@ export class GameEngine {
         for (const e of this.enemies) {
           if (e.roomIndex !== this.currentRoomIndex || e.hp <= 0) continue;
           if (Math.hypot(proj.x - e.x, proj.z - e.z) < e.radius + proj.radius) {
-            this.damageEnemy(e, proj.damage, proj.perfectDeflected, this.players[0]);
+            const creditPlayer =
+              (proj.ownerPlayerId !== undefined ? this.players[proj.ownerPlayerId] : null) ??
+              this.players[0];
+            this.damageEnemy(e, proj.damage, proj.perfectDeflected, creditPlayer);
             this.spawnParticles(proj.x, 0.8, proj.z, proj.color, 10, 'spark');
             if (proj.chainLeft > 0) {
               proj.chainLeft--;
@@ -2519,7 +2551,7 @@ export class GameEngine {
       if (e.roomIndex !== b.roomIndex || e.hp <= 0) continue;
       if (Math.hypot(e.x - b.x, e.z - b.z) <= radius + e.radius) {
         this.damageEnemy(e, b.kind === 'cryo' ? 42 : 68, false, this.players[0]);
-        e.staggerTimer = 0.75;
+        if (e.hp > 0) e.staggerTimer = 0.75;
       }
     }
     if (this.boss && this.boss.active && !this.boss.defeated && b.roomIndex === this.layout.bossArenaIndex) {
@@ -2571,6 +2603,7 @@ export class GameEngine {
           }
         } else if (p.onVentId === v.id) {
           p.ventProgress = 0;
+          p.onVentId = null;
         }
         if (Math.hypot(p.x - v.x, p.z - v.z) <= v.radius + 0.3) {
           p.onVentId = v.id;
@@ -2908,35 +2941,8 @@ export class GameEngine {
     this.floatingLabels.push({ el, x, y, z, life: 0.85, maxLife: 0.85 });
   }
 
-  private updateAmbientParticles(dt: number): void {
-    if (Math.random() < (this.theme.index === 0 ? 0.45 : 0.25) && this.particles.length < MAX_PARTICLES - 20) {
-      const f = this.cameraRig.focus;
-      const mat = new THREE.MeshBasicMaterial({
-        color: this.theme.ambientParticleColor,
-        transparent: true,
-        opacity: 0.72,
-      });
-      const mesh = new THREE.Mesh(this.sparkGeo, mat);
-      const isRising = this.theme.ambientParticleKind === 'steam' || this.theme.ambientParticleKind === 'ember';
-      const x = f.x + (Math.random() - 0.5) * 32;
-      const z = f.z + (Math.random() - 0.5) * 24;
-      const y = isRising ? 0.2 : 11;
-      mesh.position.set(x, y, z);
-      mesh.scale.setScalar(0.65 + Math.random() * 0.5);
-      this.fxGroup.add(mesh);
-      this.particles.push({
-        mesh,
-        vx: -0.9 + Math.random() * 0.6,
-        vy: isRising ? 1.8 + Math.random() * 1.4 : -2.6 - Math.random() * 1.2,
-        vz: 0.5 + Math.random() * 0.6,
-        life: 3.4,
-        maxLife: 3.4,
-        gravity: 0,
-        scale0: 0.75,
-        kind: 'ambient',
-      });
-    }
-    void dt;
+  private updateAmbientParticles(_dt: number): void {
+    // Legacy box particle emitter retired in favor of GPU THREE.Points AtmosphereSystem.
   }
 
   private updateParticlesAndFx(dt: number): void {

@@ -25,6 +25,7 @@ export function updateKestrelBot(bot: BotEntity, ctx: KestrelContext): void {
   bot.flashTimer = Math.max(0, bot.flashTimer - dt);
   bot.fireCooldown = Math.max(0, bot.fireCooldown - dt);
   bot.interceptCooldown = Math.max(0, bot.interceptCooldown - dt);
+  bot.siphonCooldown = Math.max(0, (bot.siphonCooldown ?? 0) - dt);
   bot.calloutProjId = null;
 
   // Disabled / recovery state
@@ -166,10 +167,10 @@ export function updateKestrelBot(bot: BotEntity, ctx: KestrelContext): void {
     bot.aimAngle = lerpAngle(bot.aimAngle, player.aimAngle, 1 - Math.exp(-5 * dt));
   }
 
-  // Siphon-Relay passive pulse eases bleed tension if player is bleeding
+  // Siphon-Relay passive pulse eases bleed tension independently of intercept cooldown
   if (behavior === 'siphon' && player.bleedStacks > 0) {
-    if (bot.stateTimer <= 0 && Math.hypot(player.x - bot.x, player.z - bot.z) < 4.5) {
-      bot.stateTimer = 6.5;
+    if ((bot.siphonCooldown ?? 0) <= 0 && Math.hypot(player.x - bot.x, player.z - bot.z) < 4.5) {
+      bot.siphonCooldown = 6.5;
       ctx.onSiphonPulse();
     }
   }

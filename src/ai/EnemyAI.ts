@@ -28,6 +28,7 @@ export interface EnemyAIContext {
     color?: number;
   }) => void;
   onMeleeHit: (player: PlayerEntity, damage: number, fromX: number, fromZ: number) => void;
+  onWallSlam?: (enemy: EnemyEntity, normalX: number, normalZ: number, impactSpeed: number) => void;
   onTelegraphTick: (x: number, z: number) => void;
   onFireSfx: (kind: 'bullet' | 'heavy' | 'rail' | 'spore') => void;
 }
@@ -114,13 +115,19 @@ export function updateEnemy(enemy: EnemyEntity, ctx: EnemyAIContext): void {
     enemy.vx *= Math.exp(-8 * dt);
     enemy.vz *= Math.exp(-8 * dt);
     if (!enemy.elevated) {
+      const impactSpeed = Math.hypot(enemy.vx, enemy.vz);
       for (const obs of obstacles) {
         if (!obs.blocksMovement) continue;
         const res = resolveCircleVsAABB(enemy.x, enemy.z, enemy.radius, obs.x, obs.z, obs.w, obs.d);
         if (res.collided) {
           enemy.x = res.x;
           enemy.z = res.z;
-          // Wall-slam bonus handled in GameEngine when velocity is high!
+          if (impactSpeed >= 6.5 && enemy.wallSlamCooldown <= 0) {
+            enemy.wallSlamCooldown = 0.45;
+            enemy.vx *= -0.25;
+            enemy.vz *= -0.25;
+            ctx.onWallSlam?.(enemy, res.normalX, res.normalZ, impactSpeed);
+          }
         }
       }
       clampEnemyToRoom(enemy, room);
@@ -208,8 +215,8 @@ export function updateEnemy(enemy: EnemyEntity, ctx: EnemyAIContext): void {
             moveX = (-dx / dist) * 1.8;
             moveZ = (-dz / dist) * 1.8;
           } else {
-            // Lateral strafe
-            const strafe = parseInt(enemy.id.slice(-1), 10) % 2 === 0 ? 1 : -1;
+            // Deterministic lateral strafe parity across all IDs
+            const strafe = enemy.id.charCodeAt(enemy.id.length - 1) % 2 === 0 ? 1 : -1;
             moveX = (-dz / dist) * 1.5 * strafe;
             moveZ = (dx / dist) * 1.5 * strafe;
           }
@@ -352,8 +359,16 @@ export function updateEnemy(enemy: EnemyEntity, ctx: EnemyAIContext): void {
           enemy.stateTimer -= dt;
           moveX = enemy.dashDirX * 10.5;
           moveZ = enemy.dashDirZ * 10.5;
-          if (dist < enemy.radius + WORLD_CONSTANTS.PLAYER_HURT_RADIUS + 0.25) {
-            ctx.onMeleeHit(target, 16 + ctx.sectorIndex * 1.5, enemy.x, enemy.z);
+          let hitPlayer = false;
+          for (const p of ctx.players) {
+            if (p.downed || p.hp <= 0) continue;
+            if (Math.hypot(p.x - enemy.x, p.z - enemy.z) < enemy.radius + WORLD_CONSTANTS.PLAYER_HURT_RADIUS + 0.25) {
+              ctx.onMeleeHit(p, 16 + ctx.sectorIndex * 1.5, enemy.x, enemy.z);
+              hitPlayer = true;
+              break;
+            }
+          }
+          if (hitPlayer) {
             enemy.state = 'recover';
             enemy.stateTimer = 0.55;
           } else if (enemy.stateTimer <= 0) {
@@ -417,11 +432,17 @@ export function updateEnemy(enemy: EnemyEntity, ctx: EnemyAIContext): void {
         enemy.facing = lerpAngle(enemy.facing, angleToTarget, 1 - Math.exp(-9 * dt));
         moveX = (dx / dist) * 4.2;
         moveZ = (dz / dist) * 4.2;
-        if (dist < enemy.radius + WORLD_CONSTANTS.PLAYER_HURT_RADIUS + 0.15) {
-          ctx.onMeleeHit(target, 11, enemy.x, enemy.z);
-          enemy.vx = (-dx / dist) * 7.5;
-          enemy.vz = (-dz / dist) * 7.5;
-          enemy.staggerTimer = 0.45;
+        for (const p of ctx.players) {
+          if (p.downed || p.hp <= 0) continue;
+          const pd = Math.hypot(p.x - enemy.x, p.z - enemy.z);
+          if (pd < enemy.radius + WORLD_CONSTANTS.PLAYER_HURT_RADIUS + 0.15) {
+            ctx.onMeleeHit(p, 11, enemy.x, enemy.z);
+            const inv = 1 / Math.max(0.01, pd);
+            enemy.vx = (enemy.x - p.x) * inv * 7.5;
+            enemy.vz = (enemy.z - p.z) * inv * 7.5;
+            enemy.staggerTimer = 0.45;
+            break;
+          }
         }
         break;
       }

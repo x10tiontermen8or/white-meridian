@@ -99,6 +99,8 @@ export class InputManager {
   }
 
   private handleKeyDown = (e: KeyboardEvent): void => {
+    const target = e.target as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
     this.fireGesture();
     const code = e.code;
 
@@ -235,7 +237,7 @@ export class InputManager {
     return false;
   }
 
-  tickBuffers(realDt: number): void {
+  tickBuffers(realDt: number, isCoop = false): void {
     this.p1DashBuf = Math.max(0, this.p1DashBuf - realDt);
     this.p1StrikeBuf = Math.max(0, this.p1StrikeBuf - realDt);
     this.p1DeflectBuf = Math.max(0, this.p1DeflectBuf - realDt);
@@ -245,10 +247,10 @@ export class InputManager {
     this.touch.dashBuffered = Math.max(0, this.touch.dashBuffered - realDt);
     this.touch.strikeBuffered = Math.max(0, this.touch.strikeBuffered - realDt);
     this.touch.deflectBuffered = Math.max(0, this.touch.deflectBuffered - realDt);
-    this.pollGamepads();
+    this.pollGamepads(isCoop);
   }
 
-  private pollGamepads(): void {
+  private pollGamepads(isCoop: boolean): void {
     const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
     const activePads = Array.from(pads).filter((p): p is Gamepad => p !== null && p.connected);
     const buf = WORLD_CONSTANTS.INPUT_BUFFER_SECONDS;
@@ -266,7 +268,8 @@ export class InputManager {
         this.restartRequested = true;
       }
 
-      const isP2Pad = activePads.length >= 2 && idx === 1;
+      // Single gamepad in 2P co-op binds both stick AND buttons cleanly to P2!
+      const isP2Pad = isCoop && (activePads.length >= 2 ? idx === 1 : idx === 0);
       if (isP2Pad) {
         if (just(0)) this.p2DashBuf = buf;
         if (just(2) || just(5) || just(7)) this.p2StrikeBuf = buf;

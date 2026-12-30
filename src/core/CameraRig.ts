@@ -125,6 +125,15 @@ export class CameraRig {
     }
   }
 
+  clearCinematics(): void {
+    this.bossRevealTimer = 0;
+    this.introTimer = 0;
+    this.currentElevBoost = 0;
+    this.zoomPunch = 0;
+    this.targetRoll = 0;
+    this.currentRoll = 0;
+  }
+
   setVictoryOrbit(active: boolean): void {
     this.victoryOrbitActive = active;
     if (!active) {

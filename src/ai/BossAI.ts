@@ -526,9 +526,13 @@ function updateMimicHost(boss: BossEntity, target: PlayerEntity, ctx: BossAICont
       boss.z += boss.vz * dt;
       boss.vx *= Math.exp(-2.8 * dt);
       boss.vz *= Math.exp(-2.8 * dt);
-      if (dist < boss.radius + 0.72) {
-        ctx.onPlayerMeleeHit(target, 20, boss.x, boss.z);
-        boss.stateTimer = 0;
+      for (const p of ctx.players) {
+        if (p.downed || p.hp <= 0) continue;
+        if (Math.hypot(p.x - boss.x, p.z - boss.z) < boss.radius + 0.72) {
+          ctx.onPlayerMeleeHit(p, 20, boss.x, boss.z);
+          boss.stateTimer = 0;
+          break;
+        }
       }
     }
     if (boss.stateTimer <= 0) {
