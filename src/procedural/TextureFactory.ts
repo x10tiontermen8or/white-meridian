@@ -558,24 +558,52 @@ export class TextureFactory {
     oil.addColorStop(1, 'rgba(20, 24, 30, 0)');
     ctx.fillStyle = oil;
     ctx.fillRect(96, 136, 72, 72);
-    // Faint dark edge-AO framing entire room perimeter floor line!
-    const topAo = ctx.createLinearGradient(0, 0, 0, 32);
-    topAo.addColorStop(0, 'rgba(18, 28, 42, 0.24)');
+    // Deeper cool-slate wall-base AO & soft corner pockets where walls nestle into snow!
+    const aoEdge = sectorIndex === 0 ? 'rgba(20, 34, 56, 0.36)' : 'rgba(12, 20, 34, 0.34)';
+    const aoCorner = sectorIndex === 0 ? 'rgba(16, 30, 52, 0.42)' : 'rgba(10, 16, 28, 0.40)';
+    const topAo = ctx.createLinearGradient(0, 0, 0, 48);
+    topAo.addColorStop(0, aoEdge);
     topAo.addColorStop(1, 'rgba(18, 28, 42, 0)');
-    ctx.fillStyle = topAo; ctx.fillRect(0, 0, 512, 32);
-    const botAo = ctx.createLinearGradient(0, 512, 0, 480);
-    botAo.addColorStop(0, 'rgba(18, 28, 42, 0.24)');
+    ctx.fillStyle = topAo; ctx.fillRect(0, 0, 512, 48);
+    const botAo = ctx.createLinearGradient(0, 512, 0, 464);
+    botAo.addColorStop(0, aoEdge);
     botAo.addColorStop(1, 'rgba(18, 28, 42, 0)');
-    ctx.fillStyle = botAo; ctx.fillRect(0, 480, 512, 32);
-    const lAo = ctx.createLinearGradient(0, 0, 32, 0);
-    lAo.addColorStop(0, 'rgba(18, 28, 42, 0.24)');
+    ctx.fillStyle = botAo; ctx.fillRect(0, 464, 512, 48);
+    const lAo = ctx.createLinearGradient(0, 0, 48, 0);
+    lAo.addColorStop(0, aoEdge);
     lAo.addColorStop(1, 'rgba(18, 28, 42, 0)');
-    ctx.fillStyle = lAo; ctx.fillRect(0, 0, 32, 512);
-    const rAo = ctx.createLinearGradient(512, 0, 480, 0);
-    rAo.addColorStop(0, 'rgba(18, 28, 42, 0.24)');
+    ctx.fillStyle = lAo; ctx.fillRect(0, 0, 48, 512);
+    const rAo = ctx.createLinearGradient(512, 0, 464, 0);
+    rAo.addColorStop(0, aoEdge);
     rAo.addColorStop(1, 'rgba(18, 28, 42, 0)');
-    ctx.fillStyle = rAo; ctx.fillRect(480, 0, 32, 512);
+    ctx.fillStyle = rAo; ctx.fillRect(464, 0, 48, 512);
+    for (const [cx, cy] of [[0, 0], [512, 0], [0, 512], [512, 512]]) {
+      const cGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, 118);
+      cGrad.addColorStop(0, aoCorner);
+      cGrad.addColorStop(0.55, sectorIndex === 0 ? 'rgba(20, 34, 56, 0.14)' : 'rgba(12, 20, 34, 0.14)');
+      cGrad.addColorStop(1, 'rgba(18, 28, 42, 0)');
+      ctx.fillStyle = cGrad;
+      ctx.fillRect(Math.max(0, cx - 120), Math.max(0, cy - 120), 120, 120);
+    }
 
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return this.track(tex);
+  }
+
+  /** Soft cool-slate ambient occlusion gradient strip for wall/snow & prop plinth bases. */
+  createWallBaseAoTexture(): THREE.CanvasTexture {
+    const [c, ctx] = makeCanvas(64);
+    ctx.clearRect(0, 0, 64, 64);
+    const g = ctx.createLinearGradient(0, 0, 0, 64);
+    g.addColorStop(0, 'rgba(20, 34, 56, 0.0)');
+    g.addColorStop(0.28, 'rgba(20, 34, 56, 0.34)');
+    g.addColorStop(0.5, 'rgba(14, 26, 46, 0.56)');
+    g.addColorStop(0.72, 'rgba(20, 34, 56, 0.34)');
+    g.addColorStop(1, 'rgba(20, 34, 56, 0.0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;

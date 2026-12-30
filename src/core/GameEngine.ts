@@ -1247,11 +1247,11 @@ export class GameEngine {
     this.scene.environmentIntensity = theme.index >= 3 ? 0.78 : theme.index === 2 ? 0.56 : 0.28;
     this.hemiLight.color.setHex(theme.hemiSky);
     this.hemiLight.groundColor.setHex(theme.hemiGround);
-    this.hemiLight.intensity = theme.hemiIntensity * (theme.index <= 1 ? 0.72 : 1.0);
+    this.hemiLight.intensity = theme.hemiIntensity * (theme.index <= 1 ? 0.76 : 0.92);
     this.sunLight.color.setHex(theme.sunColor);
-    this.sunLight.intensity = theme.sunIntensity * (theme.index <= 1 ? 0.85 : 1.05);
+    this.sunLight.intensity = theme.sunIntensity * (theme.index <= 1 ? 1.0 : 1.08);
     this.fillLight.color.setHex(theme.fillColor);
-    this.fillLight.intensity = theme.fillIntensity * (theme.index >= 2 ? 1.05 : 0.78);
+    this.fillLight.intensity = theme.fillIntensity * (theme.index >= 2 ? 1.08 : 0.9);
     this.flareLight.intensity = 0;
     this.muzzleLight.intensity = 0;
     this.bossAuraLight.intensity = 0;
@@ -2653,7 +2653,7 @@ export class GameEngine {
       p.dashDirX = moveLen > 0.15 ? p.lastMoveDirX : Math.cos(p.aimAngle);
       p.dashDirZ = moveLen > 0.15 ? p.lastMoveDirZ : Math.sin(p.aimAngle);
       p.actionImpulse = 1.0;
-      p.squash = 1.32;
+      p.squash = 1.44;
       this.audio.playDash();
       this.spawnDecal(p.x, p.z, 0.55, 'skid', Math.atan2(p.dashDirZ, p.dashDirX));
       if (this.mods.synergies.has('resonant_wake')) {
@@ -2871,12 +2871,12 @@ export class GameEngine {
   ): void {
     this.tutorialStatus.struck = true;
     p.strikeCooldown = isFollowup ? 0.22 : vane.doubleCleave ? 0.34 : 0.28;
-    p.strikeTimer = 0.16;
+    p.strikeTimer = 0.21;
     p.strikeSwingDir = -p.strikeSwingDir;
     p.strikeComboStep = (p.strikeComboStep + 1) % 3;
     const isFinisher = !isFollowup && p.strikeComboStep === 2;
     p.actionImpulse = 1.0;
-    p.squash = isFinisher ? 1.32 : 1.24;
+    p.squash = isFinisher ? 1.42 : 1.34;
     this.audio.playStrike(p.strikeComboStep);
 
     // Subtle forward lunge feel
@@ -4720,7 +4720,7 @@ export class GameEngine {
       guarding: p.guarding,
       perfectWindow: p.perfectWindowTimer > 0,
       strikeTimer: p.strikeTimer,
-      strikeDuration: 0.16,
+      strikeDuration: 0.21,
       strikeSwingDir: p.strikeSwingDir,
       strikeComboStep: p.strikeComboStep,
       nearCover: Boolean(p.nearCover),
@@ -4781,7 +4781,7 @@ export class GameEngine {
 
     // Kinetic crescent slash GLSL shader uniforms!
     rig.slashMat.uniforms.uTime.value = uTimeVal;
-    rig.slashMat.uniforms.uProgress.value = p.strikeTimer > 0 ? clamp(1 - p.strikeTimer / 0.16, 0.01, 0.99) : 0;
+    rig.slashMat.uniforms.uProgress.value = p.strikeTimer > 0 ? clamp(1 - p.strikeTimer / 0.21, 0.01, 0.99) : 0;
     rig.slashMat.uniforms.uDir.value = p.strikeSwingDir;
 
     // GPU Diegetic ground ring (anti-aliased HP arc + bleed pulse + aim chevron!)

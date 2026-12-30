@@ -26,26 +26,28 @@ const SLASH_FRAG = /* glsl */ `
   void main() {
     vec2 p = vUv * 2.0 - 1.0;
     float r = length(p);
-    float ring = smoothstep(0.36, 0.56, r) * (1.0 - smoothstep(0.84, 1.0, r));
+    float ring = smoothstep(0.30, 0.50, r) * (1.0 - smoothstep(0.86, 1.0, r));
     if (ring < 0.01) discard;
 
     float ang = atan(p.y, p.x);
-    float arcHalf = 1.15;
+    float arcHalf = 1.24;
     float normA = (ang / arcHalf) * 0.5 + 0.5;
     if (normA < 0.0 || normA > 1.0) discard;
 
+    // Fast whip out of anticipation -> lingering follow-through ribbon (~30% punchier arc!)
+    float easedProg = pow(max(0.0, uProgress), 0.72);
     float sweep = uSwingDir > 0.0 ? normA : (1.0 - normA);
-    float head = uProgress * 1.22;
+    float head = easedProg * 1.28;
     float trail = max(0.0, head - sweep);
-    float mask = smoothstep(0.0, 0.07, head - sweep) * exp(-trail * 3.2);
-    float fade = 1.0 - smoothstep(0.55, 1.0, uProgress);
-    float lead = exp(-trail * 18.0) * smoothstep(0.0, 0.05, head - sweep);
+    float mask = smoothstep(0.0, 0.06, head - sweep) * exp(-trail * 2.65);
+    float fade = 1.0 - smoothstep(0.58, 1.0, uProgress);
+    float lead = exp(-trail * 16.0) * smoothstep(0.0, 0.04, head - sweep);
 
-    vec3 col = mix(uColorEdge, uColorCore, exp(-trail * 5.0));
-    col = mix(col, vec3(1.0, 0.99, 0.92), lead * 0.78);
-    float alpha = ring * mask * fade * 0.94;
+    vec3 col = mix(uColorEdge, uColorCore, exp(-trail * 4.4));
+    col = mix(col, vec3(1.0, 0.99, 0.92), lead * 0.9);
+    float alpha = ring * mask * fade * 0.96;
     if (alpha < 0.01) discard;
-    gl_FragColor = vec4(col * 1.45, alpha);
+    gl_FragColor = vec4(col * 1.55, alpha);
   }
 `;
 
@@ -109,12 +111,12 @@ export class WeaponSlashFX {
     (u.uColorCore.value as THREE.Color).setHex(core);
     (u.uColorEdge.value as THREE.Color).setHex(edge);
 
-    const scale = radius * (isFinisher ? 1.78 : 1.54);
+    const scale = radius * (isFinisher ? 1.92 : 1.66);
     slot.mesh.position.set(x, 0.86, z);
     slot.mesh.rotation.y = -aimAngle;
     slot.mesh.scale.set(scale, 1, scale);
     slot.mesh.visible = true;
-    slot.maxLife = isFinisher ? 0.28 : 0.2;
+    slot.maxLife = isFinisher ? 0.36 : 0.26;
     slot.life = slot.maxLife;
     slot.active = true;
   }

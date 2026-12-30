@@ -157,12 +157,14 @@ export interface BossRig {
 export class MeshFactory {
   private texFactory: TextureFactory;
   private shadowTex: THREE.CanvasTexture;
+  private wallAoTex: THREE.CanvasTexture;
   private geometries: THREE.BufferGeometry[] = [];
   private materials: THREE.Material[] = [];
 
   constructor(texFactory: TextureFactory) {
     this.texFactory = texFactory;
     this.shadowTex = texFactory.createSoftShadowTexture();
+    this.wallAoTex = texFactory.createWallBaseAoTexture();
   }
 
   private g<T extends THREE.BufferGeometry>(geo: T): T {
@@ -183,7 +185,7 @@ export class MeshFactory {
   }
 
   createContactShadow(radius: number, opacity = 0.48): THREE.Mesh {
-    const geo = this.g(new THREE.PlaneGeometry(radius * 2.5, radius * 2.5));
+    const geo = this.g(new THREE.PlaneGeometry(radius * 2.85, radius * 2.85));
     geo.rotateX(-Math.PI / 2);
     const mat = this.m(
       new THREE.MeshBasicMaterial({
@@ -658,9 +660,27 @@ export class MeshFactory {
         louver.position.y = 0.42;
         g.add(louver);
       }
+
+      // Soft cool-slate ambient occlusion crease strip where walls meet snow/floor (batched into 1 DC!)
+      const aoAlong = (longX ? obs.w : obs.d) + 0.55;
+      const aoAcross = (longX ? obs.d : obs.w) + 1.65;
+      const aoGeo = this.g(new THREE.PlaneGeometry(aoAlong, aoAcross));
+      aoGeo.rotateX(-Math.PI / 2);
+      if (!longX) aoGeo.rotateY(Math.PI / 2);
+      const aoMat = this.m(
+        new THREE.MeshBasicMaterial({
+          map: this.wallAoTex,
+          transparent: true,
+          opacity: theme.index <= 1 ? 0.72 : 0.62,
+          depthWrite: false,
+        })
+      );
+      const aoStrip = new THREE.Mesh(aoGeo, aoMat);
+      aoStrip.position.y = 0.029;
+      g.add(aoStrip);
     } else if (obs.kind === 'snowcat') {
       // Multi-part handcrafted alpine tracked Snowcat: bogie rollers, hydraulic plow, tinted glass + dash glow, beacon!
-      g.add(this.createContactShadow(obs.w * 0.62, 0.52));
+      g.add(this.createContactShadow(obs.w * 0.68, 0.58));
       const orangeBody = this.m(new THREE.MeshStandardMaterial({ color: 0xd46a38, roughness: 0.48, metalness: 0.18 }));
       const darkSteel = this.m(new THREE.MeshStandardMaterial({ color: 0x283240, roughness: 0.58, metalness: 0.55 }));
       const chassisGeo = this.g(makeChamferedBoxGeometry(obs.w * 0.9, obs.h * 0.56, obs.d * 0.76, 0.08, 0.15));
@@ -748,7 +768,7 @@ export class MeshFactory {
       }
     } else if (obs.kind === 'cabin') {
       // Multi-part handcrafted alpine timber cabin: stone plinth, log walls, thick uneven snow gable, icicles, awning, cable box & VHF dish!
-      g.add(this.createContactShadow(obs.w * 0.68, 0.46));
+      g.add(this.createContactShadow(obs.w * 0.74, 0.56));
       const stoneMat = this.m(new THREE.MeshStandardMaterial({ color: 0x525e6e, roughness: 0.92 }));
       const stoneBase = new THREE.Mesh(this.g(makeChamferedBoxGeometry(obs.w + 0.24, 0.28, obs.d + 0.24, 0.04, 0.08)), stoneMat);
       stoneBase.receiveShadow = true;
@@ -914,7 +934,7 @@ export class MeshFactory {
       const boxMat = obs.kind === 'crate'
         ? this.m(new THREE.MeshStandardMaterial({ color: paletteHex, roughness: 0.82, metalness: 0.08 }))
         : coverMat;
-      g.add(this.createContactShadow(Math.max(obs.w, obs.d) * 0.62, 0.44));
+      g.add(this.createContactShadow(Math.max(obs.w, obs.d) * 0.66, 0.54));
       const pallet = new THREE.Mesh(
         this.g(new THREE.BoxGeometry(obs.w + 0.12, 0.1, obs.d + 0.12)),
         this.m(new THREE.MeshStandardMaterial({ color: 0x4b3b2e, roughness: 0.92 }))
@@ -1125,14 +1145,14 @@ export class MeshFactory {
     g.rotation.y = prop.rotY;
     g.scale.setScalar(prop.scale);
 
-    // Grounding soft contact pad beneath every exterior diorama prop so nothing floats in fog!
-    const padGeo = this.g(new THREE.CircleGeometry(prop.kind === 'pine' ? 1.25 : 0.85, 16));
+    // Grounding soft cool-slate contact AO beneath every exterior diorama prop so nothing floats in snow/fog!
+    const padGeo = this.g(new THREE.CircleGeometry(prop.kind === 'pine' ? 1.55 : 1.05, 16));
     padGeo.rotateX(-Math.PI / 2);
     const padMat = this.m(
       new THREE.MeshBasicMaterial({
-        color: theme.index >= 3 ? 0x020617 : 0x334155,
+        color: theme.index >= 3 ? 0x020617 : 0x22364f,
         transparent: true,
-        opacity: theme.index >= 3 ? 0.36 : 0.16,
+        opacity: theme.index >= 3 ? 0.42 : 0.28,
         depthWrite: false,
       })
     );
