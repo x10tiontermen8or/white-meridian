@@ -19,6 +19,18 @@ describe('Wave 89-91 Exterior Prop Clearance', () => {
             }
           }
         }
+        for (let i = 0; i < layout.props.length; i++) {
+          for (let j = i + 1; j < layout.props.length; j++) {
+            const d = Math.hypot(
+              layout.props[i].x - layout.props[j].x,
+              layout.props[i].z - layout.props[j].z
+            );
+            assert.ok(
+              d >= 2.8,
+              `props overlapped on seed ${s} sec ${sec}: dist=${d.toFixed(2)}`
+            );
+          }
+        }
       }
     }
   });

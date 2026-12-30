@@ -18,7 +18,7 @@ export class VerletScarf {
   public readonly mesh: THREE.Mesh;
   private nodes: VerletScarfNode[] = [];
   private segCount = 8;
-  private segLen = 0.15;
+  private segLen = 0.125;
   private geo: THREE.PlaneGeometry;
   private mat: THREE.MeshStandardMaterial;
   private flutterTime = 0;

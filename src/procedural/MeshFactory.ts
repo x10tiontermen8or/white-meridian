@@ -573,7 +573,26 @@ export class MeshFactory {
       hl1.position.set(obs.w * 0.47, 0.66, -obs.d * 0.22);
       const hl2 = new THREE.Mesh(hlGeo, lampMat);
       hl2.position.set(obs.w * 0.47, 0.66, obs.d * 0.22);
-      g.add(hl1, hl2);
+      // Front safety snow-plow blade, roof rack & twin rear amber tail-lights!
+      const plow = new THREE.Mesh(
+        this.g(makeChamferedBoxGeometry(0.18, 0.42, obs.d * 0.88, 0.03, 0.06)),
+        this.m(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.42, metalness: 0.35 }))
+      );
+      plow.position.set(obs.w * 0.56, 0.2, 0);
+      plow.rotation.z = -0.22;
+      plow.castShadow = true;
+      const rack = new THREE.Mesh(
+        this.g(new THREE.BoxGeometry(obs.w * 0.34, 0.08, obs.d * 0.5)),
+        this.m(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.5 }))
+      );
+      rack.position.set(-obs.w * 0.12, 1.46, 0);
+      const tailMat = this.m(new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      const tlGeo = this.g(new THREE.BoxGeometry(0.06, 0.11, 0.16));
+      const tl1 = new THREE.Mesh(tlGeo, tailMat);
+      tl1.position.set(-obs.w * 0.47, 0.62, -obs.d * 0.22);
+      const tl2 = new THREE.Mesh(tlGeo, tailMat);
+      tl2.position.set(-obs.w * 0.47, 0.62, obs.d * 0.22);
+      g.add(hl1, hl2, plow, rack, tl1, tl2);
 
       const beaconMat = this.m(new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
       const beacon = new THREE.Mesh(this.g(new THREE.CylinderGeometry(0.11, 0.12, 0.14, 10)), beaconMat);
@@ -630,12 +649,23 @@ export class MeshFactory {
       g.add(chim);
 
       const glowWinMat = this.m(new THREE.MeshBasicMaterial({ color: 0xffd27d }));
+      const frameMat = this.m(new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.85 }));
       const winGeo = this.g(new THREE.PlaneGeometry(0.62, 0.42));
       const win = new THREE.Mesh(winGeo, glowWinMat);
-      win.position.set(0.38, obs.h * 0.52, obs.d * 0.5 + 0.02);
+      win.position.set(0.46, obs.h * 0.56, obs.d * 0.5 + 0.02);
       const win2 = new THREE.Mesh(winGeo, glowWinMat);
-      win2.position.set(-0.46, obs.h * 0.52, obs.d * 0.5 + 0.02);
-      g.add(win, win2);
+      win2.position.set(-0.52, obs.h * 0.56, obs.d * 0.5 + 0.02);
+      // Recessed timber cabin door + tiny front snow porch step + window mullions!
+      const doorMesh = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.48, 0.86, 0.08)), frameMat);
+      doorMesh.position.set(-0.02, 0.43, obs.d * 0.5 + 0.01);
+      const stepMesh = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.72, 0.12, 0.34)), frameMat);
+      stepMesh.position.set(-0.02, 0.06, obs.d * 0.5 + 0.17);
+      const mGeo = this.g(new THREE.BoxGeometry(0.05, 0.44, 0.03));
+      const m1 = new THREE.Mesh(mGeo, frameMat);
+      m1.position.set(0.46, obs.h * 0.56, obs.d * 0.5 + 0.03);
+      const m2 = new THREE.Mesh(mGeo, frameMat);
+      m2.position.set(-0.52, obs.h * 0.56, obs.d * 0.5 + 0.03);
+      g.add(win, win2, doorMesh, stepMesh, m1, m2);
 
       // Tiny roof radar dish accent
       const mast = new THREE.Group();
@@ -1976,9 +2006,19 @@ export class MeshFactory {
       dish = new THREE.Mesh(dishGeo, darkMat);
       dish.position.set(-0.22, 1.58, 0);
       dish.rotation.x = 0.55;
-      const dishTip = new THREE.Mesh(this.g(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 6)), coreMat);
-      dishTip.position.set(0, 0.32, 0);
-      dish.add(dishTip);
+      // Pale-slate interior radar bowl + orange safety rim so dish reads crisply overhead!
+      const dishFace = new THREE.Mesh(
+        this.g(new THREE.CircleGeometry(0.84, 18)),
+        this.m(new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.42, metalness: 0.3 }))
+      );
+      dishFace.rotation.x = -Math.PI / 2;
+      dishFace.position.y = 0.178;
+      const dishRim = new THREE.Mesh(this.g(new THREE.TorusGeometry(0.91, 0.055, 6, 20)), primaryMat);
+      dishRim.rotation.x = Math.PI / 2;
+      dishRim.position.y = 0.17;
+      const dishTip = new THREE.Mesh(this.g(new THREE.CylinderGeometry(0.05, 0.05, 0.72, 6)), coreMat);
+      dishTip.position.set(0, 0.36, 0);
+      dish.add(dishFace, dishRim, dishTip);
       turret.add(dish);
       body.add(turret);
     } else if (bossId === 'mimic_host') {

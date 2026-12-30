@@ -1902,8 +1902,8 @@ export class GameEngine {
 
     if (this.bot && this.botRig) {
       this.bot.hoverPhase += realDt * 3.2;
-      this.bot.x = Math.cos(this.titleTime * 0.9) * 2.1;
-      this.bot.z = this.players[0].z - 0.6 + Math.sin(this.titleTime * 0.9) * 1.2;
+      this.bot.x = this.players[0].x + 2.05 + Math.cos(this.titleTime * 0.7) * 0.38;
+      this.bot.z = this.players[0].z - 0.55 + Math.sin(this.titleTime * 0.85) * 0.42;
       this.botRig.root.position.set(this.bot.x, 0, this.bot.z);
       this.botRig.cube.position.y = 1.45 + Math.sin(this.bot.hoverPhase) * 0.16;
       this.botRig.cube.rotation.y = this.titleTime * 0.8;

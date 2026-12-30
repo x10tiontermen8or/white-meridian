@@ -669,9 +669,28 @@ export function generateSectorLayout(runSeed: number, sectorIndex: number): Sect
     const halfD = room.depth * 0.5;
     const propCount = room.kind === 'boss' ? 14 : 10;
     for (let p = 0; p < propCount; p++) {
-      const side = p % 2 === 0 ? -1 : 1;
-      const px = room.centerX + side * (halfW + rng.range(3.2, 7.0));
-      const pz = room.centerZ + rng.range(-halfD - 1.5, halfD + 1.5);
+      let px = 0;
+      let pz = 0;
+      let placed = false;
+      for (let attempt = 0; attempt < 14; attempt++) {
+        const side = (p + attempt) % 2 === 0 ? -1 : 1;
+        const cx = room.centerX + side * (halfW + rng.range(3.2, 7.2));
+        const cz = room.centerZ + rng.range(-halfD - 1.8, halfD + 1.8);
+        let overlaps = false;
+        for (const ex of props) {
+          if (Math.hypot(ex.x - cx, ex.z - cz) < 2.85) {
+            overlaps = true;
+            break;
+          }
+        }
+        if (!overlaps) {
+          px = cx;
+          pz = cz;
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) continue;
       let kind: PropDef['kind'] = 'pine';
       if (sectorIndex === 0) kind = rng.pick(['pine', 'pine', 'pine', 'radar_dish', 'antenna', 'crate_stack']);
       else if (sectorIndex === 1) kind = rng.pick(['crt', 'pipe', 'spore_cluster', 'lamp']);
