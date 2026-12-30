@@ -67,10 +67,10 @@ describe('Character Development, Lore & Ranks', () => {
   });
 });
 
-describe('Expanded 12 Upgrades & 6 Synergies', () => {
-  it('activates all 6 synergy evolutions and computes new modifier fields', () => {
-    assert.equal(UPGRADE_POOL.length, 12);
-    assert.equal(SYNERGY_EVOLUTIONS.length, 6);
+describe('Expanded 16 Upgrades & 8 Synergies', () => {
+  it('activates all 8 synergy evolutions and computes new modifier fields', () => {
+    assert.equal(UPGRADE_POOL.length, 16);
+    assert.equal(SYNERGY_EVOLUTIONS.length, 8);
     const stacks = {
       vanguard_brace: 1,
       overclocked_bevel: 1,
@@ -78,15 +78,25 @@ describe('Expanded 12 Upgrades & 6 Synergies', () => {
       phase_surge: 1,
       static_harpoon: 2,
       broadcast_jammer: 1,
+      counter_spring: 1,
+      thermal_battery: 1,
+      ghost_stride: 1,
+      phase_siphon: 2,
     };
     const syns = getActiveSynergies(stacks).map((s) => s.id);
     assert.ok(syns.includes('iron_front'));
     assert.ok(syns.includes('nova_step'));
+    assert.ok(syns.includes('juggernaut'));
+    assert.ok(syns.includes('chrono_blade'));
     const mods = computeUpgradeModifiers(stacks);
     assert.ok(mods.guardDrainMult < 0.7);
     assert.equal(mods.staticHarpoonLevel, 2);
     assert.equal(mods.afterburnLevel, 1);
     assert.equal(mods.jammerLevel, 1);
+    assert.ok(mods.wallSlamMult > 1.4);
+    assert.ok(mods.pulseChargeMult > 1.3);
+    assert.ok(mods.dashCooldownMult < 0.85);
+    assert.equal(mods.phaseSiphonLevel, 2);
   });
 });
 

@@ -178,7 +178,7 @@ export class DossierModal {
         `</div>`;
     } else if (this.tab === 'synergy') {
       const nameOf = (id: string) => UPGRADE_POOL.find((u) => u.id === id)?.name ?? id.toUpperCase();
-      bodyHtml = `<div class="dos-list">` +
+      bodyHtml = `<div class="dos-head" style="margin-bottom:8px;opacity:0.75"><strong>${UPGRADE_POOL.length} AUGMENTS · ${SYNERGY_EVOLUTIONS.length} EVOLUTIONS</strong><span>CODEX</span></div><div class="dos-list">` +
         SYNERGY_EVOLUTIONS.map(
           (syn) => `
           <div class="dos-log" style="border-left:3px solid ${syn.accent}">

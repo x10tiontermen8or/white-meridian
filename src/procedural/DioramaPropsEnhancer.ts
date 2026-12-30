@@ -105,6 +105,20 @@ export class DioramaPropsEnhancer {
       const pad = new THREE.Mesh(padGeo, padMat);
       pad.position.set(bossRoom.centerX, 0.032, bossRoom.centerZ - 1.2);
       this.group.add(pad);
+      // Cardinal helipad compass ticks (N/E/S/W) around the painted H
+      const tickMat = this.tm(new THREE.MeshBasicMaterial({ color: 0xea6a34, transparent: true, opacity: 0.6, depthWrite: false }));
+      for (let i = 0; i < 4; i++) {
+        const ang = (i * Math.PI) / 2;
+        const tick = new THREE.Mesh(this.tg(new THREE.PlaneGeometry(0.32, 1.3)), tickMat);
+        tick.rotation.x = -Math.PI / 2;
+        tick.rotation.z = -ang;
+        tick.position.set(
+          bossRoom.centerX + Math.sin(ang) * 6.45,
+          0.034,
+          bossRoom.centerZ - 1.2 + Math.cos(ang) * 6.45
+        );
+        this.group.add(tick);
+      }
 
       // Rotating anemometer wind-vanes mounted outside staging room walls
       const poleMat = this.tm(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.55, metalness: 0.5 }));
@@ -373,6 +387,24 @@ export class DioramaPropsEnhancer {
           speed: 0.32,
           phase: (i / 4) * Math.PI * 2,
         });
+      }
+      // Etched circular geothermal warning rings & radial bore-shaft spokes on S04 floor
+      const boreMat = this.tm(
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.24, depthWrite: false })
+      );
+      for (const [rIn, rOut] of [[4.2, 4.38], [7.6, 7.78]]) {
+        const brGeo = this.tg(new THREE.RingGeometry(rIn, rOut, 48));
+        brGeo.rotateX(-Math.PI / 2);
+        const brMesh = new THREE.Mesh(brGeo, boreMat);
+        brMesh.position.set(bossRoom.centerX, 0.035, bossRoom.centerZ);
+        this.group.add(brMesh);
+      }
+      for (let i = 0; i < 4; i++) {
+        const sp = new THREE.Mesh(this.tg(new THREE.PlaneGeometry(15.6, 0.14)), boreMat);
+        sp.rotation.x = -Math.PI / 2;
+        sp.rotation.z = (i * Math.PI) / 4;
+        sp.position.set(bossRoom.centerX, 0.033, bossRoom.centerZ);
+        this.group.add(sp);
       }
     } else {
       // Sector 5: Signal Vault floating gold rune halo rings + pulsing acoustic pylons!

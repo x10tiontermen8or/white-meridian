@@ -12,7 +12,11 @@ export type UpgradeId =
   | 'vanguard_brace'
   | 'static_harpoon'
   | 'afterburn_cells'
-  | 'broadcast_jammer';
+  | 'broadcast_jammer'
+  | 'counter_spring'
+  | 'thermal_battery'
+  | 'ghost_stride'
+  | 'phase_siphon';
 
 export interface UpgradeDef {
   id: UpgradeId;
@@ -120,6 +124,38 @@ export const UPGRADE_POOL: readonly UpgradeDef[] = [
     accent: '#a78bfa',
     maxStacks: 2,
   },
+  {
+    id: 'counter_spring',
+    name: 'COUNTER-SPRING',
+    tagline: '+28% shove knockback · +45% wall-slam DMG',
+    icon: 'counter_spring',
+    accent: '#f472b6',
+    maxStacks: 2,
+  },
+  {
+    id: 'thermal_battery',
+    name: 'THERMAL BATTERY',
+    tagline: '+35% Meridian Pulse charge rate',
+    icon: 'thermal_battery',
+    accent: '#06b6d4',
+    maxStacks: 2,
+  },
+  {
+    id: 'ghost_stride',
+    name: 'GHOST STRIDE',
+    tagline: '-20% dash cooldown · longer blink',
+    icon: 'ghost_stride',
+    accent: '#c084fc',
+    maxStacks: 2,
+  },
+  {
+    id: 'phase_siphon',
+    name: 'PHASE SIPHON',
+    tagline: 'Kills restore stamina · +0.5s Overclock',
+    icon: 'phase_siphon',
+    accent: '#10b981',
+    maxStacks: 2,
+  },
 ];
 
 export interface SynergyDef {
@@ -129,7 +165,9 @@ export interface SynergyDef {
     | 'absolute_zero'
     | 'sonic_lance'
     | 'iron_front'
-    | 'nova_step';
+    | 'nova_step'
+    | 'juggernaut'
+    | 'chrono_blade';
   name: string;
   tagline: string;
   requires: readonly [UpgradeId, UpgradeId];
@@ -178,6 +216,20 @@ export const SYNERGY_EVOLUTIONS: readonly SynergyDef[] = [
     tagline: 'Dash detonates a wide amber thermal nova',
     requires: ['afterburn_cells', 'phase_surge'],
     accent: '#fb923c',
+  },
+  {
+    id: 'juggernaut',
+    name: 'JUGGERNAUT',
+    tagline: 'Wall-slams unleash a stunning shockwave',
+    requires: ['counter_spring', 'vanguard_brace'],
+    accent: '#f472b6',
+  },
+  {
+    id: 'chrono_blade',
+    name: 'CHRONO BLADE',
+    tagline: 'Dashing through enemy bullets auto-parries them',
+    requires: ['ghost_stride', 'phase_surge'],
+    accent: '#c084fc',
   },
 ];
 
@@ -236,6 +288,10 @@ export interface UpgradeModifiers {
   staticHarpoonLevel: number;
   afterburnLevel: number;
   jammerLevel: number;
+  wallSlamMult: number;
+  pulseChargeMult: number;
+  dashCooldownMult: number;
+  phaseSiphonLevel: number;
   synergies: Set<SynergyDef['id']>;
 }
 
@@ -253,7 +309,7 @@ export function computeUpgradeModifiers(stacks: Record<string, number>): Upgrade
     extraDashCharges: get('kinetic_capacitor'),
     staminaRegenMult: 1 + get('kinetic_capacitor') * 0.25,
     strikeDamageMult: 1 + get('acoustic_broadhead') * 0.28,
-    strikeShoveMult: 1 + get('acoustic_broadhead') * 0.25,
+    strikeShoveMult: 1 + get('acoustic_broadhead') * 0.25 + get('counter_spring') * 0.28,
     maxHpBonus: get('thermal_lattice') * 25,
     ventSpeedMult: 1 + get('thermal_lattice') * 0.35,
     counterPulseLevel: get('counter_pulse'),
@@ -261,6 +317,10 @@ export function computeUpgradeModifiers(stacks: Record<string, number>): Upgrade
     staticHarpoonLevel: get('static_harpoon'),
     afterburnLevel: get('afterburn_cells'),
     jammerLevel: get('broadcast_jammer'),
+    wallSlamMult: 1 + get('counter_spring') * 0.45,
+    pulseChargeMult: 1 + get('thermal_battery') * 0.35,
+    dashCooldownMult: Math.pow(0.8, get('ghost_stride')),
+    phaseSiphonLevel: get('phase_siphon'),
     synergies,
   };
 }

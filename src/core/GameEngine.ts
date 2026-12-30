@@ -1857,11 +1857,12 @@ export class GameEngine {
 
   private updateTitleDemo(realDt: number): void {
     this.titleTime += realDt;
-    // Gentle panoramic crane-dolly figure-8 showcase of the living Sector 1 Alpine diorama
-    const driftX = Math.sin(this.titleTime * 0.24) * 3.6;
-    const driftZ = -0.8 + Math.cos(this.titleTime * 0.18) * 1.5;
+    // Gentle panoramic crane-dolly figure-8 showcase + subtle cursor parallax on Title!
+    const ndc = this.input.getPointerNdc();
+    const driftX = Math.sin(this.titleTime * 0.24) * 3.4 + ndc.x * 0.72;
+    const driftZ = -0.8 + Math.cos(this.titleTime * 0.18) * 1.4 - ndc.y * 0.45;
     this.cameraRig.setTarget(driftX, driftZ, 9.6 + Math.sin(this.titleTime * 0.2) * 0.45);
-    this.cameraRig.setYawAndRoll(Math.sin(this.titleTime * 0.16) * 0.14, 0);
+    this.cameraRig.setYawAndRoll(Math.sin(this.titleTime * 0.16) * 0.14 + ndc.x * 0.03, 0);
 
     for (const d of this.radarDishes) {
       d.rotation.y += realDt * 0.45;
@@ -2202,7 +2203,18 @@ export class GameEngine {
         spawnProjectile: (opts) => this.spawnProjectile(opts),
         onMeleeHit: (pl, dmg, fx, fz) => this.damagePlayer(pl, dmg, fx, fz, 1),
         onWallSlam: (slammed, nx, nz) => {
-          this.damageEnemy(slammed, 18, false, this.players[0]);
+          const slamDmg = Math.round(18 * this.mods.wallSlamMult);
+          this.damageEnemy(slammed, slamDmg, false, this.players[0]);
+          if (this.mods.synergies.has('juggernaut')) {
+            this.spawnShockwave(slammed.x, slammed.z, 3.8, 0xf472b6, 0.36);
+            for (const other of [...this.enemies]) {
+              if (other === slammed || other.roomIndex !== this.currentRoomIndex || other.hp <= 0) continue;
+              if (Math.hypot(other.x - slammed.x, other.z - slammed.z) <= 3.8) {
+                this.damageEnemy(other, Math.round(slamDmg * 0.6), false, this.players[0]);
+                if (other.hp > 0) other.staggerTimer = Math.max(other.staggerTimer, 0.55);
+              }
+            }
+          }
           const roomObs = this.layout.rooms[this.currentRoomIndex]?.obstacles ?? [];
           for (const obs of roomObs) {
             if (obs.destructible && !obs.destroyed && Math.hypot(obs.x - slammed.x, obs.z - slammed.z) < Math.max(obs.w, obs.d) * 0.5 + 1.35) {
@@ -2216,7 +2228,7 @@ export class GameEngine {
               this.detonateBarrel(b);
             }
           }
-          this.spawnFloatingLabel(slammed.x, 2.55, slammed.z, 'SLAM 18', '#fbbf24');
+          this.spawnFloatingLabel(slammed.x, 2.55, slammed.z, `SLAM ${slamDmg}`, '#fbbf24');
           this.spawnParticles(slammed.x, 0.8, slammed.z, 0xfbbf24, 12, 'spark');
           this.shake(0.32, -nx, -nz);
           this.cameraRig.addZoomPunch(0.35);
@@ -2505,7 +2517,7 @@ export class GameEngine {
     // Dash charge recharge
     if (p.dashCharges < p.maxDashCharges) {
       p.dashRechargeTimer += playerDt * perkStamina;
-      if (p.dashRechargeTimer >= 1.15) {
+      if (p.dashRechargeTimer >= 1.15 * this.mods.dashCooldownMult) {
         p.dashRechargeTimer = 0;
         p.dashCharges++;
       }
@@ -2524,7 +2536,7 @@ export class GameEngine {
       this.tutorialStatus.dashed = true;
       p.dashCharges--;
       p.dashActiveTimer = 0.16;
-      p.dashIframeTimer = 0.24;
+      p.dashIframeTimer = 0.24 + (this.mods.dashCooldownMult < 1 ? 0.08 : 0);
       p.dashDirX = moveLen > 0.15 ? p.lastMoveDirX : Math.cos(p.aimAngle);
       p.dashDirZ = moveLen > 0.15 ? p.lastMoveDirZ : Math.sin(p.aimAngle);
       p.actionImpulse = 1.0;
@@ -2904,7 +2916,10 @@ export class GameEngine {
         const purged = applyPerfectDeflectRecovery(p, this.mods.perfectHealBonus);
         this.totalPerfectDeflects++;
         this.totalBleedPurged += purged;
-        p.resonanceCharge = Math.min(100, p.resonanceCharge + (this.activeMutators.has('speed_creep') ? 46 : 28));
+        p.resonanceCharge = Math.min(
+          100,
+          p.resonanceCharge + Math.round((this.activeMutators.has('speed_creep') ? 46 : 28) * this.mods.pulseChargeMult)
+        );
         if (p.resonanceCharge >= 100) {
           this.spawnFloatingLabel(p.x, 2.65, p.z, 'PULSE READY [Q]', '#38bdf8');
         }
@@ -3221,6 +3236,14 @@ export class GameEngine {
     if (this.mods.staticHarpoonLevel > 0) {
       killer.dashCharges = Math.min(killer.maxDashCharges, killer.dashCharges + 1);
     }
+    if (this.mods.phaseSiphonLevel > 0) {
+      killer.stamina = Math.min(killer.maxStamina, killer.stamina + 25 * this.mods.phaseSiphonLevel);
+      if ((this.overclockTimers[killer.id] ?? 0) > 0) {
+        this.overclockTimers[killer.id] = clampOverclockTimer(
+          this.overclockTimers[killer.id] + 0.5 * this.mods.phaseSiphonLevel
+        );
+      }
+    }
     if (e.elite || Math.random() < 0.25) {
       this.spawnPickup(e.x, e.z, Math.random() < 0.35 ? 'heal' : Math.random() < 0.5 ? 'stamina' : 'score');
     }
@@ -3228,7 +3251,7 @@ export class GameEngine {
     // Clean Kill siphon mitigates Thermal-Static Bleed & charges Resonance Overdrive!
     const purged = applyCleanKillSiphon(killer, backstab, this.mods.killSiphonBonus);
     this.totalBleedPurged += purged;
-    killer.resonanceCharge = Math.min(100, killer.resonanceCharge + 12);
+    killer.resonanceCharge = Math.min(100, killer.resonanceCharge + Math.round(12 * this.mods.pulseChargeMult));
     this.destructibles.spawnRubble(e.x, 0.75, e.z, 0x64748b, 7);
     this.spawnParticles(e.x, 0.72, e.z, 0xfbbf24, 16, 'spark');
     this.spawnDecal(e.x, e.z, 0.75, 'scorch', Math.random() * Math.PI * 2);
@@ -3992,6 +4015,21 @@ export class GameEngine {
         for (const p of this.players) {
           if (p.downed) continue;
           if (Math.hypot(proj.x - p.x, proj.z - p.z) < WORLD_CONSTANTS.PLAYER_HURT_RADIUS + proj.radius) {
+            if (p.dashActiveTimer > 0 && this.mods.synergies.has('chrono_blade') && proj.kind !== 'mortar') {
+              proj.deflected = true;
+              proj.perfectDeflected = true;
+              proj.owner = 'player';
+              proj.ownerPlayerId = p.id;
+              proj.vx = -proj.vx * 1.85;
+              proj.vz = -proj.vz * 1.85;
+              proj.damage *= 1.65;
+              proj.color = 0xc084fc;
+              proj.life = proj.maxLife;
+              this.audio.playPerfectDeflectByKind(proj.kind, 1);
+              this.spawnFloatingLabel(p.x, 2.5, p.z, 'CHRONO PARRY!', '#c084fc');
+              this.spawnParticles(proj.x, 0.78, proj.z, 0xc084fc, 10, 'spark');
+              break;
+            }
             if (proj.sourceEnemyId) {
               const src = this.enemies.find((en) => en.id === proj.sourceEnemyId);
               if (src?.elite === 'cryo') {

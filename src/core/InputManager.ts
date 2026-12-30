@@ -247,6 +247,10 @@ export class InputManager {
     return { x: this.mouseScreenX, y: this.mouseScreenY, active: this.pointerActive };
   }
 
+  getPointerNdc(): { x: number; y: number } {
+    return { x: this.mouseScreenX, y: this.mouseScreenY };
+  }
+
   consumePause(): boolean {
     if (this.pauseRequested) {
       this.pauseRequested = false;

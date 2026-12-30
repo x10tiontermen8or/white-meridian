@@ -43,5 +43,13 @@ export function getUpgradeIcon(id: UpgradeId): string {
       return `<svg ${SVG_ATTR}><path d="M13 2s3 4 3 7a4 4 0 0 1-8 0c0-2 1-4 2-5"/><path d="M4 20h16"/></svg>`;
     case 'broadcast_jammer':
       return `<svg ${SVG_ATTR}><circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7"/><line x1="3" y1="3" x2="21" y2="21"/></svg>`;
+    case 'counter_spring':
+      return `<svg ${SVG_ATTR}><path d="M4 12h4l2-5 4 10 2-5h4"/><path d="M18 8l4 4-4 4"/></svg>`;
+    case 'thermal_battery':
+      return `<svg ${SVG_ATTR}><rect x="5" y="7" width="13" height="10" rx="2"/><line x1="21" y1="10" x2="21" y2="14"/><path d="M11 9.5L9.5 12h3l-1.5 2.5"/></svg>`;
+    case 'ghost_stride':
+      return `<svg ${SVG_ATTR}><circle cx="16" cy="12" r="4"/><path d="M4 12h4M7 7l3 2M7 17l3-2" opacity="0.65"/></svg>`;
+    case 'phase_siphon':
+      return `<svg ${SVG_ATTR}><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 19h14"/></svg>`;
   }
 }
