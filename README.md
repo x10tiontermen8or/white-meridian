@@ -53,5 +53,5 @@ Touch devices automatically display a virtual joystick and action cluster (inclu
 npm install
 npm run dev       # Start dev server (http://localhost:5173)
 npm run build     # Typecheck and build vendor-split production bundle
-npm test          # Run unit tests (86 tests across 38 suites, incl. 1,000-layout fuzz & containment tests)
+npm test          # Run unit tests (89 tests across 40 suites, incl. 1,000-layout & 5-boss fuzz tests)
 ```

@@ -105,6 +105,14 @@ export class DioramaPropsEnhancer {
       const pad = new THREE.Mesh(padGeo, padMat);
       pad.position.set(bossRoom.centerX, 0.032, bossRoom.centerZ - 1.2);
       this.group.add(pad);
+      // Soft corner helipad approach marker beacons framing Sector 1 boss pad
+      const hBeacMat = this.tm(new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.72 }));
+      this.pulsingMats.push({ mat: hBeacMat, base: 0.65, phase: 0.2 });
+      for (const [hx, hz] of [[-5.6, -6.8], [5.6, -6.8], [-5.6, 4.4], [5.6, 4.4]]) {
+        const hb = new THREE.Mesh(this.tg(new THREE.CylinderGeometry(0.18, 0.22, 0.14, 8)), hBeacMat);
+        hb.position.set(bossRoom.centerX + hx, 0.07, bossRoom.centerZ + hz);
+        this.group.add(hb);
+      }
       // Cardinal helipad compass ticks (N/E/S/W) around the painted H
       const tickMat = this.tm(new THREE.MeshBasicMaterial({ color: 0xea6a34, transparent: true, opacity: 0.6, depthWrite: false }));
       for (let i = 0; i < 4; i++) {
@@ -264,12 +272,15 @@ export class DioramaPropsEnhancer {
       this.group.add(pane);
       // Grounded sage architectural cooling fins backing S02's conservatory glass wall
       const finMat = this.tm(new THREE.MeshStandardMaterial({ color: 0x4b6a60, roughness: 0.68, flatShading: true }));
+      const finCapMat = this.tm(new THREE.MeshBasicMaterial({ color: 0x6ee7b7, transparent: true, opacity: 0.72 }));
       for (const fx of [-8.2, -3.8, 3.8, 8.2]) {
         const fin = new THREE.Mesh(this.tg(new THREE.BoxGeometry(0.95, 3.4, 1.9)), finMat);
         fin.position.set(bossRoom.centerX + fx, 1.6, backZ - 1.05);
         fin.rotation.x = 0.14;
         fin.castShadow = true;
-        this.group.add(fin);
+        const fCap = new THREE.Mesh(this.tg(new THREE.BoxGeometry(0.68, 0.1, 0.22)), finCapMat);
+        fCap.position.set(bossRoom.centerX + fx, 3.36, backZ - 0.85);
+        this.group.add(fin, fCap);
       }
       // Etched botanical meridian floor ring & cardinal cross under Mimic-Host
       const mRingGeo = this.tg(new THREE.RingGeometry(4.6, 4.82, 48));
