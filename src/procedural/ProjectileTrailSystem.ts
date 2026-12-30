@@ -17,6 +17,11 @@ interface TrailEntry {
 export class ProjectileTrailSystem {
   public readonly group = new THREE.Group();
   private trails = new Map<string, TrailEntry>();
+  private isDark = false;
+
+  setDarkSector(dark: boolean): void {
+    this.isDark = dark;
+  }
 
   spawn(id: string, x: number, z: number, colorHex: number, halfWidth = 0.12): void {
     if (this.trails.has(id)) return;
@@ -40,10 +45,10 @@ export class ProjectileTrailSystem {
     const mat = new THREE.MeshBasicMaterial({
       color: colorHex,
       transparent: true,
-      opacity: 0.56,
+      opacity: this.isDark ? 0.68 : 0.72,
       depthWrite: false,
       side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
+      blending: this.isDark ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false;

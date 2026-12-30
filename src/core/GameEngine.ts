@@ -1516,6 +1516,7 @@ export class GameEngine {
     this.dioramaProps.build(this.layout.rooms, this.theme);
     this.footprints.setSector(this.theme.index);
     this.slashFx.setDarkSector(this.theme.index >= 2);
+    this.projTrails.setDarkSector(this.theme.index >= 2);
     if (!isTitleDemo && this.sessionMode !== 'BOSS_RUSH' && this.sessionMode !== 'TRAINING') {
       this.signalShrine = createShrineForSector(this.layout.rooms, seed + index * 31);
       if (this.signalShrine) {

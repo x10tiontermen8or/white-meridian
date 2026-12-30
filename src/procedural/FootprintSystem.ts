@@ -75,7 +75,7 @@ export class FootprintSystem {
     }
     slot.life = scale > 1.3 ? 8.5 : 6.2;
     slot.maxLife = slot.life;
-    slot.mesh.position.set(x, 0.021, z);
+    slot.mesh.position.set(x, 0.036, z);
     slot.mesh.rotation.set(0, yaw, 0);
     slot.mesh.scale.set(scale, 1, scale);
     slot.mesh.visible = true;
