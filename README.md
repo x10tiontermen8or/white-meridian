@@ -4,32 +4,33 @@ A 2.5D tilt-shift tactical roguelite survival diorama built with **Vite + TypeSc
 
 ## Core Pillars & Signature Twists
 
-- **Kinematic Static:** World time eases down to `0.05×` when idle so you can inspect sightlines, trajectory hairlines, and hanging projectiles, ramping smoothly to `1.0×` with input intensity.
-- **The Resonance Vane:** One chamfered tungsten riot-slab acting as both kinetic cleave weapon and deflecting acoustic mirror-face. Perfect deflects trigger hitstop, additive ribbon recolor, per-kind bell/gong chimes, `2×` speed reflections, dash refunds, bleed purges, and Resonance Charge (`Q`/`E` **MERIDIAN PULSE** overdrive).
-- **Thermal-Static Bleed:** Taking damage cracks your suit seal and drains vitality until purged aggressively via Perfect Deflects, clean kills/backstabs, or Thermal Vents.
+- **Kinematic Static:** World time eases down to `0.05×` when idle (complete with subtle escapement watch-ticks) so you can inspect sightlines, trajectory hairlines, and hanging projectiles, ramping smoothly to `1.0×` with input intensity.
+- **The Resonance Vane:** One chamfered tungsten riot-slab acting as both kinetic cleave weapon and deflecting acoustic mirror-face. Combo Steps `1→2→3` sweep curved GLSL slash arcs culminating in a golden **3-hit finisher**, while `3+` consecutive **Perfect Deflects** ignite **Overclock** (`+speed`, `+cleave DMG`, gold flash, spark aura) and charge **Meridian Pulse (`Q`/`E`)**.
+- **Thermal-Static Bleed:** Taking damage cracks your suit seal and pulses a heartbeat-synced vignette until purged aggressively via Perfect Deflects, clean kills/backstabs, glowing Thermal Vents (including **`VENT BLAST!`** shoves), or **`Signal Cache`** shrines.
 
-## Sectors, Bosses & Enemy Roster
+## Modes & Replayability
 
-1. **S01 · Alpine Radio Village** — *Helipad Relay-Walker* (painted helipad `H`, anemometers, ice puddles)
-2. **S02 · Prefab Conservatory** — *Conservatory Mimic-Host* (skylight caustics, fern planters, spore regen interrupt)
-3. **S03 · Listening Silo Ring** — *Dam Gatekeeper Twins* (chevron decks, wet puddles, rail-into-armor deflection)
-4. **S04 · Geothermal Bore-Shafts** — *Cryo-Shaft Leviathan* (circular pit, ice crystals, steam rings, feathered headlamp)
-5. **S05 · The Signal Vault** — *Director Volkov / The First Broadcast* (molten wash, rune halos, acoustic pylons, blackout flares)
+- **`CAMPAIGN`:** 5 escalating sectors (*Alpine Radio Village* → *Prefab Conservatory* → *Listening Silo Ring* → *Geothermal Bore-Shafts* → *The Signal Vault*) with 5 multi-phase bosses and fair cross-phase bullet clearing.
+- **`ENDLESS`:** Circular Bore-Shaft survival arena with escalating squads, elites from Wave 3+, fresh cryo/fuel barrel drops and Signal Salvage upgrades every 2 waves, mini-bosses every 5 waves, and persisted `endlessBestWave` / `endlessBestScore`.
+- **`DAILY`:** UTC-seeded daily run with **6 rotating mutators** (*Zero Vents*, *High-Rail Drill*, *Perma-Dusk*, *Glass Cannon*, *Hyper Ballistics*, *White-Out Fog*) + **3 Daily Contracts** granting permanent Mastery XP.
+- **`BOSS RUSH`:** Back-to-back 5-boss gauntlet with PB timer tracking.
+- **`RANGE 00`:** Deflect Chamber practice arena with live **`PARRIES`** counter and chain spark milestones.
+- **Co-op & Bot:** `1P + BOT` (**KESTREL-4** drone with reactive `C`/`V` tactical ping replies), `1P SOLO`, and `2P CO-OP` (shared tether beam + revive sparkles) across `STANDARD` and `PURE SKILL` leaderboards.
 
-**8 Enemy Archetypes:** `grunt`, `breacher` (bullet-tennis shield), `sniper`, `dasher`, `turret`, `parasite`, `mortar_trooper` (arcing ground hazards), and `shield_beacon` (healing tether relay) — plus **Overcharged** and **Cryo** elite variants.
+## Visuals, Shaders & Audio
 
-## Character Progression, Modes & Replayability
+- **Procedural Diorama & FX:** Paired PBR maps, `GreaterDepth` **X-ray occlusion silhouettes** for players and enemies behind tall cover, sector-aware directional boot footprints, animated ground washes, living props (gliding ridge snowbirds, conservatory pollen motes, amber silo beacons, molten embers, ice spires, rune halos), falling parabolic mortar shells, staggered barrel chain explosions, burn/chill surface pools, and half-res selective HDR bloom + 9-tap motion blur.
+- **Adaptive Web Audio:** Dynamic stem cross-fading with combo-reactive shimmer layer (`A`/`S`/`S+`), per-sector harmonic ambient drones, stereo convolution reverb, low-HP ducking, per-kind deflect bells, slow-mo watch-ticks, shrine charge hums, and fanfare/loss chords.
 
-- **Playable Leads:** Switch live between **Vera Lindholm (`VERA // P1`)** and **Tomasz Kova (`KOVA // P2`)** inside the Field Dossier.
-- **Field Dossier:** `CREW` bios & Mastery Ranks (`R01–R10`), **4 Suit Skins**, **10 Collectible Field Logs (`REC-01`–`REC-10`)**, **5 Boss Dossiers**, **`INTEL` Enemy Bestiary**, and **12 Medals / Achievements**.
-- **Modes:** `CAMPAIGN`, `DAILY` (UTC seeded with 6 mutators), `BOSS RUSH`, and `RANGE 00` practice chamber — across `1P + BOT` (KESTREL-4), `1P SOLO`, `2P CO-OP`, `STANDARD`, and `PURE SKILL`.
-- **12 Upgrades & 6 Synergies:** Stack augments (`[1–3]` hotkeys + live `EVOLVES:` synergy badges) to evolve *Resonant Wake*, *Prism Volley*, *Absolute Zero*, *Sonic Lance*, *Iron Front*, and *Nova Step*.
-- **Tactical HUD & Audio:** `Tab` blueprint mini-map radar, falling mortar shells, burn/chill surface pools, segmented boss phase ticks with delayed damage drain trail, sector-split PB deltas, per-sector ambient harmonic drones, and convolution reverb.
-- **Accessibility & Sharing:** Persisted Music/SFX volume sliders, `SHAKE` scale (`0% / 50% / 100%`), `REDUCED FX`, `HI-CONTRAST` colorblind telegraphs, ghost replay, downloadable PNG run cards, and `?seed=` challenge URLs.
+## Field Dossier, Upgrades & QoL
+
+- **12 Upgrades & 6 Synergies:** Stack augments (`LV 1→2` badges, `[1–3]` hotkeys, live `EVOLVES:` preview badges, and Pause `NEXT:` near-synergy hints) to evolve *Resonant Wake*, *Prism Volley*, *Absolute Zero*, *Sonic Lance*, *Iron Front*, and *Nova Step*.
+- **8-Tab Field Dossier (`Esc` to close):** `CREW` (Vera/Kova lead switch, Mastery Ranks `R01–R10`, **Controls Matrix**, **Save Export/Import/Reset**), `SUITS` (4 unlockable skins), `CODEX` (6 Synergy recipes), `LOGS` (10 Field Logs), `TARGETS` (5 Boss dossiers), `INTEL` (8-enemy bestiary), `HISTORY` (last 10 runs + **`REPLAY`** + **6-char Seed Launcher**), and `MEDALS` (3 Daily Contracts + 12 Medals).
+- **Accessibility & Sharing:** `GFX HIGH / BALANCED / FAST` quality tiers, live `FPS` pill, **`PHOTO [H]`** HUD-free pause mode, Music/SFX sliders, `SHAKE 0/50/100%`, `REDUCED FX`, `HI-CONTRAST`, downloadable PNG run cards, **emoji share grid**, contextual `RunTips` coaching, and `?seed=` URLs.
 
 ## Controls
 
-| Action | Keyboard + Mouse | Keyboard Only | Gamepad |
+| Action | Keyboard + Mouse | Keyboard Only / P2 | Gamepad |
 | --- | --- | --- | --- |
 | Move | `WASD` | `WASD` (P2: `Arrows`) | Left Stick |
 | Aim | Mouse | Smart auto-aim cone | Right Stick |
@@ -40,10 +41,11 @@ A 2.5D tilt-shift tactical roguelite survival diorama built with **Vite + TypeSc
 | Tactical Ping | `C` / `V` | `C` / `V` | — |
 | Mini-Map Radar | `Tab` | `Tab` | — |
 | Mute Audio (1P) | `M` | `M` | — |
-| Preview Sectors (Title) | `1`–`5` | `1`–`5` | — |
+| Photo Mode (Paused) | `H` | `H` | — |
+| Title Preview / Deploy | `1`–`5`, `Enter` | `1`–`5`, `Enter` | — |
 | Pause / Restart | `Esc` / `P`, `R` | `Esc` / `P`, `R` | `Start`, `A` |
 
-Touch devices automatically display a virtual joystick and action cluster.
+Touch devices automatically display a virtual joystick and action cluster (including a dynamic pulsing `PULSE` button when charged).
 
 ## Local Development
 
@@ -51,5 +53,5 @@ Touch devices automatically display a virtual joystick and action cluster.
 npm install
 npm run dev       # Start dev server (http://localhost:5173)
 npm run build     # Typecheck and build vendor-split production bundle
-npm test          # Run unit tests (50 tests, incl. 500-layout stress suite)
+npm test          # Run unit tests (61 tests, incl. 500-layout stress suite)
 ```
