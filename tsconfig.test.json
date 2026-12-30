@@ -18,6 +18,7 @@
     "src/procedural/SectorGenerator.ts",
     "src/gameplay/Combat.ts",
     "src/gameplay/CharacterLore.ts",
+    "src/gameplay/Achievements.ts",
     "src/gameplay/SignalSurge.ts",
     "src/gameplay/DailyChallenge.ts",
     "src/gameplay/Upgrades.ts",

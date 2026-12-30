@@ -30,6 +30,7 @@ export interface PersistedData {
   leadSweeper?: 'vera' | 'kova';
   loadout: LoadoutSelection;
   unlocks: string[];
+  achievements: string[];
   collectedLogs: string[];
   career: CareerStats;
   settings: AccessibilitySettings;
@@ -71,6 +72,7 @@ function createDefaultData(): PersistedData {
       perk: 'none',
     },
     unlocks: [...DEFAULT_UNLOCKS],
+    achievements: [],
     collectedLogs: [],
     career: {
       totalRuns: 0,
@@ -183,6 +185,9 @@ export class Persistence {
               : 'none',
         },
         unlocks: Array.from(unlocks),
+        achievements: Array.isArray(parsed.achievements)
+          ? Array.from(new Set(parsed.achievements.filter((x): x is string => typeof x === 'string')))
+          : [],
         collectedLogs: Array.isArray(parsed.collectedLogs)
           ? Array.from(new Set(parsed.collectedLogs.filter((x): x is string => typeof x === 'string')))
           : [],
@@ -267,6 +272,18 @@ export class Persistence {
     this.data.collectedLogs.push(logId);
     this.save();
     return true;
+  }
+
+  unlockAchievements(ids: readonly string[]): string[] {
+    const added: string[] = [];
+    for (const id of ids) {
+      if (!this.data.achievements.includes(id)) {
+        this.data.achievements.push(id);
+        added.push(id);
+      }
+    }
+    if (added.length > 0) this.save();
+    return added;
   }
 
   addCareerStats(delta: {

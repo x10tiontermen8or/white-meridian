@@ -24,6 +24,7 @@ export class HudController {
   private topHud: HTMLDivElement;
   private sectorBadge: HTMLDivElement;
   private roomPipsEl: HTMLDivElement;
+  private kestrelDot: HTMLSpanElement;
   private vitalStrip: HTMLDivElement;
   private lastVitalKey = '';
   private scoreText: HTMLSpanElement;
@@ -62,6 +63,10 @@ export class HudController {
 
     this.roomPipsEl = document.createElement('div');
     this.roomPipsEl.className = 'room-pips';
+    this.kestrelDot = document.createElement('span');
+    this.kestrelDot.className = 'kestrel-pill';
+    this.kestrelDot.title = 'KESTREL-4 status';
+    this.kestrelDot.style.display = 'none';
 
     this.vitalStrip = document.createElement('div');
     this.vitalStrip.className = 'hud-vital-strip';
@@ -78,7 +83,7 @@ export class HudController {
     this.rankText.className = 'hud-rank';
     this.rankText.textContent = 'D';
     scoreWrap.append(this.scoreText, this.comboText, this.rankText);
-    left.append(this.sectorBadge, this.roomPipsEl, this.vitalStrip, scoreWrap);
+    left.append(this.sectorBadge, this.roomPipsEl, this.kestrelDot, this.vitalStrip, scoreWrap);
 
     const right = document.createElement('div');
     right.className = 'hud-corner right';
@@ -147,6 +152,7 @@ export class HudController {
     bestScore: number;
     isDarkSector: boolean;
     realDt: number;
+    botStatus?: 'offline' | 'active' | 'intercept' | 'disabled';
     players?: Array<{
       label: string;
       hpRatio: number;
@@ -175,6 +181,19 @@ export class HudController {
     const rk = getComboStyleRank(opts.combo);
     this.rankText.textContent = rk.label;
     this.rankText.style.color = rk.color;
+    if (!opts.botStatus || opts.botStatus === 'offline') {
+      this.kestrelDot.style.display = 'none';
+    } else {
+      this.kestrelDot.style.display = 'inline-block';
+      const c =
+        opts.botStatus === 'disabled'
+          ? '#64748b'
+          : opts.botStatus === 'intercept'
+            ? '#fbbf24'
+            : '#38bdf8';
+      this.kestrelDot.style.background = c;
+      this.kestrelDot.style.color = c;
+    }
     this.bestText.textContent = Math.round(Math.max(opts.bestScore, opts.score)).toLocaleString();
 
     if (opts.players && opts.players.length > 0 && showTop) {

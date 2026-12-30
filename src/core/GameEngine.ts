@@ -22,6 +22,8 @@ import { createSignalSurgeState, stepSignalSurge } from '../gameplay/SignalSurge
 import { CompassRing, type CompassBlip } from '../ui/CompassRing';
 import { HitDirectionRing } from '../ui/HitDirectionRing';
 import { DossierModal } from '../ui/DossierModal';
+import { AchievementToast } from '../ui/AchievementToast';
+import { evaluateAchievements, type AchievementContext } from '../gameplay/Achievements';
 import {
   computeMasteryRank,
   FIELD_LOGS,
@@ -198,6 +200,7 @@ export class GameEngine {
   private compassRing: CompassRing;
   private hitDirRing: HitDirectionRing;
   private dossierModal: DossierModal;
+  private achToast: AchievementToast;
   private destructibles: DestructibleSystem;
   private signage: EnvironmentalSignage;
   private dioramaProps: DioramaPropsEnhancer;
@@ -521,6 +524,7 @@ export class GameEngine {
     this.motionGraphics = new MotionGraphics(this.uiLayer);
     this.compassRing = new CompassRing(this.uiLayer);
     this.hitDirRing = new HitDirectionRing(this.uiLayer);
+    this.achToast = new AchievementToast(this.uiLayer);
 
     window.addEventListener('resize', this.handleResize);
 
@@ -634,6 +638,7 @@ export class GameEngine {
     this.motionGraphics.dispose();
     this.compassRing.dispose();
     this.hitDirRing.dispose();
+    this.achToast.dispose();
     this.dossierModal.dispose();
     this.destructibles.dispose();
     this.signage.clear();
@@ -668,10 +673,30 @@ export class GameEngine {
     this.titleOverlay.updateMuteIcon();
   }
 
+  private checkAchievements(extra: Partial<AchievementContext> = {}): void {
+    const newly = evaluateAchievements(
+      {
+        career: this.persistence.state.career,
+        logsCount: this.persistence.state.collectedLogs.length,
+        bossRushBest: this.persistence.state.bossRushBest,
+        ...extra,
+      },
+      new Set(this.persistence.state.achievements)
+    );
+    if (newly.length > 0) {
+      this.persistence.unlockAchievements(newly.map((a) => a.id));
+      for (const a of newly) {
+        this.achToast.enqueue(a);
+      }
+      this.audio.playRankUp();
+    }
+  }
+
   private openDossier(): void {
     this.dossierModal.show({
       stats: this.persistence.state.career,
       collectedLogs: this.persistence.state.collectedLogs,
+      achievements: this.persistence.state.achievements,
       currentSkin: this.persistence.state.suitSkin,
       leadSweeper: this.persistence.state.leadSweeper,
       unlockedSkins: this.persistence.getUnlockedSkins(),
@@ -1306,11 +1331,13 @@ export class GameEngine {
 
   private updateSunTarget(): void {
     const f = this.cameraRig.focus;
-    this.sunLight.position.set(
-      f.x + this.theme.sunOffset[0],
-      this.theme.sunOffset[1],
-      f.z + this.theme.sunOffset[2]
-    );
+    // Subtle sun azimuth rotation across rooms (0 -> 3) for dynamic golden-hour progression!
+    const azShift = this.currentRoomIndex * 0.14;
+    const baseOx = this.theme.sunOffset[0];
+    const baseOz = this.theme.sunOffset[2];
+    const ox = baseOx * Math.cos(azShift) - baseOz * Math.sin(azShift);
+    const oz = baseOx * Math.sin(azShift) + baseOz * Math.cos(azShift);
+    this.sunLight.position.set(f.x + ox, this.theme.sunOffset[1], f.z + oz);
     this.sunLight.target.position.set(f.x, 0, f.z);
     this.sunLight.target.updateMatrixWorld();
   }
@@ -1329,6 +1356,7 @@ export class GameEngine {
     }
     this.endLockoutTimer = Math.max(0, this.endLockoutTimer - realDt);
     this.hitDirRing.update(realDt);
+    this.achToast.update(realDt);
     this.handleGlobalKeys();
 
     if (this.sm.state === 'TITLE') {
@@ -1404,6 +1432,13 @@ export class GameEngine {
       combo: this.combo,
       bestScore: this.persistence.getBestScore(this.persistence.state.runMode),
       isDarkSector: this.theme.index >= 3,
+      botStatus: !this.bot
+        ? 'offline'
+        : this.bot.state === 'disabled'
+          ? 'disabled'
+          : this.bot.state === 'intercept'
+            ? 'intercept'
+            : 'active',
       realDt,
       players: this.players.map((p) => ({
         label: p.label,
@@ -1860,6 +1895,9 @@ export class GameEngine {
         this.audio.setBossPhaseTempo(this.boss.phase);
         this.hitstopTimer = Math.max(this.hitstopTimer, 0.06);
         this.flareWash = 0.65;
+        this.flareLight.position.set(this.boss.x, 5.2, this.boss.z);
+        this.flareLight.color.setHex(0xf59e0b);
+        this.flareLight.intensity = 6.2;
         this.spawnShockwave(this.boss.x, this.boss.z, 11, 0xf59e0b, 0.65);
         this.spawnFloatingLabel(this.boss.x, 3.0, this.boss.z, `PHASE ${this.boss.phase}`, '#fef08a');
       }
@@ -2241,6 +2279,8 @@ export class GameEngine {
         e.flashTimer = 0.12;
         if (e.shieldHp > 0 && !back) {
           e.shieldHp = Math.max(0, e.shieldHp - damage * 1.6);
+          this.audio.playGuardBlock();
+          this.spawnParticles(e.x, 0.85, e.z, 0xf97316, 8, 'spark');
           if (e.shieldHp <= 0) {
             this.destructibles.spawnRubble(e.x, 0.9, e.z, 0xf97316, 6);
             this.spawnFloatingLabel(e.x, 2.55, e.z, 'GUARD BREAK', '#fbbf24');
@@ -2251,6 +2291,7 @@ export class GameEngine {
             p.stealthShieldTimer = 2.0;
             this.audio.playStealthTakedown();
             this.spawnFloatingLabel(e.x, 2.65, e.z, 'STEALTH TAKEDOWN!', '#2dd4bf');
+            this.checkAchievements({ stealthKillJustNow: true });
           } else if (back) {
             this.spawnFloatingLabel(e.x, 2.55, e.z, 'BACKSTAB!', '#34d399');
           }
@@ -2454,6 +2495,7 @@ export class GameEngine {
   private triggerMeridianPulse(p: PlayerEntity): void {
     p.resonanceCharge = 0;
     this.audio.playOverdrivePulse();
+    this.checkAchievements({ overdriveJustNow: true });
     this.hitstopTimer = 0.065;
     this.aberrationPulse = 0.95;
     this.flareWash = 0.8;
@@ -2674,6 +2716,10 @@ export class GameEngine {
   private onBossDefeated(): void {
     if (!this.boss) return;
     const dos = getBossDossier(this.boss.id);
+    if (this.sectorElapsed < 150) {
+      this.score += 300;
+      this.spawnFloatingLabel(this.boss.x, 3.0, this.boss.z, 'FAST CLEAR +300', '#34d399');
+    }
     this.hud.showRadioLog(dos.code, `${dos.name} OFFLINE`, dos.defeatLog);
     this.boss.defeated = true;
     this.boss.active = false;
@@ -2839,6 +2885,7 @@ export class GameEngine {
     };
 
     const board = this.persistence.recordRun(stats);
+    this.checkAchievements({ stats });
     this.persistence.saveGhost(this.ghostSamples, stats.score);
     void this.persistence.syncOptionalOnlineLeaderboard(stats);
     const existing = new Set(this.persistence.state.unlocks);
@@ -4027,6 +4074,7 @@ export class GameEngine {
         if (Math.hypot(p0.x - ec.x, p0.z - ec.z) < 1.85) {
           ec.used = true;
           this.empOverrides++;
+          this.checkAchievements({ empJustNow: true });
           if (vis) vis.orbMat.color.setHex(0x475569);
           this.audio.playOverdrivePulse();
           this.flareWash = 0.7;
@@ -4063,6 +4111,7 @@ export class GameEngine {
           const isNew = this.persistence.collectLog(lt.logId);
           const entry = FIELD_LOGS.find((l) => l.id === lt.logId);
           this.audio.playLogCollect();
+          this.checkAchievements();
           this.addScore(250);
           if (entry && isNew) {
             this.hud.showRadioLog(entry.code, `LOG RECOVERED · ${entry.title}`, entry.line);

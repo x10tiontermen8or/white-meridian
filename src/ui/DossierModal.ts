@@ -7,6 +7,7 @@ import {
   type CareerStats,
   type SuitSkinId,
 } from '../gameplay/CharacterLore';
+import { ACHIEVEMENTS } from '../gameplay/Achievements';
 import { UI_ICONS } from './SvgIcons';
 
 export interface DossierCallbacks {
@@ -18,7 +19,7 @@ export interface DossierCallbacks {
 export class DossierModal {
   private backdrop: HTMLDivElement;
   private panel: HTMLDivElement;
-  private tab: 'crew' | 'logs' | 'bosses' | 'suits' = 'crew';
+  private tab: 'crew' | 'suits' | 'logs' | 'bosses' | 'medals' = 'crew';
   private cb: DossierCallbacks;
 
   constructor(parent: HTMLElement, cb: DossierCallbacks) {
@@ -40,6 +41,7 @@ export class DossierModal {
   show(data: {
     stats: CareerStats;
     collectedLogs: readonly string[];
+    achievements?: readonly string[];
     currentSkin: SuitSkinId;
     leadSweeper?: 'vera' | 'kova';
     unlockedSkins: readonly string[];
@@ -56,17 +58,20 @@ export class DossierModal {
   private render(data: {
     stats: CareerStats;
     collectedLogs: readonly string[];
+    achievements?: readonly string[];
     currentSkin: SuitSkinId;
     leadSweeper?: 'vera' | 'kova';
     unlockedSkins: readonly string[];
     bossRushBest?: number;
   }): void {
     const rank = computeMasteryRank(data.stats, data.collectedLogs.length);
-    const tabs: Array<{ id: 'crew' | 'logs' | 'bosses' | 'suits'; label: string }> = [
+    const achList = data.achievements ?? [];
+    const tabs: Array<{ id: 'crew' | 'logs' | 'bosses' | 'suits' | 'medals'; label: string }> = [
       { id: 'crew', label: 'CREW' },
       { id: 'suits', label: 'SUITS' },
       { id: 'logs', label: `LOGS ${data.collectedLogs.length}/10` },
       { id: 'bosses', label: 'TARGETS' },
+      { id: 'medals', label: `MEDALS ${achList.length}/${ACHIEVEMENTS.length}` },
     ];
 
     let bodyHtml = '';
@@ -121,6 +126,18 @@ export class DossierModal {
             <div class="dos-log ${found ? '' : 'locked'}">
               <div class="dos-head"><strong>${l.code} · S0${l.sectorIndex + 1}</strong><span>${found ? l.title : 'ENCRYPTED'}</span></div>
               <p class="dos-p">${found ? `“${l.line}”` : 'Recover terminal on Ridge 04 to decrypt.'}</p>
+            </div>
+          `;
+        }).join('') +
+        `</div>`;
+    } else if (this.tab === 'medals') {
+      bodyHtml = `<div class="dos-list">` +
+        ACHIEVEMENTS.map((a) => {
+          const earned = achList.includes(a.id);
+          return `
+            <div class="dos-log ${earned ? '' : 'locked'}" style="${earned ? `border-left:3px solid ${a.accent}` : ''}">
+              <div class="dos-head"><strong>${earned ? '★ ' : ''}${a.code} · ${a.title}</strong><span>${earned ? 'EARNED' : 'LOCKED'}</span></div>
+              <p class="dos-p">${a.desc}</p>
             </div>
           `;
         }).join('') +
