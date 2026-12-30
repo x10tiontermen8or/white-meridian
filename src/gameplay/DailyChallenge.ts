@@ -17,6 +17,21 @@ export const DAILY_MUTATORS: readonly DailyMutatorDef[] = [
     label: 'PERMA-DUSK',
     description: 'Twilight storm atmosphere across every sector',
   },
+  {
+    id: 'glass_cannon',
+    label: 'GLASS CANNON',
+    description: 'Deal +45% DMG but suffer +35% incoming DMG',
+  },
+  {
+    id: 'speed_creep',
+    label: 'HYPER BALLISTICS',
+    description: 'Enemy shots move +22% faster · parries give +18% Pulse',
+  },
+  {
+    id: 'heavy_fog',
+    label: 'WHITE-OUT FOG',
+    description: 'Low-visibility ridge mist · +20% score bonus',
+  },
 ];
 
 export interface DailyChallengeInfo {

@@ -13,7 +13,13 @@ export type RunMode = 'STANDARD' | 'PURE_SKILL';
 
 export type SessionMode = 'CAMPAIGN' | 'BOSS_RUSH' | 'TRAINING' | 'DAILY';
 
-export type DailyMutatorId = 'zero_vents' | 'double_snipers' | 'perma_dusk';
+export type DailyMutatorId =
+  | 'zero_vents'
+  | 'double_snipers'
+  | 'perma_dusk'
+  | 'glass_cannon'
+  | 'speed_creep'
+  | 'heavy_fog';
 
 export interface DailyMutatorDef {
   id: DailyMutatorId;

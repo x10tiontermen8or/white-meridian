@@ -187,6 +187,16 @@ export function getActiveSynergies(stacks: Record<string, number>): SynergyDef[]
   );
 }
 
+export function getPotentialSynergiesForUpgrade(
+  currentStacks: Record<string, number>,
+  candidateId: UpgradeId
+): SynergyDef[] {
+  if ((currentStacks[candidateId] ?? 0) > 0) return [];
+  const nextStacks = { ...currentStacks, [candidateId]: 1 };
+  const activeBefore = new Set(getActiveSynergies(currentStacks).map((s) => s.id));
+  return getActiveSynergies(nextStacks).filter((s) => !activeBefore.has(s.id));
+}
+
 export interface UpgradeModifiers {
   perfectWindowBonus: number;
   deflectDamageMult: number;

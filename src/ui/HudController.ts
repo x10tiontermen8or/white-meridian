@@ -1,6 +1,7 @@
 import type { AccessibilitySettings, GameState, RunMode, RunStats } from '../core/types';
 import type { UnlockEvaluation } from '../gameplay/Unlocks';
 import type { UpgradeDef } from '../gameplay/Upgrades';
+import { getPotentialSynergiesForUpgrade } from '../gameplay/Upgrades';
 import type { LeaderboardEntry } from '../gameplay/Persistence';
 import { getComboStyleRank } from '../gameplay/CharacterLore';
 import { getUpgradeIcon, UI_ICONS } from './SvgIcons';
@@ -47,6 +48,7 @@ export class HudController {
 
   private modalLayer: HTMLDivElement;
   private modalState: GameState | null = null;
+  private modalKeyHandler: ((e: KeyboardEvent) => void) | null = null;
   private cb: HudCallbacks;
 
   constructor(parent: HTMLElement, cb: HudCallbacks) {
@@ -277,9 +279,17 @@ export class HudController {
   }
 
   hideModal(): void {
+    this.clearModalKeyHandler();
     this.modalState = null;
     this.modalLayer.classList.add('hidden');
     this.modalLayer.innerHTML = '';
+  }
+
+  private clearModalKeyHandler(): void {
+    if (this.modalKeyHandler) {
+      window.removeEventListener('keydown', this.modalKeyHandler);
+      this.modalKeyHandler = null;
+    }
   }
 
   showPauseModal(
@@ -291,6 +301,7 @@ export class HudController {
     synergies: Array<{ name: string; accent: string }> = [],
     settings: AccessibilitySettings = { shakeScale: 1, reducedMotion: false, colorblindMode: false }
   ): void {
+    this.clearModalKeyHandler();
     this.modalState = 'PAUSED';
     this.modalLayer.classList.remove('hidden');
     this.seedPauseLabel.textContent = seedCode;
@@ -358,8 +369,10 @@ export class HudController {
   showUpgradeModal(
     choices: UpgradeDef[],
     sectorCleared: number,
-    activeSynergies: Array<{ name: string; accent: string }> = []
+    activeSynergies: Array<{ name: string; accent: string }> = [],
+    currentStacks: Record<string, number> = {}
   ): void {
+    this.clearModalKeyHandler();
     this.modalState = 'UPGRADE';
     this.modalLayer.classList.remove('hidden');
     const synHtml =
@@ -369,19 +382,26 @@ export class HudController {
             .join('')}</div>`
         : '';
     const cardsHtml = choices
-      .map(
-        (c) => `
+      .map((c, idx) => {
+        const evolves = getPotentialSynergiesForUpgrade(currentStacks, c.id);
+        const evolveHtml =
+          evolves.length > 0
+            ? `<div class="upg-evolve" style="color:${evolves[0].accent};border-color:${evolves[0].accent}">◆ EVOLVES: ${evolves[0].name}</div>`
+            : '';
+        return `
       <button type="button" class="upgrade-card" data-upg="${c.id}" style="--accent:${c.accent}">
+        <span class="upg-key">${idx + 1}</span>
         <div class="upg-icon">${getUpgradeIcon(c.icon)}</div>
         <div class="upg-name">${c.name}</div>
         <div class="upg-tag">${c.tagline}</div>
+        ${evolveHtml}
       </button>
-    `
-      )
+    `;
+      })
       .join('');
     this.modalLayer.innerHTML = `
       <div class="modal-card wide ui-interactive">
-        <div class="modal-eyebrow">SECTOR 0${sectorCleared} CLEARED · SELECT AUGMENT</div>
+        <div class="modal-eyebrow">SECTOR 0${sectorCleared} CLEARED · SELECT AUGMENT [1–3]</div>
         <h2 class="modal-title">SIGNAL SALVAGE</h2>
         ${synHtml}
         <div class="upgrade-grid">${cardsHtml}</div>
@@ -393,9 +413,19 @@ export class HudController {
         this.cb.onSelectUpgrade(id);
       });
     });
+    this.modalKeyHandler = (e: KeyboardEvent) => {
+      if (e.repeat || this.modalState !== 'UPGRADE') return;
+      const idx = e.key === '1' ? 0 : e.key === '2' ? 1 : e.key === '3' ? 2 : -1;
+      if (idx >= 0 && choices[idx]) {
+        e.preventDefault();
+        this.cb.onSelectUpgrade(choices[idx].id);
+      }
+    };
+    window.addEventListener('keydown', this.modalKeyHandler);
   }
 
   showSectorClearModal(sectorCleared: number, nextSectorName: string, radioLog: string): void {
+    this.clearModalKeyHandler();
     this.modalState = 'SECTOR_CLEAR';
     this.modalLayer.classList.remove('hidden');
     this.modalLayer.innerHTML = `
@@ -405,11 +435,19 @@ export class HudController {
         ${buildDescentMapHtml(sectorCleared)}
         <div class="modal-log">“${radioLog}”</div>
         <div class="modal-actions">
-          <button type="button" class="primary-btn" id="btn-next-sector">DESCEND</button>
+          <button type="button" class="primary-btn" id="btn-next-sector">DESCEND [ENTER]</button>
         </div>
       </div>
     `;
     this.modalLayer.querySelector('#btn-next-sector')?.addEventListener('click', () => this.cb.onNextSector());
+    this.modalKeyHandler = (e: KeyboardEvent) => {
+      if (e.repeat || this.modalState !== 'SECTOR_CLEAR') return;
+      if (e.key === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        this.cb.onNextSector();
+      }
+    };
+    window.addEventListener('keydown', this.modalKeyHandler);
   }
 
   showEndModal(
@@ -418,6 +456,7 @@ export class HudController {
     board: LeaderboardEntry[],
     synergies: Array<{ name: string; accent: string }> = []
   ): void {
+    this.clearModalKeyHandler();
     this.modalState = stats.victory ? 'VICTORY' : 'GAMEOVER';
     this.modalLayer.classList.remove('hidden');
     const mins = Math.floor(stats.elapsedSeconds / 60);
@@ -495,6 +534,7 @@ export class HudController {
   }
 
   dispose(): void {
+    this.clearModalKeyHandler();
     this.root.remove();
   }
 }

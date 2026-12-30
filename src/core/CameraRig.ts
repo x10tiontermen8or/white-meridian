@@ -119,8 +119,11 @@ export class CameraRig {
     this.addZoomPunch(0.9);
   }
 
-  cancelCinematics(): void {
-    if (this.bossRevealTimer > 0.25) {
+  cancelCinematics(immediate = false): void {
+    if (immediate) {
+      this.bossRevealTimer = 0;
+      this.introTimer = 0;
+    } else if (this.bossRevealTimer > 0.25) {
       this.bossRevealTimer = 0.25;
     }
   }

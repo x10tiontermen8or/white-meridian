@@ -228,6 +228,24 @@ export function getBossDossier(id: BossId): BossDossier {
   return BOSS_DOSSIERS.find((b) => b.id === id) ?? BOSS_DOSSIERS[0];
 }
 
+export interface EnemyIntel {
+  code: string;
+  name: string;
+  threat: string;
+  counter: string;
+}
+
+export const ENEMY_BESTIARY: readonly EnemyIntel[] = [
+  { code: 'E-01', name: 'PATROL GRUNT', threat: 'BURST RIFLE', counter: 'Single cleave staggers; parry burst rounds back for clean siphons.' },
+  { code: 'E-02', name: 'SHIELD BREACHER', threat: 'FRONTAL ARMOR', counter: 'Heavy strike cracks guard or flank behind; rail bounces shatter plates.' },
+  { code: 'E-03', name: 'RAIL SNIPER', threat: 'LASER LOCK', counter: 'Listen for the charge tick; Perfect Deflect turns the rail beam lethal.' },
+  { code: 'E-04', name: 'SPORE DASHER', threat: 'LUNGE CHARGE', counter: 'Sidestep or cleave to slam them into cover for bonus wall-slam damage.' },
+  { code: 'E-05', name: 'AUTO-TURRET', threat: 'ELEVATED FIRE', counter: 'Use low cover for sightlines; return steady bolts from distance.' },
+  { code: 'E-06', name: 'CRYO PARASITE', threat: 'SWARM RUSH', counter: 'Wide cleaves sweep packs cleanly; dash i-frames break surround rings.' },
+  { code: 'E-07', name: 'MORTAR TROOPER', threat: 'ARCING SHELLS', counter: 'Watch shrinking ring telegraphs and stay moving off splash zones.' },
+  { code: 'E-08', name: 'SHIELD BEACON', threat: 'ALLY TETHER', counter: 'Break teal repair beams first; kill grants +25% Meridian Pulse charge.' },
+];
+
 export interface CareerStats {
   totalRuns: number;
   totalKills: number;

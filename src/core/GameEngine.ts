@@ -1322,6 +1322,8 @@ export class GameEngine {
       this.scene.fog = new THREE.Fog(0x3b4963, 30, 72);
       this.hemiLight.intensity *= 0.68;
       this.sunLight.color.setHex(0xffb37d);
+    } else if (this.activeMutator === 'heavy_fog') {
+      this.scene.fog = new THREE.Fog(this.theme.fogColor, 18, 44);
     } else if (this.activeMutator === 'double_snipers' && !isTitleDemo) {
       for (let r = 0; r < 3; r++) {
         const room = this.layout.rooms[r];
@@ -1685,9 +1687,11 @@ export class GameEngine {
     // Velocity-based camera micro-banking roll on dashes & yaw neutrality during combat
     const p0 = this.players[0];
     if (p0 && p0.dashActiveTimer > 0 && !this.persistence.state.settings.reducedMotion) {
-      this.cameraRig.cancelCinematics();
+      this.cameraRig.cancelCinematics(true);
       const rollDir = p0.dashDirX * 0.022;
       this.cameraRig.setYawAndRoll(0, -rollDir);
+    } else if (p0 && p0.strikeTimer > 0 && this.cameraRig.letterboxAmount > 0.1) {
+      this.cameraRig.cancelCinematics(true);
     } else if (this.sm.state === 'PLAYING') {
       this.cameraRig.setYawAndRoll(0, 0);
     }
@@ -2462,7 +2466,7 @@ export class GameEngine {
         const purged = applyPerfectDeflectRecovery(p, this.mods.perfectHealBonus);
         this.totalPerfectDeflects++;
         this.totalBleedPurged += purged;
-        p.resonanceCharge = Math.min(100, p.resonanceCharge + 28);
+        p.resonanceCharge = Math.min(100, p.resonanceCharge + (this.activeMutator === 'speed_creep' ? 46 : 28));
         if (p.resonanceCharge >= 100) {
           this.spawnFloatingLabel(p.x, 2.65, p.z, 'PULSE READY [Q]', '#38bdf8');
         }
@@ -2600,6 +2604,7 @@ export class GameEngine {
     bleedStacks = 1
   ): void {
     if (p.downed || p.invulnTimer > 0 || p.dashIframeTimer > 0 || p.stealthShieldTimer > 0) return;
+    if (this.activeMutator === 'glass_cannon') rawDmg *= 1.35;
     p.invulnTimer = 0.52;
     p.flashTimer = 0.24;
     p.deflectChain = 0;
@@ -2677,6 +2682,7 @@ export class GameEngine {
     backstab: boolean,
     attacker?: PlayerEntity
   ): void {
+    if (this.activeMutator === 'glass_cannon') dmg *= 1.45;
     e.hp -= dmg;
     e.flashTimer = 0.14;
     e.alerted = true;
@@ -2731,7 +2737,7 @@ export class GameEngine {
 
   private damageBoss(dmg: number, fromX: number, fromZ: number, isPerfectReflect: boolean): void {
     if (!this.boss || this.boss.defeated) return;
-    let mult = this.boss.vulnerableMultiplier;
+    let mult = this.boss.vulnerableMultiplier * (this.activeMutator === 'glass_cannon' ? 1.45 : 1.0);
 
     // Mimic-Host Regen Interrupt on deflected spore dart!
     if (this.boss.id === 'mimic_host' && this.boss.state === 'regen' && isPerfectReflect) {
@@ -2847,7 +2853,8 @@ export class GameEngine {
           this.hud.showUpgradeModal(
             this.upgradeChoices,
             this.sectorIndex + 1,
-            getActiveSynergies(this.upgradeStacks)
+            getActiveSynergies(this.upgradeStacks),
+            this.upgradeStacks
           );
         } else {
           this.openSectorClearCard();
@@ -2967,7 +2974,8 @@ export class GameEngine {
 
   private addScore(points: number): void {
     const surgeMult = this.signalSurge.phase === 'active' ? 1.5 : 1.0;
-    this.score += points * this.combo * surgeMult;
+    const fogMult = this.activeMutator === 'heavy_fog' ? 1.2 : 1.0;
+    this.score += points * this.combo * surgeMult * fogMult;
   }
 
   private getActiveObstacles(): ObstacleBox[] {
@@ -3114,6 +3122,7 @@ export class GameEngine {
   }): void {
     const id = `proj_${++this.projCounter}`;
     const color = opts.color ?? (opts.owner === 'player' ? 0x38bdf8 : 0xf43f5e);
+    const spdScale = this.activeMutator === 'speed_creep' && opts.owner !== 'player' ? 1.22 : 1.0;
     const proj: ProjectileEntity = {
       id,
       kind: opts.kind,
@@ -3121,8 +3130,8 @@ export class GameEngine {
       z: opts.z,
       prevX: opts.x,
       prevZ: opts.z,
-      vx: opts.vx,
-      vz: opts.vz,
+      vx: opts.vx * spdScale,
+      vz: opts.vz * spdScale,
       radius: opts.radius ?? 0.2,
       damage: opts.damage,
       owner: opts.owner,
@@ -4081,6 +4090,10 @@ export class GameEngine {
     });
     const mesh = new THREE.Mesh(this.dashGhostGeo, mat);
     mesh.position.set(p.x, 0.74, p.z);
+    if (Math.hypot(p.dashDirX, p.dashDirZ) > 0.01) {
+      mesh.rotation.y = Math.atan2(p.dashDirX, p.dashDirZ);
+      mesh.scale.set(0.86, 0.96, 1.42);
+    }
     this.fxGroup.add(mesh);
     this.dashGhosts.push({ mesh, life: 0.24 });
     if (this.dashGhosts.length > 10) {

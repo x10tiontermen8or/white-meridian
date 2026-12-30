@@ -1,6 +1,7 @@
 import {
   BOSS_DOSSIERS,
   computeMasteryRank,
+  ENEMY_BESTIARY,
   FIELD_LOGS,
   SUIT_SKINS,
   SWEEPER_BIOS,
@@ -19,7 +20,7 @@ export interface DossierCallbacks {
 export class DossierModal {
   private backdrop: HTMLDivElement;
   private panel: HTMLDivElement;
-  private tab: 'crew' | 'suits' | 'logs' | 'bosses' | 'medals' = 'crew';
+  private tab: 'crew' | 'suits' | 'logs' | 'bosses' | 'intel' | 'medals' = 'crew';
   private cb: DossierCallbacks;
 
   constructor(parent: HTMLElement, cb: DossierCallbacks) {
@@ -66,11 +67,12 @@ export class DossierModal {
   }): void {
     const rank = computeMasteryRank(data.stats, data.collectedLogs.length);
     const achList = data.achievements ?? [];
-    const tabs: Array<{ id: 'crew' | 'logs' | 'bosses' | 'suits' | 'medals'; label: string }> = [
+    const tabs: Array<{ id: 'crew' | 'logs' | 'bosses' | 'intel' | 'suits' | 'medals'; label: string }> = [
       { id: 'crew', label: 'CREW' },
       { id: 'suits', label: 'SUITS' },
       { id: 'logs', label: `LOGS ${data.collectedLogs.length}/10` },
       { id: 'bosses', label: 'TARGETS' },
+      { id: 'intel', label: 'INTEL' },
       { id: 'medals', label: `MEDALS ${achList.length}/${ACHIEVEMENTS.length}` },
     ];
 
@@ -129,6 +131,17 @@ export class DossierModal {
             </div>
           `;
         }).join('') +
+        `</div>`;
+    } else if (this.tab === 'intel') {
+      bodyHtml = `<div class="dos-list">` +
+        ENEMY_BESTIARY.map(
+          (e) => `
+          <div class="dos-log">
+            <div class="dos-head"><strong>${e.code} · ${e.name}</strong><span>${e.threat}</span></div>
+            <p class="dos-p">${e.counter}</p>
+          </div>
+        `
+        ).join('') +
         `</div>`;
     } else if (this.tab === 'medals') {
       bodyHtml = `<div class="dos-list">` +
