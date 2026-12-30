@@ -366,6 +366,85 @@ export class TextureFactory {
     return this.track(finalizeTexture(canvas, 1, 1));
   }
 
+  createWallPbrMaps(theme: SectorTheme): PbrMaterialMaps {
+    const [aC, a] = makeCanvas(128);
+    const [hC, h] = makeCanvas(128);
+    const [rC, r] = makeCanvas(128);
+
+    a.fillStyle = `#${theme.wallColor.toString(16).padStart(6, '0')}`;
+    a.fillRect(0, 0, 128, 128);
+    h.fillStyle = '#909090';
+    h.fillRect(0, 0, 128, 128);
+    r.fillStyle = theme.index >= 4 ? '#727272' : '#cfcfcf';
+    r.fillRect(0, 0, 128, 128);
+
+    // Architectural panel formwork ribs & horizontal seams
+    a.strokeStyle = 'rgba(18, 26, 38, 0.22)';
+    a.lineWidth = 3;
+    h.strokeStyle = '#2d2d2d';
+    h.lineWidth = 4;
+    r.strokeStyle = '#f0f0f0';
+    r.lineWidth = 4;
+    for (let y = 0; y <= 128; y += 32) {
+      a.beginPath(); a.moveTo(0, y); a.lineTo(128, y); a.stroke();
+      h.beginPath(); h.moveTo(0, y); h.lineTo(128, y); h.stroke();
+      r.beginPath(); r.moveTo(0, y); r.lineTo(128, y); r.stroke();
+    }
+    for (let x = 0; x <= 128; x += 64) {
+      a.beginPath(); a.moveTo(x, 0); a.lineTo(x, 128); a.stroke();
+      h.beginPath(); h.moveTo(x, 0); h.lineTo(x, 128); h.stroke();
+    }
+    for (let i = 0; i < 180; i++) {
+      const px = (i * 53 + 7) % 128;
+      const py = (i * 29 + 11) % 128;
+      a.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(10,16,26,0.08)';
+      a.fillRect(px, py, 2, 2);
+      h.fillStyle = i % 2 === 0 ? '#a8a8a8' : '#787878';
+      h.fillRect(px, py, 2, 2);
+    }
+    const nC = buildNormalFromHeight(hC, 2.1);
+    return {
+      map: this.track(finalizeTexture(aC, 1, 1, THREE.SRGBColorSpace)),
+      normalMap: this.track(finalizeTexture(nC, 1, 1, THREE.NoColorSpace)),
+      roughnessMap: this.track(finalizeTexture(rC, 1, 1, THREE.NoColorSpace)),
+    };
+  }
+
+  createBlastDoorMaps(doorColorHex: number): PbrMaterialMaps {
+    const [aC, a] = makeCanvas(128);
+    const [hC, h] = makeCanvas(128);
+    const [rC, r] = makeCanvas(128);
+    a.fillStyle = `#${doorColorHex.toString(16).padStart(6, '0')}`;
+    a.fillRect(0, 0, 128, 128);
+    h.fillStyle = '#808080';
+    h.fillRect(0, 0, 128, 128);
+    r.fillStyle = '#5c5c5c';
+    r.fillRect(0, 0, 128, 128);
+    // Heavy steel horizontal blast-door ribs & rivets
+    for (let y = 16; y < 128; y += 24) {
+      a.fillStyle = 'rgba(0,0,0,0.18)';
+      a.fillRect(0, y, 128, 6);
+      h.fillStyle = '#d4d4d4';
+      h.fillRect(0, y - 4, 128, 8);
+      r.fillStyle = '#383838';
+      r.fillRect(0, y - 4, 128, 8);
+    }
+    for (let x = 12; x < 128; x += 28) {
+      for (const y of [10, 118]) {
+        a.fillStyle = 'rgba(255,255,255,0.22)';
+        a.beginPath(); a.arc(x, y, 3, 0, Math.PI * 2); a.fill();
+        h.fillStyle = '#efefef';
+        h.beginPath(); h.arc(x, y, 3.5, 0, Math.PI * 2); h.fill();
+      }
+    }
+    const nC = buildNormalFromHeight(hC, 2.8);
+    return {
+      map: this.track(finalizeTexture(aC, 1, 1, THREE.SRGBColorSpace)),
+      normalMap: this.track(finalizeTexture(nC, 1, 1, THREE.NoColorSpace)),
+      roughnessMap: this.track(finalizeTexture(rC, 1, 1, THREE.NoColorSpace)),
+    };
+  }
+
   createBokehParticleTexture(): THREE.CanvasTexture {
     const [canvas, ctx] = makeCanvas(64);
     const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);

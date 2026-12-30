@@ -18,6 +18,11 @@ import {
   createMoltenMagmaMaterial,
   createThermalVentCoreMaterial,
 } from '../shaders/SurfaceFXShaders';
+import {
+  createBeaconPillarMaterial,
+  createKineticSlashMaterial,
+  createWindDriftMaterial,
+} from '../shaders/CinemaShaders';
 
 function createRoundedRectShape(w: number, d: number, r: number): THREE.Shape {
   const hw = w * 0.5;
@@ -72,7 +77,7 @@ export interface PlayerRig {
   shieldArcMesh: THREE.Mesh;
   shieldShaderMat: THREE.ShaderMaterial;
   slashMesh: THREE.Mesh;
-  slashMat: THREE.MeshBasicMaterial;
+  slashMat: THREE.ShaderMaterial;
   groundRingMat: THREE.ShaderMaterial;
   dashPips: THREE.Mesh[];
   reviveRing: THREE.Mesh;
@@ -200,8 +205,16 @@ export class MeshFactory {
       })
     );
 
+    const wallMaps = this.texFactory.createWallPbrMaps(theme);
     const wallMat = this.m(
-      new THREE.MeshStandardMaterial({ color: theme.wallColor, roughness: 0.86, metalness: 0.08 })
+      new THREE.MeshStandardMaterial({
+        map: wallMaps.map,
+        normalMap: wallMaps.normalMap,
+        normalScale: new THREE.Vector2(0.75, 0.75),
+        roughnessMap: wallMaps.roughnessMap,
+        roughness: theme.index >= 4 ? 0.52 : 0.84,
+        metalness: theme.index >= 4 ? 0.28 : 0.08,
+      })
     );
     const wallCapMat = this.m(
       new THREE.MeshStandardMaterial({ color: theme.wallCapColor, roughness: 0.82, metalness: 0.04 })
@@ -292,6 +305,20 @@ export class MeshFactory {
           cR.receiveShadow = true;
           group.add(cL, cR);
         }
+      }
+
+      // Subtle sweeping wind-drift / vapor ribbons across Sector 1 & Sector 3 floors!
+      if (theme.index === 0 || theme.index === 2) {
+        const windMat = this.m(
+          createWindDriftMaterial(theme.index === 0 ? 0xffffff : 0xffd7c2)
+        );
+        windMat.uniforms.uOpacity.value = theme.index === 0 ? 0.16 : 0.09;
+        shaderMaterials.push(windMat);
+        const windGeo = this.g(new THREE.PlaneGeometry(room.width, room.depth));
+        windGeo.rotateX(-Math.PI / 2);
+        const wind = new THREE.Mesh(windGeo, windMat);
+        wind.position.set(room.centerX, 0.055, room.centerZ);
+        group.add(wind);
       }
 
       // Sector 5 animated GLSL molten geothermal sea beneath floating obsidian monolith!
@@ -675,12 +702,21 @@ export class MeshFactory {
     leftLeaf: THREE.Mesh;
     rightLeaf: THREE.Mesh;
     stripMat: THREE.MeshBasicMaterial;
+    beaconMat: THREE.ShaderMaterial;
   } {
     const group = new THREE.Group();
     group.position.set(door.x, 0, door.z);
 
+    const doorMaps = this.texFactory.createBlastDoorMaps(theme.doorColor);
     const leafMat = this.m(
-      new THREE.MeshStandardMaterial({ color: theme.doorColor, roughness: 0.62, metalness: 0.35 })
+      new THREE.MeshStandardMaterial({
+        map: doorMaps.map,
+        normalMap: doorMaps.normalMap,
+        normalScale: new THREE.Vector2(1.0, 1.0),
+        roughnessMap: doorMaps.roughnessMap,
+        roughness: 0.56,
+        metalness: 0.55,
+      })
     );
     const leafGeo = this.g(makeChamferedBoxGeometry(door.w * 0.5 - 0.04, 2.05, door.d * 0.72, 0.06, 0.08));
     const leftLeaf = new THREE.Mesh(leafGeo, leafMat);
@@ -697,7 +733,16 @@ export class MeshFactory {
     strip.position.set(0, 2.12, door.d * 0.36);
     group.add(strip);
 
-    return { group, leftLeaf, rightLeaf, stripMat };
+    // Towering glowing beacon column activated when door unlocks!
+    const beaconMat = this.m(createBeaconPillarMaterial(0x34d399));
+    const bGeo = this.g(new THREE.PlaneGeometry(door.w * 0.72, 5.2));
+    bGeo.translate(0, 2.6, 0);
+    const b1 = new THREE.Mesh(bGeo, beaconMat);
+    const b2 = new THREE.Mesh(bGeo, beaconMat);
+    b2.rotation.y = Math.PI * 0.5;
+    group.add(b1, b2);
+
+    return { group, leftLeaf, rightLeaf, stripMat, beaconMat };
   }
 
   buildPropMesh(prop: PropDef, theme: SectorTheme, radarDishes: THREE.Object3D[]): THREE.Group {
@@ -947,19 +992,10 @@ export class MeshFactory {
     shieldArcMesh.position.y = 0.78;
     body.add(shieldArcMesh);
 
-    // Strike kinetic cleave crescent
-    const slashGeo = this.g(new THREE.RingGeometry(0.75, 2.55, 28, 1, -1.05, 2.1));
+    // Custom GLSL Kinetic Crescent Slash Trail!
+    const slashGeo = this.g(new THREE.PlaneGeometry(5.3, 5.3));
     slashGeo.rotateX(-Math.PI / 2);
-    const slashMat = this.m(
-      new THREE.MeshBasicMaterial({
-        color: vaneColor,
-        transparent: true,
-        opacity: 0,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
+    const slashMat = this.m(createKineticSlashMaterial(vaneColor));
     const slashMesh = new THREE.Mesh(slashGeo, slashMat);
     slashMesh.position.y = 0.76;
     body.add(slashMesh);

@@ -3,18 +3,33 @@ import { clamp, lerp } from '../gameplay/Combat';
 
 export class CameraRig {
   public readonly camera: THREE.OrthographicCamera;
-  private frustumHalfHeight = 10.6;
   private currentHalfHeight = 10.6;
   private aspect = 16 / 9;
 
   private focusX = 0;
   private focusZ = 0;
+  private prevFocusX = 0;
+  private prevFocusZ = 0;
   private targetX = 0;
   private targetZ = 0;
   private targetHalfHeight = 10.6;
 
-  // Classic crisp 2.5D tilt-shift isometric offset (~39° elevation, ~24° yaw)
-  private readonly offset = new THREE.Vector3(10.5, 19.5, 22.0);
+  // Classic crisp 2.5D tilt-shift isometric offset with smooth dynamic dolly/orbit capability
+  private baseOffset = new THREE.Vector3(10.5, 19.5, 22.0);
+  private currentYawDelta = 0;
+  private targetYawDelta = 0;
+  private currentRoll = 0;
+  private targetRoll = 0;
+  private zoomPunch = 0;
+  private currentElevBoost = 0;
+
+  // Cinematic sequence timers (sector aerial drop-in, boss reveal push-in, victory orbit!)
+  private introTimer = 0;
+  private bossRevealTimer = 0;
+  private bossRevealPos = { x: 0, z: 0 };
+  private victoryOrbitActive = false;
+  private orbitAngle = 0;
+
   private readonly rightBasis = new THREE.Vector2(1, 0);
   private readonly upBasis = new THREE.Vector2(0, -1);
 
@@ -22,6 +37,9 @@ export class CameraRig {
   private shakeDirX = 0;
   private shakeDirZ = 0;
   private shakePhase = 0;
+
+  private screenVelX = 0;
+  private screenVelY = 0;
 
   private raycaster = new THREE.Raycaster();
   private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.6);
@@ -31,24 +49,22 @@ export class CameraRig {
   constructor(width: number, height: number) {
     this.aspect = Math.max(0.5, width / Math.max(1, height));
     this.camera = new THREE.OrthographicCamera(
-      -this.frustumHalfHeight * this.aspect,
-      this.frustumHalfHeight * this.aspect,
-      this.frustumHalfHeight,
-      -this.frustumHalfHeight,
+      -this.currentHalfHeight * this.aspect,
+      this.currentHalfHeight * this.aspect,
+      this.currentHalfHeight,
+      -this.currentHalfHeight,
       0.5,
-      180
+      210
     );
     this.computeGroundBasis();
     this.applyCameraTransform(0, 0);
   }
 
   private computeGroundBasis(): void {
-    // Project camera forward vector onto XZ plane so WASD always aligns intuitively with screen axes.
-    const fwdX = -this.offset.x;
-    const fwdZ = -this.offset.z;
+    const fwdX = -this.baseOffset.x;
+    const fwdZ = -this.baseOffset.z;
     const fwdLen = Math.hypot(fwdX, fwdZ) || 1;
     this.upBasis.set(fwdX / fwdLen, fwdZ / fwdLen);
-    // Screen right is upBasis rotated 90° clockwise on XZ (cross(upBasis, worldY)).
     this.rightBasis.set(-this.upBasis.y, this.upBasis.x);
   }
 
@@ -65,14 +81,13 @@ export class CameraRig {
   }
 
   private updateProjection(): void {
-    const h = this.currentHalfHeight;
-    // Slight responsive widen on narrow portrait screens so players keep horizontal sightlines
+    const effH = Math.max(5.5, this.currentHalfHeight - this.zoomPunch);
     const portraitBoost = this.aspect < 1.0 ? 1.0 + (1.0 - this.aspect) * 0.45 : 1.0;
-    const effH = h * portraitBoost;
-    this.camera.left = -effH * this.aspect;
-    this.camera.right = effH * this.aspect;
-    this.camera.top = effH;
-    this.camera.bottom = -effH;
+    const h = effH * portraitBoost;
+    this.camera.left = -h * this.aspect;
+    this.camera.right = h * this.aspect;
+    this.camera.top = h;
+    this.camera.bottom = -h;
     this.camera.updateProjectionMatrix();
   }
 
@@ -82,19 +97,66 @@ export class CameraRig {
     this.targetHalfHeight = halfHeight;
   }
 
+  setYawAndRoll(yawDelta: number, rollRad: number): void {
+    this.targetYawDelta = clamp(yawDelta, -0.45, 0.45);
+    this.targetRoll = clamp(rollRad, -0.04, 0.04);
+  }
+
+  addZoomPunch(amount: number): void {
+    this.zoomPunch = Math.min(1.6, Math.max(this.zoomPunch, amount));
+  }
+
+  triggerSectorIntro(): void {
+    this.introTimer = 1.35;
+    this.currentElevBoost = 8.0;
+    this.victoryOrbitActive = false;
+  }
+
+  triggerBossReveal(bx: number, bz: number): void {
+    this.bossRevealPos.x = bx;
+    this.bossRevealPos.z = bz;
+    this.bossRevealTimer = 1.55;
+    this.addZoomPunch(0.9);
+  }
+
+  cancelCinematics(): void {
+    if (this.bossRevealTimer > 0.25) {
+      this.bossRevealTimer = 0.25;
+    }
+  }
+
+  setVictoryOrbit(active: boolean): void {
+    this.victoryOrbitActive = active;
+    if (!active) {
+      this.orbitAngle = 0;
+      this.targetYawDelta = 0;
+    }
+  }
+
+  get letterboxAmount(): number {
+    if (this.victoryOrbitActive) return 0.9;
+    if (this.bossRevealTimer > 0) return clamp(this.bossRevealTimer / 0.45, 0, 1);
+    if (this.introTimer > 0.2) return clamp((this.introTimer - 0.2) / 0.45, 0, 0.72);
+    return 0;
+  }
+
   snap(x: number, z: number, halfHeight: number): void {
     this.focusX = x;
     this.focusZ = z;
+    this.prevFocusX = x;
+    this.prevFocusZ = z;
     this.targetX = x;
     this.targetZ = z;
     this.currentHalfHeight = halfHeight;
     this.targetHalfHeight = halfHeight;
+    this.screenVelX = 0;
+    this.screenVelY = 0;
     this.updateProjection();
     this.applyCameraTransform(0, 0);
   }
 
   addShake(intensity: number, dirX = 0, dirZ = 0): void {
-    this.shakeMag = Math.min(1.4, Math.max(this.shakeMag, intensity));
+    this.shakeMag = Math.min(1.45, Math.max(this.shakeMag, intensity));
     const len = Math.hypot(dirX, dirZ);
     if (len > 0.01) {
       this.shakeDirX = dirX / len;
@@ -106,11 +168,50 @@ export class CameraRig {
   }
 
   update(realDt: number): void {
-    const posAlpha = 1 - Math.exp(-7.5 * realDt);
-    const zoomAlpha = 1 - Math.exp(-4.5 * realDt);
-    this.focusX = lerp(this.focusX, this.targetX, posAlpha);
-    this.focusZ = lerp(this.focusZ, this.targetZ, posAlpha);
-    this.currentHalfHeight = lerp(this.currentHalfHeight, this.targetHalfHeight, zoomAlpha);
+    this.prevFocusX = this.focusX;
+    this.prevFocusZ = this.focusZ;
+
+    this.introTimer = Math.max(0, this.introTimer - realDt);
+    this.bossRevealTimer = Math.max(0, this.bossRevealTimer - realDt);
+    this.currentElevBoost = lerp(this.currentElevBoost, 0, 1 - Math.exp(-3.2 * realDt));
+    this.zoomPunch *= Math.exp(-9.5 * realDt);
+
+    if (this.victoryOrbitActive) {
+      this.orbitAngle += realDt * 0.35;
+      this.targetYawDelta = this.orbitAngle;
+    }
+
+    const goalX = this.bossRevealTimer > 0.3 ? this.bossRevealPos.x : this.targetX;
+    const goalZ = this.bossRevealTimer > 0.3 ? this.bossRevealPos.z : this.targetZ;
+    const goalH =
+      this.bossRevealTimer > 0.3
+        ? Math.max(8.2, this.targetHalfHeight - 2.6)
+        : this.introTimer > 0
+          ? this.targetHalfHeight + (this.introTimer / 1.35) * 4.5
+          : this.targetHalfHeight;
+
+    const posAlpha = 1 - Math.exp(-(this.bossRevealTimer > 0 ? 5.2 : 7.8) * realDt);
+    const zoomAlpha = 1 - Math.exp(-4.2 * realDt);
+    this.focusX = lerp(this.focusX, goalX, posAlpha);
+    this.focusZ = lerp(this.focusZ, goalZ, posAlpha);
+    this.currentHalfHeight = lerp(this.currentHalfHeight, goalH, zoomAlpha);
+    this.currentYawDelta = lerp(this.currentYawDelta, this.targetYawDelta, 1 - Math.exp(-3.4 * realDt));
+    this.currentRoll = lerp(this.currentRoll, this.targetRoll, 1 - Math.exp(-8.5 * realDt));
+
+    // Track screen-space camera motion velocity for GPU Motion Blur!
+    const dwx = (this.focusX - this.prevFocusX) / Math.max(0.001, realDt);
+    const dwz = (this.focusZ - this.prevFocusZ) / Math.max(0.001, realDt);
+    this.screenVelX = lerp(
+      this.screenVelX,
+      dwx * this.rightBasis.x + dwz * this.rightBasis.y,
+      1 - Math.exp(-16 * realDt)
+    );
+    this.screenVelY = lerp(
+      this.screenVelY,
+      -(dwx * this.upBasis.x + dwz * this.upBasis.y),
+      1 - Math.exp(-16 * realDt)
+    );
+
     this.updateProjection();
 
     let sx = 0;
@@ -120,7 +221,7 @@ export class CameraRig {
       const jitter = Math.sin(this.shakePhase * 1.7) * 0.6;
       sx = (Math.cos(this.shakePhase) * 0.55 + this.shakeDirX * 0.65) * this.shakeMag;
       sz = (jitter * 0.55 + this.shakeDirZ * 0.65) * this.shakeMag;
-      this.shakeMag *= Math.exp(-15 * realDt);
+      this.shakeMag *= Math.exp(-14.5 * realDt);
     } else {
       this.shakeMag = 0;
     }
@@ -131,9 +232,25 @@ export class CameraRig {
   private applyCameraTransform(sx: number, sz: number): void {
     const tx = this.focusX + sx;
     const tz = this.focusZ + sz;
-    this.camera.position.set(tx + this.offset.x, this.offset.y, tz + this.offset.z);
+    const cosY = Math.cos(this.currentYawDelta);
+    const sinY = Math.sin(this.currentYawDelta);
+    const ox = this.baseOffset.x * cosY - this.baseOffset.z * sinY;
+    const oz = this.baseOffset.x * sinY + this.baseOffset.z * cosY;
+    const oy = this.baseOffset.y + this.currentElevBoost;
+    this.camera.position.set(tx + ox, oy, tz + oz);
+    this.camera.up.set(Math.sin(this.currentRoll), Math.cos(this.currentRoll), 0);
     this.camera.lookAt(tx, 0.25, tz);
     this.camera.updateMatrixWorld();
+  }
+
+  getMotionBlurVector(): { x: number; y: number; mag: number } {
+    const spd = Math.hypot(this.screenVelX, this.screenVelY);
+    if (spd < 5.5) return { x: 0, y: 0, mag: 0 };
+    return {
+      x: this.screenVelX / spd,
+      y: this.screenVelY / spd,
+      mag: clamp((spd - 5.5) / 16, 0, 1),
+    };
   }
 
   raycastGround(ndcX: number, ndcY: number): { x: number; z: number } | null {

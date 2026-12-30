@@ -20,6 +20,8 @@ import { EnvironmentFactory } from '../procedural/EnvironmentFactory';
 import { AtmosphereSystem } from '../procedural/AtmosphereSystem';
 import { PostPipeline } from '../shaders/PostPipeline';
 import { createAimReticleMaterial } from '../shaders/SurfaceFXShaders';
+import { createHazardRingMaterial } from '../shaders/CinemaShaders';
+import { MotionGraphics } from '../ui/MotionGraphics';
 import {
   MeshFactory,
   type BossRig,
@@ -107,6 +109,7 @@ interface DoorRuntime {
   leftLeaf: THREE.Mesh;
   rightLeaf: THREE.Mesh;
   stripMat: THREE.MeshBasicMaterial;
+  beaconMat: THREE.ShaderMaterial;
 }
 
 interface ActiveFloatingLabel {
@@ -157,6 +160,8 @@ export class GameEngine {
   private hud: HudController;
   private touchControls: TouchControls;
   private tutorialCues: TutorialCues;
+  private motionGraphics: MotionGraphics;
+  private practicalLights: THREE.PointLight[] = [];
 
   // Run state
   private runSeed = randomRunSeed();
@@ -214,7 +219,7 @@ export class GameEngine {
   private projMeshes = new Map<string, THREE.Mesh>();
   private projLines = new Map<string, THREE.Line>();
   private hazards: HazardRingEntity[] = [];
-  private hazardMeshes = new Map<string, { fill: THREE.Mesh; ring: THREE.Mesh }>();
+  private hazardMeshes = new Map<string, { mesh: THREE.Mesh; mat: THREE.ShaderMaterial }>();
   private vents: ThermalVentEntity[] = [];
   private ventMeshes = new Map<string, { glow: THREE.Mesh; mat: THREE.ShaderMaterial; fill: THREE.Mesh }>();
   private barrels: BarrelEntity[] = [];
@@ -377,6 +382,7 @@ export class GameEngine {
 
     this.touchControls = new TouchControls(this.uiLayer, this.input.touch, () => this.audio.unlock());
     this.tutorialCues = new TutorialCues(this.uiLayer);
+    this.motionGraphics = new MotionGraphics(this.uiLayer);
 
     window.addEventListener('resize', this.handleResize);
 
@@ -405,12 +411,16 @@ export class GameEngine {
           this.cameraRig.snap(br.centerX, br.centerZ - 0.5, br.shape === 'circle' ? 14.2 : 12.8);
         }
       } else {
-        this.loadSector(0, randomRunSeed(), true);
+        this.cameraRig.setVictoryOrbit(false);
+    this.motionGraphics.triggerWipe();
+    this.loadSector(0, randomRunSeed(), true);
         this.sm.force('TITLE');
         this.titleOverlay.setVisible(true);
       }
     } else {
-      this.loadSector(0, randomRunSeed(), true);
+      this.cameraRig.setVictoryOrbit(false);
+    this.motionGraphics.triggerWipe();
+    this.loadSector(0, randomRunSeed(), true);
       this.sm.force('TITLE');
       this.titleOverlay.setVisible(true);
     }
@@ -476,6 +486,7 @@ export class GameEngine {
     this.hud.dispose();
     this.touchControls.dispose();
     this.tutorialCues.dispose();
+    this.motionGraphics.dispose();
     this.clearDynamicScene();
     this.atmosphere.clear();
     this.envFactory.dispose();
@@ -519,6 +530,8 @@ export class GameEngine {
     this.input.clearAll();
     this.hud.hideModal();
     this.sm.force('TITLE');
+    this.cameraRig.setVictoryOrbit(false);
+    this.motionGraphics.triggerWipe();
     this.loadSector(0, randomRunSeed(), true);
     this.titleOverlay.setVisible(true);
     this.touchControls.setVisible(false);
@@ -549,10 +562,19 @@ export class GameEngine {
     this.flashAlpha = 0;
     this.tutorialStatus = { moved: false, dashed: false, struck: false, deflected: false };
 
+    this.cameraRig.setVictoryOrbit(false);
+    this.motionGraphics.triggerWipe();
     this.loadSector(0, this.runSeed, false);
+    this.cameraRig.triggerSectorIntro();
     this.sm.force('PLAYING');
     this.touchControls.setVisible(true);
     this.hud.showRadioLog(this.theme.code, this.theme.name, this.theme.radioLog);
+    this.motionGraphics.triggerSectorStinger(
+      this.sectorIndex,
+      this.theme.code,
+      this.theme.name,
+      this.theme.accentHex
+    );
     this.audio.setMusicIntensity(0.45);
   }
 
@@ -596,7 +618,15 @@ export class GameEngine {
     this.enemyRigs.clear();
     this.projMeshes.clear();
     this.projLines.clear();
+    for (const [, hm] of this.hazardMeshes) {
+      hm.mesh.geometry.dispose();
+      hm.mat.dispose();
+    }
     this.hazardMeshes.clear();
+    for (const pl of this.practicalLights) {
+      this.sectorGroup.remove(pl);
+    }
+    this.practicalLights.length = 0;
     for (const [, m] of this.bossCloneMeshes) {
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
@@ -718,6 +748,7 @@ export class GameEngine {
         leftLeaf: dm.leftLeaf,
         rightLeaf: dm.rightLeaf,
         stripMat: dm.stripMat,
+        beaconMat: dm.beaconMat,
       });
     }
 
@@ -892,6 +923,29 @@ export class GameEngine {
       }
     }
 
+    // Practical warm PointLights pooling light from cabins & boss arenas onto PBR floors!
+    for (const room of this.layout.rooms) {
+      if (room.kind === 'boss') {
+        const bp = new THREE.PointLight(
+          this.theme.index >= 4 ? 0xf5b942 : this.theme.index === 3 ? 0xf59e0b : this.theme.doorGlow,
+          this.theme.index >= 3 ? 3.2 : 1.8,
+          28,
+          1.4
+        );
+        bp.position.set(room.centerX, 3.8, room.centerZ);
+        this.sectorGroup.add(bp);
+        this.practicalLights.push(bp);
+      }
+      for (const obs of room.obstacles) {
+        if (obs.kind === 'cabin' && this.practicalLights.length < 6) {
+          const cl = new THREE.PointLight(0xffcf87, 1.8, 10, 1.8);
+          cl.position.set(obs.x, 1.25, obs.z + obs.d * 0.95);
+          this.sectorGroup.add(cl);
+          this.practicalLights.push(cl);
+        }
+      }
+    }
+
     // Build surrounding horizon mountain ridges / monoliths, volumetric shafts & GPU bokeh weather!
     const sp0 = this.layout.playerSpawns[0];
     this.atmosphere.build(this.theme, this.texFactory, sp0.x, sp0.z);
@@ -966,7 +1020,10 @@ export class GameEngine {
           )
         : 0;
 
-    // Render through full GLSL Post-Processing Composer (Bloom + Tilt-Shift DoF + CA + Grade + Grain!)
+    // Render through full GLSL Post-Processing Composer (Bloom + OutputPass + Motion Blur + Tilt-Shift + Split-Tone Grade + Letterbox + Grain!)
+    const mb = this.cameraRig.getMotionBlurVector();
+    const dashActive = this.players.some((pl) => pl.dashActiveTimer > 0);
+    const motionStrength = dashActive ? Math.max(0.55, mb.mag) : mb.mag * 0.85;
     this.postPipeline.render(this.scene, this.cameraRig.camera, {
       time: uTimeVal,
       slowFactor,
@@ -974,7 +1031,12 @@ export class GameEngine {
       aberration: this.aberrationPulse,
       flare: this.flareWash,
       isDark: this.theme.index >= 3,
+      motionBlurX: mb.x,
+      motionBlurY: mb.y,
+      motionBlurStrength: this.sm.state === 'PLAYING' ? motionStrength : 0,
+      letterbox: this.sm.state === 'TITLE' ? 0 : this.cameraRig.letterboxAmount,
     });
+    this.motionGraphics.update(realDt, this.worldTimeScale, this.sm.state === 'PLAYING', this.theme.index >= 3);
 
     this.hud.updateHud({
       state: this.sm.state,
@@ -1027,10 +1089,11 @@ export class GameEngine {
 
   private updateTitleDemo(realDt: number): void {
     this.titleTime += realDt;
-    // Gentle panoramic tilt-shift showcase of the living Sector 1 Alpine diorama
-    const driftX = Math.sin(this.titleTime * 0.24) * 3.4;
-    const driftZ = -0.8 + Math.cos(this.titleTime * 0.18) * 1.4;
-    this.cameraRig.setTarget(driftX, driftZ, 9.6);
+    // Gentle panoramic crane-dolly figure-8 showcase of the living Sector 1 Alpine diorama
+    const driftX = Math.sin(this.titleTime * 0.24) * 3.6;
+    const driftZ = -0.8 + Math.cos(this.titleTime * 0.18) * 1.5;
+    this.cameraRig.setTarget(driftX, driftZ, 9.6 + Math.sin(this.titleTime * 0.2) * 0.45);
+    this.cameraRig.setYawAndRoll(Math.sin(this.titleTime * 0.16) * 0.14, 0);
 
     for (const d of this.radarDishes) {
       d.rotation.y += realDt * 0.45;
@@ -1130,6 +1193,20 @@ export class GameEngine {
       this.aimReticleMat.uniforms.uGuard.value = this.players[0].guarding ? 1 : 0;
     } else {
       this.aimReticle.visible = false;
+    }
+
+    // Subtle breathing cloud-gobo sun intensity modulation
+    const gobo = 0.94 + Math.sin(this.elapsedSeconds * 0.32) * 0.06;
+    this.sunLight.intensity = this.theme.sunIntensity * (this.theme.index <= 1 ? 0.85 : 1.05) * gobo;
+
+    // Velocity-based camera micro-banking roll on dashes & yaw neutrality during combat
+    const p0 = this.players[0];
+    if (p0 && p0.dashActiveTimer > 0) {
+      this.cameraRig.cancelCinematics();
+      const rollDir = p0.dashDirX * 0.022;
+      this.cameraRig.setYawAndRoll(0, -rollDir);
+    } else if (this.sm.state === 'PLAYING') {
+      this.cameraRig.setYawAndRoll(0, 0);
     }
 
     this.atmosphere.update(dt, realDt, this.cameraRig.focus.x, this.cameraRig.focus.z);
@@ -1233,7 +1310,13 @@ export class GameEngine {
         this.boss.active = true;
         this.audio.playBossHorn();
         this.audio.setMusicIntensity(0.95);
-        this.spawnFloatingLabel(this.boss.x, 2.8, this.boss.z, this.boss.name, '#fbbf24');
+        this.cameraRig.triggerBossReveal(this.boss.x, this.boss.z);
+        this.motionGraphics.triggerBossStinger(
+          this.boss.name,
+          this.boss.subtitle,
+          this.theme.accentHex
+        );
+        this.aberrationPulse = 0.55;
       }
       updateBoss(this.boss, {
         dt,
@@ -1692,7 +1775,9 @@ export class GameEngine {
         this.hitstopTimer = 0.055;
         this.flashAlpha = 0.38;
         this.aberrationPulse = 0.85;
-        this.flareWash = 0.45;
+        this.flareWash = 0.62;
+        this.cameraRig.addZoomPunch(0.75);
+        this.motionGraphics.triggerParryStamp(p.deflectChain);
         this.shieldPulseTimers[p.id] = 1.0;
         this.muzzleLight.position.set(proj.x, 1.4, proj.z);
         this.muzzleLight.color.setHex(0xfef08a);
@@ -1971,14 +2056,26 @@ export class GameEngine {
 
   private advanceToNextSector(): void {
     this.hud.hideModal();
+    this.motionGraphics.triggerWipe();
     this.loadSector(this.sectorIndex + 1, this.runSeed, false);
+    this.cameraRig.triggerSectorIntro();
     this.sm.transition('PLAYING');
     this.touchControls.setVisible(true);
     this.hud.showRadioLog(this.theme.code, this.theme.name, this.theme.radioLog);
+    this.motionGraphics.triggerSectorStinger(
+      this.sectorIndex,
+      this.theme.code,
+      this.theme.name,
+      this.theme.accentHex
+    );
   }
 
   private finishRun(victory: boolean): void {
     this.sm.force(victory ? 'VICTORY' : 'GAMEOVER');
+    if (victory) {
+      this.cameraRig.setVictoryOrbit(true);
+      this.flareWash = 0.7;
+    }
     this.touchControls.setVisible(false);
     this.input.clearAll();
 
@@ -2052,12 +2149,14 @@ export class GameEngine {
       }
     }
 
-    // Animate blast doors sliding smoothly open
+    // Animate blast doors sliding smoothly open + towering green beacon column!
     for (const d of this.doors) {
       const target = d.open ? 1 : 0;
       d.openAnim = lerp(d.openAnim, target, 1 - Math.exp(-5.5 * realDt));
       d.leftLeaf.position.x = -d.def.w * 0.25 - d.openAnim * d.def.w * 0.48;
       d.rightLeaf.position.x = d.def.w * 0.25 + d.openAnim * d.def.w * 0.48;
+      d.beaconMat.uniforms.uTime.value = this.elapsedSeconds;
+      d.beaconMat.uniforms.uOpacity.value = d.openAnim * 0.48;
     }
 
     // Update diegetic floor wayfinding chevron
@@ -2352,21 +2451,14 @@ export class GameEngine {
     this.hazards.push(haz);
 
     const color = opts.kind === 'cryo' ? 0x38bdf8 : 0xf43f5e;
-    const ringGeo = new THREE.RingGeometry(opts.radius * 0.9, opts.radius, 32);
-    ringGeo.rotateX(-Math.PI / 2);
-    const ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
-    const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.position.set(opts.x, 0.06, opts.z);
+    const geo = new THREE.PlaneGeometry(opts.radius * 2.05, opts.radius * 2.05);
+    geo.rotateX(-Math.PI / 2);
+    const mat = createHazardRingMaterial(color);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(opts.x, 0.08, opts.z);
 
-    const fillGeo = new THREE.CircleGeometry(opts.radius * 0.92, 32);
-    fillGeo.rotateX(-Math.PI / 2);
-    const fillMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.28, side: THREE.DoubleSide });
-    const fill = new THREE.Mesh(fillGeo, fillMat);
-    fill.position.set(opts.x, 0.05, opts.z);
-    fill.scale.set(0.01, 0.01, 1);
-
-    this.fxGroup.add(ring, fill);
-    this.hazardMeshes.set(id, { fill, ring });
+    this.fxGroup.add(mesh);
+    this.hazardMeshes.set(id, { mesh, mat });
   }
 
   private updateHazards(dt: number): void {
@@ -2376,15 +2468,18 @@ export class GameEngine {
       const progress = clamp(1 - h.timer / h.duration, 0, 1);
       const vis = this.hazardMeshes.get(h.id);
       if (vis) {
-        vis.fill.scale.set(progress, progress, 1);
+        vis.mat.uniforms.uTime.value = this.elapsedSeconds;
+        vis.mat.uniforms.uProgress.value = progress;
       }
 
       if (h.timer <= 0) {
-        this.spawnShockwave(h.x, h.z, h.radius, h.kind === 'cryo' ? 0x38bdf8 : 0xf97316, 0.35);
-        this.spawnParticles(h.x, 0.45, h.z, h.kind === 'cryo' ? 0x7dd3fc : 0xf59e0b, 16, 'spark');
+        this.spawnShockwave(h.x, h.z, h.radius, h.kind === 'cryo' ? 0x38bdf8 : 0xf97316, 0.38);
+        this.spawnParticles(h.x, 0.45, h.z, h.kind === 'cryo' ? 0x7dd3fc : 0xf59e0b, 18, 'spark');
         this.spawnDecal(h.x, h.z, h.radius * 0.65, h.kind === 'cryo' ? 'frost' : 'scorch', 0);
         this.audio.playExplosion();
-        this.cameraRig.addShake(0.38);
+        this.aberrationPulse = Math.max(this.aberrationPulse, 0.38);
+        this.cameraRig.addShake(0.42);
+        this.cameraRig.addZoomPunch(0.45);
         for (const p of this.players) {
           if (p.downed) continue;
           if (Math.hypot(p.x - h.x, p.z - h.z) <= h.radius) {
@@ -2392,11 +2487,9 @@ export class GameEngine {
           }
         }
         if (vis) {
-          this.fxGroup.remove(vis.fill, vis.ring);
-          vis.fill.geometry.dispose();
-          vis.ring.geometry.dispose();
-          (vis.fill.material as THREE.Material).dispose();
-          (vis.ring.material as THREE.Material).dispose();
+          this.fxGroup.remove(vis.mesh);
+          vis.mesh.geometry.dispose();
+          vis.mat.dispose();
           this.hazardMeshes.delete(h.id);
         }
         this.hazards.splice(i, 1);
@@ -2553,8 +2646,10 @@ export class GameEngine {
       rig.vaneBevelMat.emissiveIntensity = 0.62;
     }
 
-    // Strike slash arc visual
-    rig.slashMat.opacity = p.strikeTimer > 0 ? (p.strikeTimer / 0.16) * 0.85 : 0;
+    // Kinetic crescent slash GLSL shader uniforms!
+    rig.slashMat.uniforms.uTime.value = uTimeVal;
+    rig.slashMat.uniforms.uProgress.value = p.strikeTimer > 0 ? clamp(1 - p.strikeTimer / 0.16, 0.01, 0.99) : 0;
+    rig.slashMat.uniforms.uDir.value = p.strikeSwingDir;
 
     // GPU Diegetic ground ring (anti-aliased HP arc + bleed pulse + aim chevron!)
     const hpRatio = clamp(p.hp / p.maxHp, 0, 1);

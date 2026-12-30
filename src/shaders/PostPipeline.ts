@@ -13,6 +13,10 @@ export interface PostFrameUniforms {
   aberration: number;
   flare: number;
   isDark: boolean;
+  motionBlurX: number;
+  motionBlurY: number;
+  motionBlurStrength: number;
+  letterbox: number;
 }
 
 /**
@@ -99,6 +103,10 @@ export class PostPipeline {
       this.dioramaPass.uniforms.uAberration.value = u.aberration;
       this.dioramaPass.uniforms.uFlare.value = u.flare;
       this.dioramaPass.uniforms.uIsDark.value = u.isDark ? 1.0 : 0.0;
+      (this.dioramaPass.uniforms.uMotionBlurDir.value as { x: number; y: number }).x = u.motionBlurX;
+      (this.dioramaPass.uniforms.uMotionBlurDir.value as { x: number; y: number }).y = u.motionBlurY;
+      this.dioramaPass.uniforms.uMotionBlurStrength.value = u.motionBlurStrength;
+      this.dioramaPass.uniforms.uLetterbox.value = u.letterbox;
       this.composer.render();
       return;
     }

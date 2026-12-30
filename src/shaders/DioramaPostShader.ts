@@ -9,6 +9,9 @@ export const DioramaPostShader = {
     uFlare: { value: 0 }, // golden parry / blackout flare wash
     uIsDark: { value: 0 }, // 0 = bright pastel, 1 = moody dark
     uFocusY: { value: 0.48 },
+    uMotionBlurDir: { value: { x: 0, y: 0 } }, // normalized directional velocity vector
+    uMotionBlurStrength: { value: 0 }, // 0..1 directional smear on dash / whip-pan / parry!
+    uLetterbox: { value: 0 }, // 0..1 cinema bars during boss reveal / sector drop / victory
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -27,6 +30,9 @@ export const DioramaPostShader = {
     uniform float uFlare;
     uniform float uIsDark;
     uniform float uFocusY;
+    uniform vec2 uMotionBlurDir;
+    uniform float uMotionBlurStrength;
+    uniform float uLetterbox;
     varying vec2 vUv;
 
     float hash21(vec2 p) {
@@ -35,64 +41,96 @@ export const DioramaPostShader = {
       return fract(p.x * p.y);
     }
 
-    vec3 sampleTiltShift(vec2 uv, float blurRadius) {
-      if (blurRadius < 0.00025) {
-        return texture2D(tDiffuse, uv).rgb;
+    vec3 sampleTiltAndMotion(vec2 uv, float blurRadius) {
+      vec3 base;
+      if (uMotionBlurStrength > 0.008) {
+        // Real 9-tap directional velocity Motion Blur (dash, camera whip-pan, boss impact!)
+        vec2 vel = uMotionBlurDir * uMotionBlurStrength * 0.018;
+        vec3 acc = vec3(0.0);
+        for (int i = -4; i <= 4; i++) {
+          float fi = float(i) / 4.0;
+          float w = 1.0 - abs(fi) * 0.55;
+          acc += texture2D(tDiffuse, clamp(uv + vel * fi, 0.001, 0.999)).rgb * w;
+        }
+        base = acc / 6.2;
+      } else if (blurRadius >= 0.00025) {
+        vec2 aspect = vec2(uResolution.y / max(uResolution.x, 1.0), 1.0);
+        vec2 r = blurRadius * aspect;
+        vec3 acc = texture2D(tDiffuse, uv).rgb * 0.22;
+        acc += texture2D(tDiffuse, uv + vec2( r.x,  0.0)).rgb * 0.11;
+        acc += texture2D(tDiffuse, uv + vec2(-r.x,  0.0)).rgb * 0.11;
+        acc += texture2D(tDiffuse, uv + vec2( 0.0,  r.y)).rgb * 0.11;
+        acc += texture2D(tDiffuse, uv + vec2( 0.0, -r.y)).rgb * 0.11;
+        acc += texture2D(tDiffuse, uv + vec2( r.x * 0.72,  r.y * 0.72)).rgb * 0.085;
+        acc += texture2D(tDiffuse, uv + vec2(-r.x * 0.72,  r.y * 0.72)).rgb * 0.085;
+        acc += texture2D(tDiffuse, uv + vec2( r.x * 0.72, -r.y * 0.72)).rgb * 0.085;
+        acc += texture2D(tDiffuse, uv + vec2(-r.x * 0.72, -r.y * 0.72)).rgb * 0.085;
+        base = acc;
+      } else {
+        base = texture2D(tDiffuse, uv).rgb;
       }
-      vec2 aspect = vec2(uResolution.y / max(uResolution.x, 1.0), 1.0);
-      vec2 r = blurRadius * aspect;
-      // 9-tap Poisson-ish miniature tilt-shift blur kernel
-      vec3 acc = texture2D(tDiffuse, uv).rgb * 0.22;
-      acc += texture2D(tDiffuse, uv + vec2( r.x,  0.0)).rgb * 0.11;
-      acc += texture2D(tDiffuse, uv + vec2(-r.x,  0.0)).rgb * 0.11;
-      acc += texture2D(tDiffuse, uv + vec2( 0.0,  r.y)).rgb * 0.11;
-      acc += texture2D(tDiffuse, uv + vec2( 0.0, -r.y)).rgb * 0.11;
-      acc += texture2D(tDiffuse, uv + vec2( r.x * 0.72,  r.y * 0.72)).rgb * 0.085;
-      acc += texture2D(tDiffuse, uv + vec2(-r.x * 0.72,  r.y * 0.72)).rgb * 0.085;
-      acc += texture2D(tDiffuse, uv + vec2( r.x * 0.72, -r.y * 0.72)).rgb * 0.085;
-      acc += texture2D(tDiffuse, uv + vec2(-r.x * 0.72, -r.y * 0.72)).rgb * 0.085;
-      return acc;
+      return base;
     }
 
     void main() {
+      // Smooth cinematic widescreen letterbox bars during boss reveals / sector drops!
+      if (uLetterbox > 0.001) {
+        float barH = uLetterbox * 0.092;
+        if (vUv.y < barH || vUv.y > 1.0 - barH) {
+          gl_FragColor = vec4(0.03, 0.04, 0.07, 1.0);
+          return;
+        }
+      }
+
       vec2 centered = vUv - 0.5;
       float distFromCenter = length(centered);
 
-      // Subtle tilt-shift horizontal focus band (sharp center, creamy miniature bokeh top/bottom!)
+      // Subtle miniature tilt-shift horizontal focus band
       float bandDist = abs(vUv.y - uFocusY);
       float tiltAmt = smoothstep(0.28, 0.58, bandDist);
       float blurPx = tiltAmt * 0.0024 + uSlowFactor * smoothstep(0.32, 0.72, distFromCenter) * 0.0014;
 
-      // Chromatic aberration driven by radial edges, Kinematic Static & Perfect Deflect impact pulse
-      float ca = uAberration * 0.0075 + uSlowFactor * 0.0014 * distFromCenter + uBleedIntensity * 0.0028 * distFromCenter;
+      // Chromatic aberration driven by radial edges, motion bursts, Kinematic Static & Bleed
+      float ca = uAberration * 0.0082
+               + uMotionBlurStrength * 0.0028 * distFromCenter
+               + uSlowFactor * 0.0014 * distFromCenter
+               + uBleedIntensity * 0.0028 * distFromCenter;
       vec2 dir = normalize(centered + vec2(0.0001));
 
       vec3 col;
       if (ca > 0.0003) {
-        vec3 cr = sampleTiltShift(vUv + dir * ca, blurPx);
-        vec3 cg = sampleTiltShift(vUv, blurPx);
-        vec3 cb = sampleTiltShift(vUv - dir * ca, blurPx);
+        vec3 cr = sampleTiltAndMotion(vUv + dir * ca, blurPx);
+        vec3 cg = sampleTiltAndMotion(vUv, blurPx);
+        vec3 cb = sampleTiltAndMotion(vUv - dir * ca, blurPx);
         col = vec3(cr.r, cg.g, cb.b);
       } else {
-        col = sampleTiltShift(vUv, blurPx);
+        col = sampleTiltAndMotion(vUv, blurPx);
       }
 
-      // Subtle Kinematic Static color grade: crisp vivid motion -> cool suspended diorama
+      // Cinema split-tone color grading (cool shadows / warm apricot-gold highlights!)
       float luma = dot(col, vec3(0.299, 0.587, 0.114));
+      vec3 shadowTone = mix(vec3(0.95, 0.98, 1.04), vec3(0.88, 0.94, 1.07), uIsDark);
+      vec3 highTone = mix(vec3(1.03, 1.0, 0.95), vec3(1.06, 0.98, 0.89), uIsDark);
+      col *= mix(shadowTone, highTone, smoothstep(0.18, 0.82, luma));
+
+      // Kinematic Static desaturation + suspended slate shift
       vec3 coolTint = mix(vec3(0.92, 0.96, 1.04), vec3(0.84, 0.92, 1.08), uIsDark);
       col = mix(col, vec3(luma) * coolTint, uSlowFactor * 0.34);
 
-      // Gentle contrast lift & crisp pastel/dark studio finish
-      float contrast = mix(1.035, 1.075, uIsDark);
-      col = (col - 0.5) * contrast + 0.5;
-
-      // Warm golden flare wash on Perfect Deflect / Volkov Arena Flare
-      if (uFlare > 0.001) {
-        float flareMask = 1.0 - smoothstep(0.0, 0.85, distFromCenter);
-        col += vec3(1.0, 0.9, 0.62) * uFlare * (0.28 + 0.25 * flareMask);
+      // Anamorphic horizontal golden lens flare streak on Perfect Deflects & heavy blasts!
+      if (uFlare > 0.01) {
+        float streakY = exp(-abs(vUv.y - 0.5) * 26.0);
+        float streakX = exp(-abs(vUv.x - 0.5) * 2.6);
+        col += vec3(1.0, 0.88, 0.56) * streakY * streakX * uFlare * 0.55;
+        float washMask = 1.0 - smoothstep(0.0, 0.85, distFromCenter);
+        col += vec3(1.0, 0.91, 0.65) * uFlare * (0.2 + 0.18 * washMask);
       }
 
-      // Cinema vignette (tightens during Kinematic Static!)
+      // Crisp cinema contrast
+      float contrast = mix(1.04, 1.08, uIsDark);
+      col = (col - 0.5) * contrast + 0.5;
+
+      // Vignette (tightens during Kinematic Static!)
       float vigStart = mix(0.46, 0.32, uSlowFactor * 0.7);
       float vigStrength = mix(0.22, 0.44, uIsDark) + uSlowFactor * 0.2;
       float vig = smoothstep(vigStart, 0.9, distFromCenter);
@@ -105,8 +143,8 @@ export const DioramaPostShader = {
         col = mix(col, vec3(0.86, 0.16, 0.14), pulse * uBleedIntensity * 0.48);
       }
 
-      // Whisper-fine animated film grain (gives analog cinema warmth to flat surfaces!)
-      float grain = (hash21(vUv * uResolution + fract(uTime * 13.7) * 100.0) - 0.5) * (0.022 + uSlowFactor * 0.014);
+      // Whisper-fine animated film grain
+      float grain = (hash21(vUv * uResolution + fract(uTime * 13.7) * 100.0) - 0.5) * (0.02 + uSlowFactor * 0.014);
       col += grain;
 
       gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
