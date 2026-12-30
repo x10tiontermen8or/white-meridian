@@ -26,6 +26,7 @@ import { HitDirectionRing } from '../ui/HitDirectionRing';
 import { DossierModal } from '../ui/DossierModal';
 import { AchievementToast } from '../ui/AchievementToast';
 import { MiniMapOverlay } from '../ui/MiniMapOverlay';
+import { EnemyHpOverlay, type EnemyBarEntry } from '../ui/EnemyHpOverlay';
 import { evaluateAchievements, type AchievementContext } from '../gameplay/Achievements';
 import {
   computeMasteryRank,
@@ -205,6 +206,7 @@ export class GameEngine {
   private dossierModal: DossierModal;
   private achToast: AchievementToast;
   private miniMap: MiniMapOverlay;
+  private enemyHpOverlay: EnemyHpOverlay;
   private destructibles: DestructibleSystem;
   private signage: EnvironmentalSignage;
   private dioramaProps: DioramaPropsEnhancer;
@@ -541,6 +543,7 @@ export class GameEngine {
     this.hitDirRing = new HitDirectionRing(this.uiLayer);
     this.achToast = new AchievementToast(this.uiLayer);
     this.miniMap = new MiniMapOverlay(this.uiLayer);
+    this.enemyHpOverlay = new EnemyHpOverlay(this.uiLayer);
 
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleMuteHotkey);
@@ -665,6 +668,7 @@ export class GameEngine {
     this.hitDirRing.dispose();
     this.achToast.dispose();
     this.miniMap.dispose();
+    this.enemyHpOverlay.dispose();
     this.dossierModal.dispose();
     this.destructibles.dispose();
     this.signage.clear();
@@ -1559,6 +1563,39 @@ export class GameEngine {
         : null,
       this.sm.state === 'PLAYING'
     );
+    this.audio.setCombo(this.combo);
+    if (this.sm.state === 'PLAYING') {
+      const w = this.renderer.domElement.clientWidth || window.innerWidth;
+      const h = this.renderer.domElement.clientHeight || window.innerHeight;
+      const bars: EnemyBarEntry[] = [];
+      for (const en of this.enemies) {
+        if (en.roomIndex !== this.currentRoomIndex || en.hp <= 0) continue;
+        const damaged = en.hp < en.maxHp - 0.1;
+        const showBar =
+          damaged ||
+          en.shieldHp > 0 ||
+          Boolean(en.elite) ||
+          en.staggerTimer > 0 ||
+          en.paintedTimer > 0 ||
+          Boolean(en.chilledTimer && en.chilledTimer > 0);
+        if (!showBar) continue;
+        this.tmpVec.set(en.x, en.y + (en.elevated ? 1.85 : 2.15), en.z).project(this.cameraRig.camera);
+        if (this.tmpVec.z > 1 || this.tmpVec.z < -1) continue;
+        bars.push({
+          x: (this.tmpVec.x * 0.5 + 0.5) * w,
+          y: (-this.tmpVec.y * 0.5 + 0.5) * h,
+          hpRatio: en.hp / Math.max(1, en.maxHp),
+          shieldRatio: en.maxShieldHp && en.maxShieldHp > 0 ? en.shieldHp / en.maxShieldHp : 0,
+          elite: Boolean(en.elite),
+          chilled: Boolean(en.chilledTimer && en.chilledTimer > 0),
+          staggered: en.staggerTimer > 0,
+          painted: en.paintedTimer > 0,
+        });
+      }
+      this.enemyHpOverlay.render(bars, true);
+    } else {
+      this.enemyHpOverlay.render([], false);
+    }
     this.tutorialCues.update(
       this.tutorialStatus,
       this.sectorIndex,
@@ -2990,6 +3027,7 @@ export class GameEngine {
     this.sm.transition('SECTOR_CLEAR');
     this.touchControls.setVisible(false);
     this.hud.showSectorClearModal(this.sectorIndex + 1, nextTheme.name, nextTheme.radioLog);
+    this.audio.playSectorClearFanfare();
   }
 
   private advanceToNextSector(): void {
@@ -3017,6 +3055,8 @@ export class GameEngine {
       this.cameraRig.setVictoryOrbit(true);
       this.flareWash = 0.7;
       this.audio.playRankUp();
+    } else {
+      this.audio.playGameOverChord();
     }
     this.touchControls.setVisible(false);
     this.input.clearAll();

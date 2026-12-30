@@ -209,6 +209,10 @@ export class AudioEngine {
     this.sequencer?.setIntensity(level);
   }
 
+  setCombo(combo: number): void {
+    this.sequencer?.setCombo(combo);
+  }
+
   update(
     realDt: number,
     worldTimeScale: number,
@@ -797,6 +801,50 @@ export class AudioEngine {
       g.connect(this.sfxGain!);
       osc.start(t);
       osc.stop(t + 0.36);
+    });
+  }
+
+  playSectorClearFanfare(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const chord = [261.63, 329.63, 392.0, 523.25, 659.25];
+    chord.forEach((f, i) => {
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = i === chord.length - 1 ? 'triangle' : 'sine';
+      const t = now + i * 0.07;
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.075, t + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.72);
+      osc.connect(g);
+      g.connect(this.sfxGain!);
+      osc.start(t);
+      osc.stop(t + 0.78);
+    });
+  }
+
+  playGameOverChord(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    [196, 155.56, 130.81, 98].forEach((f, i) => {
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = 'sawtooth';
+      const flt = this.ctx!.createBiquadFilter();
+      flt.type = 'lowpass';
+      flt.frequency.value = 460;
+      const t = now + i * 0.08;
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.94, t + 1.05);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.045, t + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.15);
+      osc.connect(flt);
+      flt.connect(g);
+      g.connect(this.sfxGain!);
+      osc.start(t);
+      osc.stop(t + 1.2);
     });
   }
 }

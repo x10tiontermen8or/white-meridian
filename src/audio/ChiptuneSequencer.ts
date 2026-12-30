@@ -31,6 +31,7 @@ export class ChiptuneSequencer {
   private active = false;
   private sectorIndex = 0;
   private intensity = 0.25; // 0 = ambient, 0.55 = combat, 1.0 = boss
+  private combo = 1;
   private scale: readonly number[] = [220, 261.63, 293.66, 329.63, 392, 440, 523.25];
   private bpm = 94;
   private tempoBoost = 1.0;
@@ -65,6 +66,10 @@ export class ChiptuneSequencer {
 
   setTempoBoost(mult: number): void {
     this.tempoBoost = Math.max(0.85, Math.min(1.25, mult));
+  }
+
+  setCombo(combo: number): void {
+    this.combo = Math.max(1, Math.min(12, combo));
   }
 
   setIntensity(level: number): void {
@@ -137,12 +142,19 @@ export class ChiptuneSequencer {
       this.playTone(leadFreq, 'sawtooth', 0.16, 0.018, now, this.leadBus ?? this.destination);
     }
 
-    // Subtle crisp hat / kick during combat & boss
+    // Combo-reactive shimmer layer (unlocks at A/S/S+ rank combo >= 6!)
+    if (this.combo >= 6 && stepInBar % 2 === 1) {
+      const deg = arpPat[(stepInBar + 3) % arpPat.length];
+      const shimFreq = this.scale[deg % this.scale.length] * 4 * pitchDrift;
+      this.playTone(shimFreq, 'sine', 0.12, this.combo >= 8 ? 0.016 : 0.01, now, this.arpBus ?? this.destination);
+    }
+
+    // Subtle crisp hat / kick during combat & boss (double-time fill on high boss phase!)
     if (this.intensity > 0.4) {
-      if (stepInBar === 0 || (this.intensity > 0.78 && stepInBar === 4)) {
+      if (stepInBar === 0 || (this.intensity > 0.78 && (stepInBar === 4 || (this.intensity >= 0.92 && stepInBar === 6)))) {
         this.playKick(now, 0.08 * this.intensity);
       }
-      if (stepInBar % 2 === 1 && this.intensity > 0.55) {
+      if ((stepInBar % 2 === 1 && this.intensity > 0.55) || this.intensity >= 0.9) {
         this.playHat(now, 0.018 * this.intensity);
       }
     }

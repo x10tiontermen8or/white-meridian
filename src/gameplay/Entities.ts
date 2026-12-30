@@ -100,6 +100,7 @@ export interface EnemyEntity {
   hp: number;
   maxHp: number;
   shieldHp: number;
+  maxShieldHp?: number;
   shieldArc: number;
   elevated: boolean;
   elite?: 'overcharged' | 'cryo';

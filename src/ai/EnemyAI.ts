@@ -78,6 +78,7 @@ export function createEnemyFromSpawn(spawn: EnemySpawnDef, sectorIndex: number):
     hp: maxHp,
     maxHp,
     shieldHp: Math.round(stats.shieldHp * hpScale),
+    maxShieldHp: Math.round(stats.shieldHp * hpScale),
     shieldArc: stats.shieldArc,
     elevated: Boolean(spawn.elevated),
     elite: spawn.elite,
