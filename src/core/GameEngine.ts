@@ -15,6 +15,10 @@ import {
 import { getDailyChallenge, parseChallengeParams } from '../gameplay/DailyChallenge';
 import { DestructibleSystem } from '../procedural/DestructibleSystem';
 import { EnvironmentalSignage } from '../procedural/EnvironmentalSignage';
+import { DioramaPropsEnhancer } from '../procedural/DioramaPropsEnhancer';
+import { ProjectileTrailSystem } from '../procedural/ProjectileTrailSystem';
+import { animateBossRig } from '../procedural/BossAnimator';
+import { createSignalSurgeState, stepSignalSurge } from '../gameplay/SignalSurge';
 import { CompassRing, type CompassBlip } from '../ui/CompassRing';
 import { HitDirectionRing } from '../ui/HitDirectionRing';
 import { DossierModal } from '../ui/DossierModal';
@@ -87,6 +91,7 @@ import {
   computeUpgradeModifiers,
   getActiveSynergies,
   rollUpgradeChoices,
+  UPGRADE_POOL,
   type UpgradeDef,
   type UpgradeId,
   type UpgradeModifiers,
@@ -193,6 +198,11 @@ export class GameEngine {
   private dossierModal: DossierModal;
   private destructibles: DestructibleSystem;
   private signage: EnvironmentalSignage;
+  private dioramaProps: DioramaPropsEnhancer;
+  private projTrails: ProjectileTrailSystem;
+  private signalSurge = createSignalSurgeState();
+  private parryGlintCooldown = 0;
+  private botPingTimer = 0;
   private practicalLights: THREE.PointLight[] = [];
   private ghostMesh: THREE.Mesh;
   private dashGhosts: Array<{ mesh: THREE.Mesh; life: number }> = [];
@@ -354,6 +364,10 @@ export class GameEngine {
     this.scene.add(this.destructibles.group);
     this.signage = new EnvironmentalSignage();
     this.scene.add(this.signage.group);
+    this.dioramaProps = new DioramaPropsEnhancer();
+    this.scene.add(this.dioramaProps.group);
+    this.projTrails = new ProjectileTrailSystem();
+    this.scene.add(this.projTrails.group);
 
     // Translucent cyan ghost replay silhouette racing along your best run's path!
     this.ghostMesh = new THREE.Mesh(
@@ -422,6 +436,13 @@ export class GameEngine {
     this.dossierModal = new DossierModal(this.uiLayer, {
       onSelectSkin: (skin: SuitSkinId) => {
         this.persistence.setSuitSkin(skin);
+        this.audio.playUiClick();
+        if (this.sm.state === 'TITLE') {
+          this.loadSector(0, this.runSeed, true);
+        }
+      },
+      onSelectLead: (lead) => {
+        this.persistence.setLeadSweeper(lead);
         this.audio.playUiClick();
         if (this.sm.state === 'TITLE') {
           this.loadSector(0, this.runSeed, true);
@@ -498,7 +519,9 @@ export class GameEngine {
       if (qSector !== null) {
         const sIdx = Math.max(0, Math.min(4, parseInt(qSector, 10) || 0));
         const toBoss = params.get('boss') === '1';
-        this.loadSector(sIdx, randomRunSeed(), false);
+        this.runSeed = randomRunSeed();
+        this.seedCode = encodeSeedCode(this.runSeed);
+        this.loadSector(sIdx, this.runSeed, false);
         this.sm.force('PLAYING');
         this.titleOverlay.setVisible(false);
         if (toBoss) {
@@ -596,6 +619,8 @@ export class GameEngine {
     this.dossierModal.dispose();
     this.destructibles.dispose();
     this.signage.clear();
+    this.dioramaProps.clear();
+    this.projTrails.clear();
     this.ghostMesh.geometry.dispose();
     (this.ghostMesh.material as THREE.Material).dispose();
     this.dashGhostGeo.dispose();
@@ -630,6 +655,7 @@ export class GameEngine {
       stats: this.persistence.state.career,
       collectedLogs: this.persistence.state.collectedLogs,
       currentSkin: this.persistence.state.suitSkin,
+      leadSweeper: this.persistence.state.leadSweeper,
       unlockedSkins: this.persistence.getUnlockedSkins(),
       bossRushBest: this.persistence.state.bossRushBest,
     });
@@ -639,11 +665,19 @@ export class GameEngine {
     if (this.sm.state === 'PLAYING') {
       this.input.clearAll();
       this.sm.transition('PAUSED');
+      const buildItems = Object.entries(this.upgradeStacks)
+        .filter(([, n]) => n > 0)
+        .map(([id, stacks]) => {
+          const def = UPGRADE_POOL.find((u) => u.id === id);
+          return { label: def?.name ?? id, stacks, accent: def?.accent ?? '#38bdf8' };
+        });
       this.hud.showPauseModal(
         this.seedCode,
         this.persistence.state.runMode,
         this.persistence.state.musicVol,
-        this.persistence.state.sfxVol
+        this.persistence.state.sfxVol,
+        buildItems,
+        getActiveSynergies(this.upgradeStacks)
       );
       this.touchControls.setVisible(false);
     } else if (this.sm.state === 'PAUSED') {
@@ -867,6 +901,8 @@ export class GameEngine {
     this.atmosphere.clear();
     this.destructibles.clear();
     this.signage.clear();
+    this.dioramaProps.clear();
+    this.projTrails.clear();
     this.meshFactory.dispose();
     this.texFactory.dispose();
   }
@@ -1062,11 +1098,13 @@ export class GameEngine {
         thermalFootTimer: 0,
       };
       this.players.push(p);
+      const isKovaLead = i === 0 && coop !== '2P_COOP' && this.persistence.state.leadSweeper === 'kova';
+      const activeSkin = getSuitSkin(this.persistence.state.suitSkin);
       const rig = this.meshFactory.buildPlayerRig(
-        i as 0 | 1,
+        (isKovaLead ? 1 : i) as 0 | 1,
         vaneDef.bladeColor,
         loadout.vane,
-        getSuitSkin(this.persistence.state.suitSkin),
+        isKovaLead ? { ...activeSkin, trimHex: 0xf4685b, scarfHex: 0xf4685b, visorHex: 0xfda4af } : activeSkin,
         this.theme.index >= 3
       );
       rig.root.position.set(p.x, 0, p.z);
@@ -1183,6 +1221,8 @@ export class GameEngine {
     const sp0 = this.layout.playerSpawns[0];
     this.atmosphere.build(this.theme, this.texFactory, sp0.x, sp0.z);
     this.signage.build(this.layout.rooms, this.theme);
+    this.dioramaProps.build(this.layout.rooms, this.theme);
+    this.signalSurge = createSignalSurgeState();
 
     // Apply Daily Mutator effects
     if (this.activeMutator === 'zero_vents') {
@@ -1340,7 +1380,7 @@ export class GameEngine {
       this.tutorialStatus,
       this.sectorIndex,
       this.sectorElapsed,
-      this.sm.state === 'PLAYING',
+      this.sm.state === 'PLAYING' && !(this.boss?.active && !this.boss.defeated),
       this.touchControls.isTouchActive,
       this.persistence.state.coopMode === '2P_COOP'
     );
@@ -1397,6 +1437,7 @@ export class GameEngine {
       }
     }
     this.atmosphere.update(realDt * 0.65, realDt, this.cameraRig.focus.x, this.cameraRig.focus.z);
+    this.dioramaProps.update(realDt, 0.25);
     this.aimReticle.visible = false;
     this.updateParticlesAndFx(realDt);
     this.vignetteEl.style.opacity = '0';
@@ -1502,6 +1543,16 @@ export class GameEngine {
     }
 
     this.atmosphere.update(dt, realDt, this.cameraRig.focus.x, this.cameraRig.focus.z);
+    this.dioramaProps.update(realDt, this.boss?.active ? 0.55 + this.boss.phase * 0.25 : 0.35);
+    this.parryGlintCooldown = Math.max(0, this.parryGlintCooldown - realDt);
+    const surge = stepSignalSurge(this.signalSurge, dt, this.sectorIndex);
+    if (surge.enteredWarning) {
+      this.audio.playSignalSurge();
+      this.hud.showRadioLog('SURGE', 'SIGNAL INTERFERENCE', 'Harmonic crest incoming — parry window widened!');
+    } else if (surge.enteredActive) {
+      this.flareWash = Math.max(this.flareWash, 0.38);
+      this.spawnShockwave(this.cameraRig.focus.x, this.cameraRig.focus.z, 18, 0xfbbf24, 0.65);
+    }
 
     // Combo decay
     if (this.comboTimer > 0) {
@@ -1618,6 +1669,12 @@ export class GameEngine {
         onMeleeHit: (pl, dmg, fx, fz) => this.damagePlayer(pl, dmg, fx, fz, 1),
         onWallSlam: (slammed, nx, nz) => {
           this.damageEnemy(slammed, 18, false, this.players[0]);
+          const roomObs = this.layout.rooms[this.currentRoomIndex]?.obstacles ?? [];
+          for (const obs of roomObs) {
+            if (obs.destructible && !obs.destroyed && Math.hypot(obs.x - slammed.x, obs.z - slammed.z) < Math.max(obs.w, obs.d) * 0.5 + 1.35) {
+              this.damageCrate(obs, 30);
+            }
+          }
           this.spawnFloatingLabel(slammed.x, 2.55, slammed.z, 'SLAM 18', '#fbbf24');
           this.spawnParticles(slammed.x, 0.8, slammed.z, 0xfbbf24, 12, 'spark');
           this.cameraRig.addShake(0.32, -nx, -nz);
@@ -1891,7 +1948,8 @@ export class GameEngine {
         p.perfectWindowTimer =
           WORLD_CONSTANTS.PERFECT_DEFLECT_WINDOW +
           vane.perfectWindowDelta +
-          this.mods.perfectWindowBonus;
+          this.mods.perfectWindowBonus +
+          (this.signalSurge.phase === 'active' ? 0.08 : 0);
         p.actionImpulse = 1.0;
         p.guardTimer = 0;
         this.audio.playShieldRaise();
@@ -2282,6 +2340,7 @@ export class GameEngine {
       if (pMesh) {
         (pMesh.material as THREE.MeshBasicMaterial).color.setHex(proj.color);
       }
+      this.projTrails.recolor(proj.id, proj.color, proj.perfectDeflected ? 1.5 : 1.15);
     }
   }
 
@@ -2529,6 +2588,7 @@ export class GameEngine {
     this.bossCloneMeshes.clear();
     this.cameraRig.clearCinematics();
     this.addScore(1000 + this.sectorIndex * 450);
+    this.audio.playBossDefeatChord();
     this.audio.playExplosion();
     this.hitstopTimer = 0.08;
     this.flashAlpha = 0.6;
@@ -2690,7 +2750,8 @@ export class GameEngine {
   }
 
   private addScore(points: number): void {
-    this.score += points * this.combo;
+    const surgeMult = this.signalSurge.phase === 'active' ? 1.5 : 1.0;
+    this.score += points * this.combo * surgeMult;
   }
 
   private getActiveObstacles(): ObstacleBox[] {
@@ -2877,6 +2938,13 @@ export class GameEngine {
     mesh.rotation.y = -Math.atan2(opts.vz, opts.vx);
     this.projGroup.add(mesh);
     this.projMeshes.set(id, mesh);
+    this.projTrails.spawn(
+      id,
+      opts.x,
+      opts.z,
+      color,
+      opts.kind === 'rail' ? 0.16 : opts.kind === 'wave' ? 0.22 : 0.11
+    );
 
     // Trajectory hairline visible during Kinematic Static slow-time!
     const lineGeo = new THREE.BufferGeometry().setFromPoints([
@@ -2906,6 +2974,7 @@ export class GameEngine {
   }
 
   private removeProjectile(proj: ProjectileEntity): void {
+    this.projTrails.remove(proj.id);
     const idx = this.projectiles.indexOf(proj);
     if (idx >= 0) this.projectiles.splice(idx, 1);
     const cone = this.projShockMeshes.get(proj.id);
@@ -3026,6 +3095,7 @@ export class GameEngine {
               proj.color = 0xfb923c;
               const pm = this.projMeshes.get(proj.id);
               if (pm) (pm.material as THREE.MeshBasicMaterial).color.setHex(proj.color);
+              this.projTrails.recolor(proj.id, proj.color, 1.35);
               this.audio.playTennisBounce(proj.tennisBounces);
               this.spawnFloatingLabel(e.x, 2.4, e.z, `VOLLEY ×${proj.tennisBounces + 1}!`, '#fb923c');
               this.spawnParticles(proj.x, 0.85, proj.z, 0xfb923c, 12, 'spark');
@@ -3084,6 +3154,7 @@ export class GameEngine {
         mesh.position.set(proj.x, 0.78, proj.z);
         mesh.rotation.y = -Math.atan2(proj.vz, proj.vx);
       }
+      this.projTrails.pushSample(proj.id, proj.x, proj.z);
 
       const line = this.projLines.get(proj.id);
       if (line) {
@@ -3382,11 +3453,21 @@ export class GameEngine {
     if (!this.bot || !this.botRig) return;
     this.botRig.root.position.set(this.bot.x, Math.sin(this.bot.hoverPhase) * 0.16, this.bot.z);
     this.botRig.cube.rotation.y = -this.bot.aimAngle;
-    this.botRig.lensMat.color.setHex(
+    this.botRig.cube.rotation.z = clamp(this.bot.vx * -0.032, -0.25, 0.25);
+    this.botRig.cube.rotation.x = clamp(this.bot.vz * 0.032, -0.25, 0.25);
+    const botColor =
       this.bot.state === 'disabled'
         ? 0x64748b
-        : getBotBehavior(this.getActiveLoadout().bot).lensColor
-    );
+        : this.bot.state === 'intercept'
+          ? 0xfbbf24
+          : getBotBehavior(this.getActiveLoadout().bot).lensColor;
+    this.botRig.lensMat.color.setHex(botColor);
+    this.botPingTimer += realDt;
+    const pingProg = (this.botPingTimer * (this.bot.state === 'paint' ? 2.4 : 1.1)) % 1;
+    this.botRig.pingRing.scale.setScalar(0.8 + pingProg * 1.35);
+    this.botRig.pingMat.color.setHex(botColor);
+    this.botRig.pingMat.opacity =
+      this.bot.state === 'disabled' ? 0 : (1 - pingProg) * (this.bot.state === 'paint' ? 0.65 : 0.25);
 
     if (this.botAimLine) {
       const target = this.bot.targetEnemyId
@@ -3436,9 +3517,23 @@ export class GameEngine {
       rig.telegraphMat.uniforms.uOpacity.value = 0.65 + chargeRatio * 0.35;
       rig.chargeMat.opacity = 0.4 + chargeRatio * 0.6;
       rig.chargeBulb.scale.setScalar(0.45 + chargeRatio * 0.95);
+      // Diegetic golden parry-window ring contracts/flashes in the final 35% of telegraph!
+      if (chargeRatio >= 0.65) {
+        const pProg = (chargeRatio - 0.65) / 0.35;
+        rig.parryRing.lookAt(this.cameraRig.camera.position);
+        rig.parryRing.scale.setScalar(1.9 - pProg * 1.15);
+        rig.parryRingMat.opacity = 0.92;
+        if (this.parryGlintCooldown <= 0 && chargeRatio < 0.72) {
+          this.parryGlintCooldown = 0.28;
+          this.audio.playParryGlint();
+        }
+      } else {
+        rig.parryRingMat.opacity = 0;
+      }
     } else {
       rig.telegraphMat.uniforms.uOpacity.value = 0;
       rig.chargeMat.opacity = 0;
+      rig.parryRingMat.opacity = 0;
     }
 
     rig.paintReticle.visible = e.paintedTimer > 0;
@@ -3460,18 +3555,7 @@ export class GameEngine {
     if (!this.boss || !this.bossRig) return;
     this.bossRig.root.position.set(this.boss.x, 0, this.boss.z);
     this.bossRig.body.rotation.y = -this.boss.facing;
-    if (this.bossRig.turret) {
-      this.bossRig.turret.rotation.y = Math.sin(this.elapsedSeconds * 2) * 0.12;
-      this.bossRig.turret.position.y = 1.25 + Math.sin(this.elapsedSeconds * (this.boss.phase > 1 ? 7 : 3.2)) * 0.06;
-    } else if (this.boss.id === 'mimic_host') {
-      const swell = this.boss.state === 'regen' ? 1.12 + Math.sin(this.elapsedSeconds * 10) * 0.08 : 1.0 + Math.sin(this.elapsedSeconds * 3.5) * 0.04;
-      this.bossRig.body.scale.setScalar(swell);
-    } else if (this.boss.id === 'cryo_leviathan') {
-      this.bossRig.body.rotation.y += dt * (this.boss.phase === 2 ? 1.1 : 0.45);
-      this.bossRig.body.position.y = Math.sin(this.elapsedSeconds * 2.8) * 0.16;
-    } else if (this.boss.id === 'director_volkov') {
-      this.bossRig.body.position.y = 0.2 + Math.sin(this.elapsedSeconds * (this.boss.phase === 3 ? 5.2 : 2.6)) * 0.18;
-    }
+    animateBossRig(this.boss, this.bossRig, this.elapsedSeconds, dt);
 
     // Blackout dim in Sector 5 Phase 3!
     if (this.boss.id === 'director_volkov' && this.boss.blackoutActive) {

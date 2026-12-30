@@ -20,6 +20,7 @@ export interface PersistedData {
   coopMode: CoopMode;
   runMode: RunMode;
   suitSkin: SuitSkinId;
+  leadSweeper?: 'vera' | 'kova';
   loadout: LoadoutSelection;
   unlocks: string[];
   collectedLogs: string[];
@@ -55,6 +56,7 @@ function createDefaultData(): PersistedData {
     coopMode: '1P_BOT',
     runMode: 'STANDARD',
     suitSkin: 'ridge',
+    leadSweeper: 'vera',
     loadout: {
       vane: 'standard',
       bot: 'spotter',
@@ -150,6 +152,7 @@ export class Persistence {
           parsed.suitSkin === 'whiteout'
             ? parsed.suitSkin
             : 'ridge',
+        leadSweeper: parsed.leadSweeper === 'kova' ? 'kova' : 'vera',
         loadout: {
           vane:
             parsed.loadout?.vane === 'bastion' || parsed.loadout?.vane === 'razor'
@@ -209,6 +212,11 @@ export class Persistence {
 
   setSuitSkin(skin: SuitSkinId): void {
     this.data.suitSkin = skin;
+    this.save();
+  }
+
+  setLeadSweeper(id: 'vera' | 'kova'): void {
+    this.data.leadSweeper = id;
     this.save();
   }
 

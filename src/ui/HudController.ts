@@ -248,15 +248,25 @@ export class HudController {
     seedCode: string,
     runMode: RunMode,
     musicVol = 0.72,
-    sfxVol = 0.9
+    sfxVol = 0.9,
+    buildItems: Array<{ label: string; stacks: number; accent: string }> = [],
+    synergies: Array<{ name: string; accent: string }> = []
   ): void {
     this.modalState = 'PAUSED';
     this.modalLayer.classList.remove('hidden');
     this.seedPauseLabel.textContent = seedCode;
+    const buildHtml =
+      buildItems.length > 0 || synergies.length > 0
+        ? `<div class="pause-build">
+            ${synergies.map((s) => `<span class="syn-badge" style="--syn:${s.accent}">◆ ${s.name}</span>`).join('')}
+            ${buildItems.map((u) => `<span class="pb-chip" style="border-color:${u.accent}">${u.label}${u.stacks > 1 ? ` ×${u.stacks}` : ''}</span>`).join('')}
+          </div>`
+        : '';
     this.modalLayer.innerHTML = `
       <div class="modal-card compact ui-interactive">
         <div class="modal-eyebrow">${runMode === 'PURE_SKILL' ? 'PURE SKILL' : 'STANDARD'} · SEED ${seedCode}</div>
         <h2 class="modal-title">PAUSED</h2>
+        ${buildHtml}
         <div class="vol-sliders">
           <label><span>MUSIC</span><input type="range" id="vol-music" min="0" max="100" value="${Math.round(musicVol * 100)}" /></label>
           <label><span>SFX</span><input type="range" id="vol-sfx" min="0" max="100" value="${Math.round(sfxVol * 100)}" /></label>
@@ -386,6 +396,12 @@ export class HudController {
           ${stats.rankCode ? `<div class="stat"><span>RANK</span><strong>${stats.rankCode}</strong></div>` : ''}
           ${stats.logsCollected !== undefined ? `<div class="stat"><span>LOGS</span><strong>${stats.logsCollected}/10</strong></div>` : ''}
         </div>
+        <div class="end-sector-track">${[1, 2, 3, 4, 5]
+          .map(
+            (n) =>
+              `<span class="est-seg ${n < stats.sectorReached || stats.victory ? 'cleared' : n === stats.sectorReached ? 'reached' : ''}">S0${n}</span>`
+          )
+          .join('')}</div>
         ${stats.victory ? `<div class="modal-log">“Vera Lindholm confirmed silence on Ridge 04. First Broadcast terminated — standing by for extract.”</div>` : ''}
         ${synHtml}
         ${unlockHtml}

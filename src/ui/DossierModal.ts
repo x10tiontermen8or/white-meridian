@@ -11,6 +11,7 @@ import { UI_ICONS } from './SvgIcons';
 
 export interface DossierCallbacks {
   onSelectSkin: (id: SuitSkinId) => void;
+  onSelectLead?: (id: 'vera' | 'kova') => void;
   onClose: () => void;
 }
 
@@ -40,6 +41,7 @@ export class DossierModal {
     stats: CareerStats;
     collectedLogs: readonly string[];
     currentSkin: SuitSkinId;
+    leadSweeper?: 'vera' | 'kova';
     unlockedSkins: readonly string[];
     bossRushBest?: number;
   }): void {
@@ -55,6 +57,7 @@ export class DossierModal {
     stats: CareerStats;
     collectedLogs: readonly string[];
     currentSkin: SuitSkinId;
+    leadSweeper?: 'vera' | 'kova';
     unlockedSkins: readonly string[];
     bossRushBest?: number;
   }): void {
@@ -68,14 +71,15 @@ export class DossierModal {
 
     let bodyHtml = '';
     if (this.tab === 'crew') {
+      const leadId = data.leadSweeper ?? 'vera';
       const bios = SWEEPER_BIOS.map(
         (b) => `
-        <div class="dos-card" style="border-left:3px solid ${b.accent}">
-          <div class="dos-head"><strong>${b.callsign}</strong><span>${b.role}</span></div>
+        <button type="button" class="dos-card dos-bio-btn ${leadId === b.id ? 'selected' : ''}" data-lead="${b.id}" style="border-left:3px solid ${b.accent};text-align:left;cursor:pointer;">
+          <div class="dos-head"><strong>${b.callsign}</strong><span>${leadId === b.id ? 'ACTIVE LEAD' : b.role}</span></div>
           <div class="dos-sub">${b.fullName}</div>
           <p class="dos-p">${b.bio}</p>
           <div class="dos-meta">SPECIALTY: ${b.specialty}</div>
-        </div>
+        </button>
       `
       ).join('');
       const br = data.bossRushBest ? `${Math.floor(data.bossRushBest / 60)}:${String(data.bossRushBest % 60).padStart(2, '0')}` : '—';
@@ -161,6 +165,13 @@ export class DossierModal {
         const id = btn.dataset.skin as SuitSkinId;
         this.cb.onSelectSkin(id);
         this.render({ ...data, currentSkin: id });
+      });
+    });
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-lead]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.lead as 'vera' | 'kova';
+        this.cb.onSelectLead?.(id);
+        this.render({ ...data, leadSweeper: id });
       });
     });
   }

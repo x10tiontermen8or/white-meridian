@@ -107,6 +107,7 @@ export interface BotRig {
   cube: THREE.Group;
   lensMat: THREE.MeshBasicMaterial;
   pingRing: THREE.Mesh;
+  pingMat: THREE.MeshBasicMaterial;
 }
 
 export interface EnemyRig {
@@ -116,6 +117,8 @@ export interface EnemyRig {
   telegraphMat: THREE.ShaderMaterial;
   chargeBulb: THREE.Mesh;
   chargeMat: THREE.MeshBasicMaterial;
+  parryRing: THREE.Mesh;
+  parryRingMat: THREE.MeshBasicMaterial;
   visionCone: THREE.Mesh;
   visionMat: THREE.ShaderMaterial;
   shieldMesh?: THREE.Mesh;
@@ -130,6 +133,11 @@ export interface BossRig {
   root: THREE.Group;
   body: THREE.Group;
   turret?: THREE.Group;
+  walkerLegs?: THREE.Mesh[];
+  dish?: THREE.Mesh;
+  bioSpines?: THREE.Mesh[];
+  crown?: THREE.Mesh;
+  halo?: THREE.Mesh;
   coreMat: THREE.MeshStandardMaterial;
   primaryMat: THREE.MeshStandardMaterial;
   telegraphCone: THREE.Mesh;
@@ -1203,7 +1211,7 @@ export class MeshFactory {
     pingRing.position.y = 1.4;
     root.add(pingRing);
 
-    return { root, cube, lensMat, pingRing };
+    return { root, cube, lensMat, pingRing, pingMat };
   }
 
   buildEnemyRig(archetype: EnemyArchetype, elite?: 'overcharged' | 'cryo'): EnemyRig {
@@ -1323,6 +1331,15 @@ export class MeshFactory {
     chargeBulb.position.set(archetype === 'sniper' ? 1.05 : 0.62, 0.78, archetype === 'sniper' ? 0.25 : 0);
     body.add(chargeBulb);
 
+    // Diegetic golden expanding parry-window ring flashing right before firing!
+    const pRingGeo = this.g(new THREE.RingGeometry(0.32, 0.42, 18));
+    const parryRingMat = this.m(
+      new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0, side: THREE.DoubleSide })
+    );
+    const parryRing = new THREE.Mesh(pRingGeo, parryRingMat);
+    parryRing.position.copy(chargeBulb.position);
+    body.add(parryRing);
+
     // KESTREL-4 paint reticle
     const retGeo = this.g(new THREE.RingGeometry(radius + 0.18, radius + 0.3, 12));
     retGeo.rotateX(-Math.PI / 2);
@@ -1369,6 +1386,8 @@ export class MeshFactory {
       telegraphMat,
       chargeBulb,
       chargeMat,
+      parryRing,
+      parryRingMat,
       visionCone,
       visionMat,
       shieldMesh,
@@ -1455,6 +1474,11 @@ export class MeshFactory {
     );
 
     let turret: THREE.Group | undefined;
+    let walkerLegs: THREE.Mesh[] | undefined;
+    let dish: THREE.Mesh | undefined;
+    let bioSpines: THREE.Mesh[] | undefined;
+    let crown: THREE.Mesh | undefined;
+    let halo: THREE.Mesh | undefined;
     let partnerGroup: THREE.Group | undefined;
     let partnerLine: THREE.Mesh | undefined;
     let partnerLineMat: THREE.ShaderMaterial | undefined;
@@ -1463,12 +1487,14 @@ export class MeshFactory {
     if (bossId === 'relay_walker') {
       root.add(this.createContactShadow(1.85, 0.52));
       // 4 sturdy quadruped strider legs
+      walkerLegs = [];
       const legGeo = this.g(makeChamferedBoxGeometry(0.42, 1.45, 0.42, 0.05, 0.08));
       for (const [lx, lz] of [[-1.0, -0.9], [1.0, -0.9], [-1.0, 0.9], [1.0, 0.9]]) {
         const leg = new THREE.Mesh(legGeo, darkMat);
         leg.position.set(lx, 0, lz);
         leg.castShadow = true;
         body.add(leg);
+        walkerLegs.push(leg);
       }
       turret = new THREE.Group();
       turret.position.y = 1.25;
@@ -1480,7 +1506,7 @@ export class MeshFactory {
       eye.position.set(0.95, 0.6, 0);
       turret.add(eye);
       const dishGeo = this.g(new THREE.CylinderGeometry(0.9, 0.2, 0.35, 16));
-      const dish = new THREE.Mesh(dishGeo, darkMat);
+      dish = new THREE.Mesh(dishGeo, darkMat);
       dish.position.set(-0.2, 1.55, 0);
       dish.rotation.x = 0.55;
       turret.add(dish);
@@ -1495,12 +1521,14 @@ export class MeshFactory {
       const core = new THREE.Mesh(this.g(new THREE.OctahedronGeometry(0.55, 0)), coreMat);
       core.position.set(0.65, 1.32, 0);
       body.add(core);
+      bioSpines = [];
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
         const spine = new THREE.Mesh(this.g(new THREE.ConeGeometry(0.24, 1.15, 6)), darkMat);
         spine.position.set(Math.cos(a) * 1.1, 0.6, Math.sin(a) * 1.1);
         spine.rotation.z = Math.cos(a) * -0.5;
         body.add(spine);
+        bioSpines.push(spine);
       }
     } else if (bossId === 'gatekeeper_twins') {
       root.add(this.createContactShadow(1.6, 0.55));
@@ -1554,7 +1582,7 @@ export class MeshFactory {
       body.add(ring);
       const crownGeo = this.g(new THREE.TorusGeometry(1.65, 0.26, 10, 24));
       crownGeo.rotateX(Math.PI / 2);
-      const crown = new THREE.Mesh(crownGeo, coreMat);
+      crown = new THREE.Mesh(crownGeo, coreMat);
       crown.position.y = 1.55;
       body.add(crown);
       const spire = new THREE.Mesh(this.g(new THREE.ConeGeometry(0.75, 2.2, 8)), darkMat);
@@ -1578,7 +1606,7 @@ export class MeshFactory {
       body.add(core);
       // Floating Broadcast halo rings behind Volkov
       const haloGeo = this.g(new THREE.TorusGeometry(1.42, 0.09, 8, 32));
-      const halo = new THREE.Mesh(haloGeo, goldTrim);
+      halo = new THREE.Mesh(haloGeo, goldTrim);
       halo.position.set(-0.4, 1.85, 0);
       halo.rotation.y = Math.PI / 2;
       body.add(halo);
@@ -1596,6 +1624,11 @@ export class MeshFactory {
       root,
       body,
       turret,
+      walkerLegs,
+      dish,
+      bioSpines,
+      crown,
+      halo,
       coreMat,
       primaryMat,
       telegraphCone,

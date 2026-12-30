@@ -61,8 +61,8 @@ export function exportRunCardPng(stats: RunStats): void {
     ['SECTOR', `0${stats.sectorReached}/05`],
     ['TIME', `${mins}:${secs}`],
     ['PERFECT PARRIES', `${stats.perfectDeflects} (MAX ×${stats.maxDeflectChain})`],
-    ['SEED', stats.seedCode],
-    ['MODE', `${stats.runMode === 'PURE_SKILL' ? 'PURE SKILL' : 'STANDARD'} · ${stats.coopMode.replace('_', ' ')}`],
+    ['RANK / LOGS', `${stats.rankCode ?? 'R01'} · ${stats.logsCollected ?? 0}/10 LOGS`],
+    ['SEED / MODE', `${stats.seedCode} · ${stats.runMode === 'PURE_SKILL' ? 'PURE SKILL' : 'STANDARD'}`],
   ];
   rows.forEach(([k, v], i) => {
     ctx.fillStyle = stats.victory ? 'rgba(241,245,249,0.62)' : 'rgba(20,34,53,0.58)';

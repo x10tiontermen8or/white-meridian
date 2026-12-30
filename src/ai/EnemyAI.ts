@@ -87,6 +87,15 @@ export function createEnemyFromSpawn(spawn: EnemySpawnDef, sectorIndex: number):
   };
 }
 
+function isSpawnClear(x: number, z: number, obstacles: readonly ObstacleBox[]): boolean {
+  for (const obs of obstacles) {
+    if (!obs.blocksProjectiles) continue;
+    if (obs.dynamicY !== undefined && obs.dynamicY < -0.5) continue;
+    if (resolveCircleVsAABB(x, z, 0.14, obs.x, obs.z, obs.w, obs.d).collided) return false;
+  }
+  return true;
+}
+
 function findNearestLivingPlayer(enemy: EnemyEntity, players: readonly PlayerEntity[]): PlayerEntity | null {
   let best: PlayerEntity | null = null;
   let bestDist = Infinity;
@@ -194,9 +203,11 @@ export function updateEnemy(enemy: EnemyEntity, ctx: EnemyAIContext): void {
           enemy.telegraphAngle = lerpAngle(enemy.telegraphAngle, angleToTarget, 1 - Math.exp(-3 * dt));
           if (enemy.stateTimer <= 0) {
             const speed = 10.6 + ctx.sectorIndex * 0.8;
+            const mx = enemy.x + Math.cos(enemy.telegraphAngle) * 0.58;
+            const mz = enemy.z + Math.sin(enemy.telegraphAngle) * 0.58;
             ctx.spawnProjectile({
-              x: enemy.x + Math.cos(enemy.telegraphAngle) * 0.65,
-              z: enemy.z + Math.sin(enemy.telegraphAngle) * 0.65,
+              x: isSpawnClear(mx, mz, obstacles) ? mx : enemy.x,
+              z: isSpawnClear(mx, mz, obstacles) ? mz : enemy.z,
               vx: Math.cos(enemy.telegraphAngle) * speed,
               vz: Math.sin(enemy.telegraphAngle) * speed,
               kind: 'bullet',
@@ -419,9 +430,11 @@ export function updateEnemy(enemy: EnemyEntity, ctx: EnemyAIContext): void {
           if (enemy.stateTimer <= 0) {
             const base = enemy.telegraphAngle;
             const speed = 10.2 + ctx.sectorIndex * 0.7;
+            const tx = enemy.x + Math.cos(base) * 0.66;
+            const tz = enemy.z + Math.sin(base) * 0.66;
             ctx.spawnProjectile({
-              x: enemy.x + Math.cos(base) * 0.75,
-              z: enemy.z + Math.sin(base) * 0.75,
+              x: isSpawnClear(tx, tz, obstacles) ? tx : enemy.x,
+              z: isSpawnClear(tx, tz, obstacles) ? tz : enemy.z,
               vx: Math.cos(base) * speed,
               vz: Math.sin(base) * speed,
               kind: 'bullet',

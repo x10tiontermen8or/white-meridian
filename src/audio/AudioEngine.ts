@@ -650,4 +650,71 @@ export class AudioEngine {
       osc.stop(now + idx * 0.045 + 0.3);
     });
   }
+
+  playParryGlint(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1680, now);
+    osc.frequency.exponentialRampToValueAtTime(2240, now + 0.055);
+    g.gain.setValueAtTime(0.036, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.075);
+  }
+
+  playSignalSurge(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(320, now);
+    filter.frequency.exponentialRampToValueAtTime(1800, now + 0.55);
+    filter.Q.value = 3.2;
+    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.exponentialRampToValueAtTime(480, now + 0.55);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.085, now + 0.14);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+    osc.connect(filter);
+    filter.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.7);
+  }
+
+  playBossDefeatChord(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const sub = this.ctx.createOscillator();
+    const subG = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(110, now);
+    sub.frequency.exponentialRampToValueAtTime(32, now + 1.15);
+    subG.gain.setValueAtTime(0.24, now);
+    subG.gain.exponentialRampToValueAtTime(0.0001, now + 1.25);
+    sub.connect(subG);
+    subG.connect(this.sfxGain);
+    sub.start(now);
+    sub.stop(now + 1.3);
+    [220, 329.63, 440, 659.25].forEach((f, i) => {
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, now + 0.12 + i * 0.06);
+      g.gain.setValueAtTime(0.06, now + 0.12 + i * 0.06);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 1.3);
+      osc.connect(g);
+      g.connect(this.sfxGain!);
+      osc.start(now + 0.12 + i * 0.06);
+      osc.stop(now + 1.35);
+    });
+  }
 }
