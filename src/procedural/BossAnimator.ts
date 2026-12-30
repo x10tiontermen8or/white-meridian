@@ -59,8 +59,8 @@ export function animateBossRig(
     rig.body.rotation.z = wobble;
     if (rig.bioSpines) {
       rig.bioSpines.forEach((sp, i) => {
-        const flare = boss.state === 'attack' ? 0.42 : boss.state === 'telegraph' ? -0.24 : 0;
-        sp.rotation.x = flare + Math.sin(time * 3.8 * phaseBoost + i) * 0.28;
+        const flare = boss.state === 'attack' ? -0.35 : boss.state === 'telegraph' ? 0.28 : 0;
+        sp.rotation.z = -0.62 + flare + Math.sin(time * 3.8 * phaseBoost + i) * 0.22;
       });
     }
   } else if (boss.id === 'gatekeeper_twins') {

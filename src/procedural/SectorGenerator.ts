@@ -678,7 +678,7 @@ export function generateSectorLayout(runSeed: number, sectorIndex: number): Sect
         const cz = room.centerZ + rng.range(-halfD - 1.8, halfD + 1.8);
         let overlaps = false;
         for (const ex of props) {
-          if (Math.hypot(ex.x - cx, ex.z - cz) < 2.85) {
+          if (Math.hypot(ex.x - cx, ex.z - cz) < 3.15) {
             overlaps = true;
             break;
           }

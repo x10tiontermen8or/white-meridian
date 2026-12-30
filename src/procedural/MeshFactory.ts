@@ -1042,23 +1042,34 @@ export class MeshFactory {
       g.add(pBase);
       const pGeo = this.g(makeChamferedBoxGeometry(0.95, 3.6, 0.95, 0.08, 0.1));
       const p = new THREE.Mesh(pGeo, pMat);
-      p.position.y = 0.14;
+      p.position.y = 0.28;
       p.castShadow = true;
       const crownCap = new THREE.Mesh(this.g(new THREE.BoxGeometry(1.16, 0.24, 1.16)), pMat);
-      crownCap.position.y = 3.74;
+      crownCap.position.y = 4.0;
       g.add(p, crownCap);
       const glowGeo = this.g(new THREE.BoxGeometry(0.18, 2.2, 1.0));
       const glowMat = this.m(new THREE.MeshBasicMaterial({ color: theme.propAccent }));
       const gl = new THREE.Mesh(glowGeo, glowMat);
-      gl.position.y = 1.94;
+      gl.position.y = 2.08;
       g.add(gl);
     } else {
       const boxGeo = this.g(makeChamferedBoxGeometry(1.1, 1.1, 1.1, 0.06, 0.08));
       const boxMat = this.m(new THREE.MeshStandardMaterial({ color: theme.coverColor, roughness: 0.78 }));
       const box = new THREE.Mesh(boxGeo, boxMat);
-      box.position.y = 0.55;
+      box.position.y = 0;
       box.castShadow = true;
-      g.add(box);
+      // Matching iron tension straps & top rim accent so exterior crates match interior craft!
+      const strapMat = this.m(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.48, metalness: 0.65 }));
+      const sA = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.09, 1.12, 1.14)), strapMat);
+      sA.position.y = 0.55;
+      const sB = new THREE.Mesh(this.g(new THREE.BoxGeometry(1.14, 1.12, 0.09)), strapMat);
+      sB.position.y = 0.55;
+      const band = new THREE.Mesh(
+        this.g(new THREE.BoxGeometry(1.13, 0.12, 1.13)),
+        this.m(new THREE.MeshStandardMaterial({ color: theme.coverAccent, roughness: 0.55, metalness: 0.25 }))
+      );
+      band.position.y = 0.94;
+      g.add(box, sA, sB, band);
     }
 
     return g;
@@ -2100,10 +2111,12 @@ export class MeshFactory {
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
         const spine = new THREE.Mesh(this.g(new THREE.ConeGeometry(0.24, 1.25, 6)), darkMat);
-        spine.position.set(Math.cos(a) * 1.12, 0.62, Math.sin(a) * 1.12);
-        spine.rotation.z = Math.cos(a) * -0.5;
-        const tip = new THREE.Mesh(this.g(new THREE.SphereGeometry(0.11, 8, 8)), coreMat);
-        tip.position.y = 0.58;
+        spine.position.set(Math.cos(a) * 1.16, 0.68, Math.sin(a) * 1.16);
+        spine.rotation.order = 'YXZ';
+        spine.rotation.y = -a;
+        spine.rotation.z = -0.62;
+        const tip = new THREE.Mesh(this.g(new THREE.SphereGeometry(0.13, 8, 8)), coreMat);
+        tip.position.y = 0.62;
         spine.add(tip);
         body.add(spine);
         bioSpines.push(spine);
