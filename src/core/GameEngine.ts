@@ -1631,6 +1631,14 @@ export class GameEngine {
       this.sm.state === 'PLAYING'
         ? Math.max(0, ...this.players.map((pl) => pl.bleedStacks))
         : 0;
+    const minHpRatio =
+      this.sm.state === 'PLAYING' && this.players.length > 0
+        ? Math.min(...this.players.filter((pl) => !pl.downed).map((pl) => pl.hp / Math.max(1, pl.maxHp)), 1)
+        : 1;
+    const lowHpPulse =
+      minHpRatio < 0.28
+        ? clamp(0.18 + Math.sin(this.elapsedSeconds * 6.4) * 0.1, 0, 0.34)
+        : 0;
     const bleedPulse =
       maxBleed > 0
         ? clamp(
@@ -1638,7 +1646,7 @@ export class GameEngine {
             0,
             1
           )
-        : 0;
+        : lowHpPulse;
 
     // Render through full GLSL Post-Processing Composer (respects Reduced Motion accessibility!)
     const rm = this.persistence.state.settings.reducedMotion;

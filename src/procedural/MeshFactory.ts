@@ -820,6 +820,21 @@ export class MeshFactory {
     g.rotation.y = prop.rotY;
     g.scale.setScalar(prop.scale);
 
+    // Grounding soft contact pad beneath every exterior diorama prop so nothing floats in fog!
+    const padGeo = this.g(new THREE.CircleGeometry(prop.kind === 'pine' ? 1.25 : 0.85, 16));
+    padGeo.rotateX(-Math.PI / 2);
+    const padMat = this.m(
+      new THREE.MeshBasicMaterial({
+        color: theme.index >= 3 ? 0x020617 : 0x334155,
+        transparent: true,
+        opacity: theme.index >= 3 ? 0.36 : 0.16,
+        depthWrite: false,
+      })
+    );
+    const pad = new THREE.Mesh(padGeo, padMat);
+    pad.position.y = 0.015;
+    g.add(pad);
+
     if (prop.kind === 'pine') {
       const trunkGeo = this.g(new THREE.CylinderGeometry(0.14, 0.22, 0.8, 7));
       const trunkMat = this.m(new THREE.MeshStandardMaterial({ color: 0x5c4333, roughness: 0.9 }));
@@ -873,40 +888,63 @@ export class MeshFactory {
       g.add(pivot);
       radarDishes.push(pivot);
     } else if (prop.kind === 'lamp') {
-      const poleGeo = this.g(new THREE.CylinderGeometry(0.07, 0.1, 2.8, 8));
+      const footGeo = this.g(new THREE.CylinderGeometry(0.24, 0.32, 0.24, 8));
       const poleMat = this.m(new THREE.MeshStandardMaterial({ color: 0x353c48, roughness: 0.6, metalness: 0.4 }));
+      const foot = new THREE.Mesh(footGeo, poleMat);
+      foot.position.y = 0.12;
+      foot.castShadow = true;
+      g.add(foot);
+      const poleGeo = this.g(new THREE.CylinderGeometry(0.07, 0.1, 2.8, 8));
       const pole = new THREE.Mesh(poleGeo, poleMat);
       pole.position.y = 1.4;
+      pole.castShadow = true;
       g.add(pole);
-      const bulbGeo = this.g(new THREE.SphereGeometry(0.24, 10, 10));
+      const capGeo = this.g(new THREE.CylinderGeometry(0.18, 0.3, 0.14, 10));
+      const cap = new THREE.Mesh(capGeo, poleMat);
+      cap.position.y = 3.04;
+      g.add(cap);
+      const bulbGeo = this.g(new THREE.SphereGeometry(0.22, 10, 10));
       const bulbMat = this.m(new THREE.MeshBasicMaterial({ color: theme.index >= 3 ? 0xfbbf24 : 0xfff3d4 }));
       const bulb = new THREE.Mesh(bulbGeo, bulbMat);
-      bulb.position.y = 2.88;
+      bulb.position.y = 2.86;
       g.add(bulb);
     } else if (prop.kind === 'spore_cluster') {
+      const mossGeo = this.g(new THREE.CylinderGeometry(0.76, 0.88, 0.12, 9));
+      const mossMat = this.m(new THREE.MeshStandardMaterial({ color: theme.plinthColor, roughness: 0.9 }));
+      const moss = new THREE.Mesh(mossGeo, mossMat);
+      moss.position.y = 0.06;
+      g.add(moss);
       const capMat = this.m(new THREE.MeshStandardMaterial({ color: 0xf08c7a, roughness: 0.65 }));
       for (let i = 0; i < 3; i++) {
         const sGeo = this.g(new THREE.SphereGeometry(0.32 + i * 0.12, 10, 10));
         const s = new THREE.Mesh(sGeo, capMat);
-        s.position.set((i - 1) * 0.38, 0.3 + i * 0.14, (i % 2) * 0.2);
+        s.position.set((i - 1) * 0.38, 0.32 + i * 0.14, (i % 2) * 0.2);
         s.scale.y = 0.72;
+        s.castShadow = true;
         g.add(s);
       }
     } else if (prop.kind === 'monolith_pylon') {
-      const pGeo = this.g(makeChamferedBoxGeometry(0.95, 3.6, 0.95, 0.08, 0.1));
+      const pBaseGeo = this.g(new THREE.BoxGeometry(1.28, 0.28, 1.28));
       const pMat = this.m(new THREE.MeshStandardMaterial({ color: theme.wallColor, roughness: 0.65, metalness: 0.2 }));
+      const pBase = new THREE.Mesh(pBaseGeo, pMat);
+      pBase.position.y = 0.14;
+      pBase.castShadow = true;
+      g.add(pBase);
+      const pGeo = this.g(makeChamferedBoxGeometry(0.95, 3.6, 0.95, 0.08, 0.1));
       const p = new THREE.Mesh(pGeo, pMat);
+      p.position.y = 0.14;
       p.castShadow = true;
       g.add(p);
       const glowGeo = this.g(new THREE.BoxGeometry(0.18, 2.2, 1.0));
       const glowMat = this.m(new THREE.MeshBasicMaterial({ color: theme.propAccent }));
       const gl = new THREE.Mesh(glowGeo, glowMat);
-      gl.position.y = 1.8;
+      gl.position.y = 1.94;
       g.add(gl);
     } else {
       const boxGeo = this.g(makeChamferedBoxGeometry(1.1, 1.1, 1.1, 0.06, 0.08));
       const boxMat = this.m(new THREE.MeshStandardMaterial({ color: theme.coverColor, roughness: 0.78 }));
       const box = new THREE.Mesh(boxGeo, boxMat);
+      box.position.y = 0.55;
       box.castShadow = true;
       g.add(box);
     }
