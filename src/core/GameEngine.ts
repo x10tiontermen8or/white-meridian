@@ -29,6 +29,7 @@ import { AchievementToast } from '../ui/AchievementToast';
 import { MiniMapOverlay } from '../ui/MiniMapOverlay';
 import { EnemyHpOverlay, type EnemyBarEntry } from '../ui/EnemyHpOverlay';
 import { evaluateAchievements, type AchievementContext } from '../gameplay/Achievements';
+import { evaluateDailyBounties, getDailyBounties } from '../gameplay/Bounties';
 import {
   computeMasteryRank,
   FIELD_LOGS,
@@ -781,6 +782,7 @@ export class GameEngine {
       stats: this.persistence.state.career,
       collectedLogs: this.persistence.state.collectedLogs,
       achievements: this.persistence.state.achievements,
+      claimedBounties: this.persistence.state.claimedBounties ?? [],
       currentSkin: this.persistence.state.suitSkin,
       leadSweeper: this.persistence.state.leadSweeper,
       unlockedSkins: this.persistence.getUnlockedSkins(),
@@ -3284,6 +3286,26 @@ export class GameEngine {
 
     const board = this.persistence.recordRun(stats);
     this.checkAchievements({ stats });
+    const doneBounties = evaluateDailyBounties(
+      getDailyBounties(),
+      {
+        perfectDeflects: this.totalPerfectDeflects,
+        kills: this.totalKills,
+        cratesBroken: this.cratesBroken,
+        elitesSlain: this.elitesSlain,
+        empOverrides: this.empOverrides,
+      },
+      this.persistence.state.claimedBounties ?? []
+    );
+    for (const b of this.persistence.claimBounties(doneBounties)) {
+      this.achToast.enqueue({
+        id: b.id,
+        code: b.code,
+        title: b.label,
+        desc: `Contract cleared · +${b.xpReward} XP`,
+        accent: '#34d399',
+      });
+    }
     this.persistence.saveGhost(this.ghostSamples, stats.score);
     void this.persistence.syncOptionalOnlineLeaderboard(stats);
     const existing = new Set(this.persistence.state.unlocks);

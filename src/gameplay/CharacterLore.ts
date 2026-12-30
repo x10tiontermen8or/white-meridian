@@ -253,6 +253,7 @@ export interface CareerStats {
   totalCratesBroken: number;
   victories: number;
   maxChain: number;
+  bonusXp?: number;
 }
 
 export interface MasteryRank {
@@ -284,7 +285,8 @@ export function computeMasteryRank(stats: CareerStats, logsFound: number): Maste
     stats.totalCratesBroken * 6 +
     stats.victories * 600 +
     stats.maxChain * 65 +
-    logsFound * 150;
+    logsFound * 150 +
+    (stats.bonusXp ?? 0);
   const step = 450;
   const rawIdx = Math.floor(xp / step);
   const idx = Math.max(0, Math.min(RANK_TITLES.length - 1, rawIdx));

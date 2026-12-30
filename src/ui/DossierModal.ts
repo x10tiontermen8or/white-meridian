@@ -9,6 +9,7 @@ import {
   type SuitSkinId,
 } from '../gameplay/CharacterLore';
 import { ACHIEVEMENTS } from '../gameplay/Achievements';
+import { getDailyBounties } from '../gameplay/Bounties';
 import { SYNERGY_EVOLUTIONS, UPGRADE_POOL } from '../gameplay/Upgrades';
 import type { RunHistoryEntry } from '../gameplay/Persistence';
 import type { RunMode } from '../core/types';
@@ -60,6 +61,7 @@ export class DossierModal {
     stats: CareerStats;
     collectedLogs: readonly string[];
     achievements?: readonly string[];
+    claimedBounties?: readonly string[];
     currentSkin: SuitSkinId;
     leadSweeper?: 'vera' | 'kova';
     unlockedSkins: readonly string[];
@@ -80,6 +82,7 @@ export class DossierModal {
     stats: CareerStats;
     collectedLogs: readonly string[];
     achievements?: readonly string[];
+    claimedBounties?: readonly string[];
     currentSkin: SuitSkinId;
     leadSweeper?: 'vera' | 'kova';
     unlockedSkins: readonly string[];
@@ -223,7 +226,21 @@ export class DossierModal {
         ).join('') +
         `</div>`;
     } else if (this.tab === 'medals') {
-      bodyHtml = `<div class="dos-list">` +
+      const daily = getDailyBounties();
+      const claimed = data.claimedBounties ?? [];
+      const bountyHtml =
+        `<div class="dos-log" style="border-left:3px solid #38bdf8;margin-bottom:8px">` +
+        `<div class="dos-head"><strong>DAILY CONTRACTS</strong><span>UTC ROTATION</span></div>` +
+        daily
+          .map((b) => {
+            const done = claimed.includes(b.id);
+            return `<div class="dos-meta" style="display:flex;justify-content:space-between;margin-top:4px;color:${done ? '#059669' : '#334155'}"><span>${done ? '✓ ' : '○ '}${b.code} · ${b.label}</span><strong>+${b.xpReward} XP</strong></div>`;
+          })
+          .join('') +
+        `</div>`;
+      bodyHtml =
+        bountyHtml +
+        `<div class="dos-list">` +
         ACHIEVEMENTS.map((a) => {
           const earned = achList.includes(a.id);
           return `

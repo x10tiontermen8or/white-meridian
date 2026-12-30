@@ -8,6 +8,7 @@ import type {
 } from '../core/types';
 import { DEFAULT_UNLOCKS } from './Unlocks';
 import { computeMasteryRank, type CareerStats, type SuitSkinId } from './CharacterLore';
+import type { DailyBounty } from './Bounties';
 
 export interface LeaderboardEntry {
   score: number;
@@ -42,6 +43,7 @@ export interface PersistedData {
   loadout: LoadoutSelection;
   unlocks: string[];
   achievements: string[];
+  claimedBounties?: string[];
   collectedLogs: string[];
   career: CareerStats;
   settings: AccessibilitySettings;
@@ -86,6 +88,7 @@ function createDefaultData(): PersistedData {
     },
     unlocks: [...DEFAULT_UNLOCKS],
     achievements: [],
+    claimedBounties: [],
     collectedLogs: [],
     career: {
       totalRuns: 0,
@@ -218,6 +221,9 @@ export class Persistence {
         achievements: Array.isArray(parsed.achievements)
           ? Array.from(new Set(parsed.achievements.filter((x): x is string => typeof x === 'string')))
           : [],
+        claimedBounties: Array.isArray(parsed.claimedBounties)
+          ? Array.from(new Set(parsed.claimedBounties.filter((x): x is string => typeof x === 'string'))).slice(-30)
+          : [],
         collectedLogs: Array.isArray(parsed.collectedLogs)
           ? Array.from(new Set(parsed.collectedLogs.filter((x): x is string => typeof x === 'string')))
           : [],
@@ -228,6 +234,7 @@ export class Persistence {
           totalCratesBroken: typeof c.totalCratesBroken === 'number' ? Math.max(0, c.totalCratesBroken) : 0,
           victories: typeof c.victories === 'number' ? Math.max(0, c.victories) : 0,
           maxChain: typeof c.maxChain === 'number' ? Math.max(0, c.maxChain) : 0,
+          bonusXp: typeof c.bonusXp === 'number' ? Math.max(0, c.bonusXp) : 0,
         },
         settings: {
           shakeScale:
@@ -331,6 +338,23 @@ export class Persistence {
     }
     if (added.length > 0) this.save();
     return added;
+  }
+
+  claimBounties(bounties: readonly DailyBounty[]): DailyBounty[] {
+    const arr = (this.data.claimedBounties ??= []);
+    const claimed: DailyBounty[] = [];
+    for (const b of bounties) {
+      if (!arr.includes(b.id)) {
+        arr.push(b.id);
+        this.data.career.bonusXp = (this.data.career.bonusXp ?? 0) + b.xpReward;
+        claimed.push(b);
+      }
+    }
+    if (claimed.length > 0) {
+      if (arr.length > 30) arr.splice(0, arr.length - 30);
+      this.save();
+    }
+    return claimed;
   }
 
   addCareerStats(delta: {
