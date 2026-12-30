@@ -16,6 +16,10 @@ import { CameraRig } from './CameraRig';
 import { getSectorTheme, type SectorTheme } from '../procedural/SectorThemes';
 import { generateSectorLayout } from '../procedural/SectorGenerator';
 import { TextureFactory } from '../procedural/TextureFactory';
+import { EnvironmentFactory } from '../procedural/EnvironmentFactory';
+import { AtmosphereSystem } from '../procedural/AtmosphereSystem';
+import { PostPipeline } from '../shaders/PostPipeline';
+import { createAimReticleMaterial } from '../shaders/SurfaceFXShaders';
 import {
   MeshFactory,
   type BossRig,
@@ -130,11 +134,15 @@ export class GameEngine {
   private cameraRig: CameraRig;
   private texFactory: TextureFactory;
   private meshFactory: MeshFactory;
+  private envFactory: EnvironmentFactory;
+  private atmosphere: AtmosphereSystem;
+  private postPipeline: PostPipeline;
 
   private hemiLight: THREE.HemisphereLight;
   private sunLight: THREE.DirectionalLight;
   private fillLight: THREE.DirectionalLight;
   private flareLight: THREE.PointLight;
+  private muzzleLight: THREE.PointLight;
   private sectorGroup = new THREE.Group();
   private fxGroup = new THREE.Group();
   private decalGroup = new THREE.Group();
@@ -177,6 +185,14 @@ export class GameEngine {
   private worldTimeScale = 1.0;
   private hitstopTimer = 0;
   private flashAlpha = 0;
+  private aberrationPulse = 0;
+  private flareWash = 0;
+  private shieldPulseTimers: number[] = [0, 0];
+  private footstepTimers: number[] = [0, 0];
+  private walkPhases: number[] = [0, 0];
+  private roomShaderMats: THREE.ShaderMaterial[] = [];
+  private aimReticle: THREE.Mesh;
+  private aimReticleMat: THREE.ShaderMaterial;
   private titleTime = 0;
   private projCounter = 0;
   private lastRafTime = 0;
@@ -200,7 +216,7 @@ export class GameEngine {
   private hazards: HazardRingEntity[] = [];
   private hazardMeshes = new Map<string, { fill: THREE.Mesh; ring: THREE.Mesh }>();
   private vents: ThermalVentEntity[] = [];
-  private ventMeshes = new Map<string, { glow: THREE.Mesh; mat: THREE.MeshBasicMaterial; fill: THREE.Mesh }>();
+  private ventMeshes = new Map<string, { glow: THREE.Mesh; mat: THREE.ShaderMaterial; fill: THREE.Mesh }>();
   private barrels: BarrelEntity[] = [];
   private barrelMeshes = new Map<string, THREE.Group>();
   private obstacleMeshes = new Map<string, THREE.Object3D>();
@@ -261,7 +277,7 @@ export class GameEngine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 0.94;
 
     this.scene = new THREE.Scene();
     this.scene.add(this.sectorGroup, this.decalGroup, this.entityGroup, this.projGroup, this.fxGroup);
@@ -270,6 +286,25 @@ export class GameEngine {
 
     this.texFactory = new TextureFactory();
     this.meshFactory = new MeshFactory(this.texFactory);
+    this.envFactory = new EnvironmentFactory(this.renderer);
+    this.atmosphere = new AtmosphereSystem();
+    this.scene.add(this.atmosphere.group);
+
+    this.postPipeline = new PostPipeline(
+      this.renderer,
+      this.scene,
+      this.cameraRig.camera,
+      window.innerWidth,
+      window.innerHeight
+    );
+
+    const retGeo = new THREE.PlaneGeometry(1.1, 1.1);
+    retGeo.rotateX(-Math.PI / 2);
+    this.aimReticleMat = createAimReticleMaterial();
+    this.aimReticle = new THREE.Mesh(retGeo, this.aimReticleMat);
+    this.aimReticle.position.y = 0.08;
+    this.aimReticle.visible = false;
+    this.scene.add(this.aimReticle);
 
     this.hemiLight = new THREE.HemisphereLight(0xfff3ef, 0x8ea9c4, 1.05);
     this.sunLight = new THREE.DirectionalLight(0xffebd6, 1.65);
@@ -285,10 +320,21 @@ export class GameEngine {
     this.sunLight.shadow.bias = -0.0005;
     this.fillLight = new THREE.DirectionalLight(0xaad4f5, 0.45);
     this.fillLight.position.set(-18, 12, -16);
-    this.flareLight = new THREE.PointLight(0xfbbf24, 0, 32, 1.4);
+    this.flareLight = new THREE.PointLight(0xfbbf24, 0, 34, 1.4);
     this.flareLight.position.set(0, 5, 0);
+    this.muzzleLight = new THREE.PointLight(0xffc970, 0, 14, 1.8);
+    this.muzzleLight.position.set(0, 2, 0);
 
-    this.scene.add(this.hemiLight, this.sunLight, this.sunLight.target, this.fillLight, this.flareLight);
+    this.scene.add(
+      this.hemiLight,
+      this.sunLight,
+      this.sunLight.target,
+      this.fillLight,
+      this.flareLight,
+      this.muzzleLight
+    );
+
+    this.canvas.addEventListener('webglcontextlost', this.handleContextLost);
 
     this.audio = new AudioEngine(this.persistence.state.muted);
     this.input = new InputManager(this.canvas);
@@ -335,13 +381,81 @@ export class GameEngine {
     window.addEventListener('resize', this.handleResize);
 
     // Load live animated Sector 1 Alpine Radio Village diorama behind Title Screen!
-    this.loadSector(0, randomRunSeed(), true);
-    this.sm.force('TITLE');
-    this.titleOverlay.setVisible(true);
+    // Load live animated Sector 1 Alpine Radio Village diorama (or DEV query sector preview!)
+    if (import.meta.env.DEV) {
+      const params = new URLSearchParams(window.location.search);
+      const qSector = params.get('sector');
+      if (qSector !== null) {
+        const sIdx = Math.max(0, Math.min(4, parseInt(qSector, 10) || 0));
+        const toBoss = params.get('boss') === '1';
+        this.loadSector(sIdx, randomRunSeed(), false);
+        this.sm.force('PLAYING');
+        this.titleOverlay.setVisible(false);
+        if (toBoss) {
+          const br = this.layout.rooms[this.layout.bossArenaIndex];
+          this.currentRoomIndex = this.layout.bossArenaIndex;
+          if (this.players[0]) {
+            this.players[0].x = br.centerX;
+            this.players[0].z = br.centerZ + 6.2;
+          }
+          if (this.bot) {
+            this.bot.x = br.centerX + 2.2;
+            this.bot.z = br.centerZ + 6.5;
+          }
+          this.cameraRig.snap(br.centerX, br.centerZ - 0.5, br.shape === 'circle' ? 14.2 : 12.8);
+        }
+      } else {
+        this.loadSector(0, randomRunSeed(), true);
+        this.sm.force('TITLE');
+        this.titleOverlay.setVisible(true);
+      }
+    } else {
+      this.loadSector(0, randomRunSeed(), true);
+      this.sm.force('TITLE');
+      this.titleOverlay.setVisible(true);
+    }
+
+    // Development-only QA hook for visually inspecting all 5 sectors & bosses directly
+    if (import.meta.env.DEV) {
+      const dbg = {
+        jumpSector: (idx: number, toBoss = false) => {
+          this.audio.unlock();
+          this.hud.hideModal();
+          this.titleOverlay.setVisible(false);
+          const clamped = Math.max(0, Math.min(4, idx));
+          this.loadSector(clamped, this.runSeed, false);
+          this.sm.force('PLAYING');
+          if (toBoss) {
+            const br = this.layout.rooms[this.layout.bossArenaIndex];
+            this.currentRoomIndex = this.layout.bossArenaIndex;
+            if (this.players[0]) {
+              this.players[0].x = br.centerX;
+              this.players[0].z = br.centerZ + 6.2;
+            }
+            if (this.bot) {
+              this.bot.x = br.centerX + 2.2;
+              this.bot.z = br.centerZ + 6.5;
+            }
+            this.cameraRig.snap(br.centerX, br.centerZ - 0.5, br.shape === 'circle' ? 14.2 : 12.8);
+          }
+        },
+        getState: () => ({
+          state: this.sm.state,
+          sectorIndex: this.sectorIndex,
+          timeScale: this.worldTimeScale,
+          room: this.currentRoomIndex,
+        }),
+      };
+      (window as unknown as { __WM_DEBUG__?: typeof dbg }).__WM_DEBUG__ = dbg;
+    }
 
     this.lastRafTime = performance.now();
     this.rafId = requestAnimationFrame(this.loop);
   }
+
+  private handleContextLost = (e: Event): void => {
+    e.preventDefault();
+  };
 
   private handleResize = (): void => {
     const w = window.innerWidth;
@@ -349,18 +463,25 @@ export class GameEngine {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(w, h, false);
     this.cameraRig.resize(w, h);
+    this.postPipeline.resize(w, h);
   };
 
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.handleResize);
+    this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
     this.input.dispose();
     this.titleOverlay.dispose();
     this.hud.dispose();
     this.touchControls.dispose();
     this.tutorialCues.dispose();
     this.clearDynamicScene();
+    this.atmosphere.clear();
+    this.envFactory.dispose();
+    this.postPipeline.dispose();
+    this.aimReticle.geometry.dispose();
+    this.aimReticleMat.dispose();
     this.meshFactory.dispose();
     this.texFactory.dispose();
     this.sparkGeo.dispose();
@@ -515,7 +636,9 @@ export class GameEngine {
     this.beaconChevron = null;
     this.calloutChevron = null;
     this.botAimLine = null;
+    this.roomShaderMats.length = 0;
 
+    this.atmosphere.clear();
     this.meshFactory.dispose();
     this.texFactory.dispose();
   }
@@ -523,14 +646,18 @@ export class GameEngine {
   private applyThemeLighting(theme: SectorTheme): void {
     this.scene.background = new THREE.Color(theme.background);
     this.scene.fog = new THREE.Fog(theme.fogColor, theme.fogNear, theme.fogFar);
+    this.scene.environment = this.envFactory.buildSectorEnvironment(theme);
+    this.scene.environmentIntensity = theme.index >= 3 ? 0.78 : theme.index === 2 ? 0.56 : 0.28;
     this.hemiLight.color.setHex(theme.hemiSky);
     this.hemiLight.groundColor.setHex(theme.hemiGround);
-    this.hemiLight.intensity = theme.hemiIntensity;
+    this.hemiLight.intensity = theme.hemiIntensity * (theme.index <= 1 ? 0.72 : 1.0);
     this.sunLight.color.setHex(theme.sunColor);
-    this.sunLight.intensity = theme.sunIntensity;
+    this.sunLight.intensity = theme.sunIntensity * (theme.index <= 1 ? 0.85 : 1.05);
     this.fillLight.color.setHex(theme.fillColor);
-    this.fillLight.intensity = theme.fillIntensity;
+    this.fillLight.intensity = theme.fillIntensity * (theme.index >= 2 ? 1.05 : 0.78);
     this.flareLight.intensity = 0;
+    this.muzzleLight.intensity = 0;
+    this.postPipeline.setBloomIntensity(theme.index >= 3 ? 0.34 : 0.16, theme.index >= 3 ? 0.86 : 1.08);
     this.audio.setSector(theme);
   }
 
@@ -552,6 +679,7 @@ export class GameEngine {
       built.ventMeshes.forEach((v, k) => this.ventMeshes.set(k, v));
       built.barrelMeshes.forEach((v, k) => this.barrelMeshes.set(k, v));
       this.radarDishes.push(...built.radarDishes);
+      this.roomShaderMats.push(...built.shaderMaterials);
 
       for (const ventDef of room.vents) {
         this.vents.push({
@@ -764,9 +892,12 @@ export class GameEngine {
       }
     }
 
+    // Build surrounding horizon mountain ridges / monoliths, volumetric shafts & GPU bokeh weather!
+    const sp0 = this.layout.playerSpawns[0];
+    this.atmosphere.build(this.theme, this.texFactory, sp0.x, sp0.z);
+
     // Snap camera immediately on sector load
-    const sp = this.layout.playerSpawns[0];
-    this.cameraRig.snap(sp.x, sp.z - 2.5, 10.6);
+    this.cameraRig.snap(sp0.x, sp0.z - 2.5, 10.6);
     this.updateSunTarget();
   }
 
@@ -806,7 +937,44 @@ export class GameEngine {
 
     this.cameraRig.update(realDt);
     this.updateSunTarget();
-    this.renderer.render(this.scene, this.cameraRig.camera);
+
+    // Animate room GLSL shaders (molten lava sea, swirling vent cores) & pooled muzzle flash decay
+    const uTimeVal = this.sm.state === 'TITLE' ? this.titleTime : this.elapsedSeconds;
+    for (const sm of this.roomShaderMats) {
+      sm.uniforms.uTime.value = uTimeVal;
+    }
+    this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - realDt * 24);
+    this.aberrationPulse = Math.max(0, this.aberrationPulse - realDt * 3.8);
+    this.flareWash = Math.max(0, this.flareWash - realDt * 3.2);
+    this.shieldPulseTimers[0] = Math.max(0, this.shieldPulseTimers[0] - realDt * 2.8);
+    this.shieldPulseTimers[1] = Math.max(0, this.shieldPulseTimers[1] - realDt * 2.8);
+
+    const slowFactor =
+      this.sm.state === 'PLAYING'
+        ? 1 - clamp((this.worldTimeScale - 0.05) / 0.95, 0, 1)
+        : 0;
+    const maxBleed =
+      this.sm.state === 'PLAYING'
+        ? Math.max(0, ...this.players.map((pl) => pl.bleedStacks))
+        : 0;
+    const bleedPulse =
+      maxBleed > 0
+        ? clamp(
+            0.35 + maxBleed * 0.2 + Math.sin(this.elapsedSeconds * (4.8 + maxBleed * 1.4)) * 0.16,
+            0,
+            1
+          )
+        : 0;
+
+    // Render through full GLSL Post-Processing Composer (Bloom + Tilt-Shift DoF + CA + Grade + Grain!)
+    this.postPipeline.render(this.scene, this.cameraRig.camera, {
+      time: uTimeVal,
+      slowFactor,
+      bleedIntensity: bleedPulse,
+      aberration: this.aberrationPulse,
+      flare: this.flareWash,
+      isDark: this.theme.index >= 3,
+    });
 
     this.hud.updateHud({
       state: this.sm.state,
@@ -893,9 +1061,10 @@ export class GameEngine {
         }
       }
     }
-    this.updateAmbientParticles(realDt);
+    this.atmosphere.update(realDt * 0.65, realDt, this.cameraRig.focus.x, this.cameraRig.focus.z);
+    this.aimReticle.visible = false;
     this.updateParticlesAndFx(realDt);
-    this.vignetteEl.style.opacity = '0.22';
+    this.vignetteEl.style.opacity = '0';
     this.bleedEl.style.opacity = '0';
     this.canvas.style.filter = 'none';
     this.audio.update(realDt, 0.72, 0, false);
@@ -943,21 +1112,27 @@ export class GameEngine {
     this.worldTimeScale = stepWorldTimeScale(this.worldTimeScale, targetScale, realDt);
     const dt = realDt * this.worldTimeScale;
 
-    // Visual & Audio feedback for Kinematic Static
-    const slowFactor = 1 - clamp((this.worldTimeScale - 0.05) / 0.95, 0, 1);
-    this.vignetteEl.style.opacity = (0.24 + slowFactor * 0.38).toFixed(2);
-    this.canvas.style.filter =
-      slowFactor > 0.15 ? `saturate(${(1 - slowFactor * 0.28).toFixed(2)})` : 'none';
+    // PostPipeline handles vignette, desaturation, grain & bleed edge pulse on the GPU!
+    this.vignetteEl.style.opacity = '0';
+    this.bleedEl.style.opacity = '0';
+    this.canvas.style.filter = 'none';
     this.flashAlpha = Math.max(0, this.flashAlpha - realDt * 4.2);
-    this.flashEl.style.opacity = this.flashAlpha.toFixed(2);
+    this.flashEl.style.opacity = (this.flashAlpha * 0.45).toFixed(2);
 
-    // Subtle warm edge pulse during Thermal-Static Bleed
-    if (maxBleed > 0) {
-      const pulse = 0.22 + maxBleed * 0.14 + Math.sin(this.elapsedSeconds * (4.5 + maxBleed * 1.5)) * 0.12;
-      this.bleedEl.style.opacity = clamp(pulse, 0, 0.72).toFixed(2);
+    // Update GPU aim reticle at mouse world point (or in front of P1 when keyboard-only)
+    if (this.players[0] && !this.players[0].downed && !this.touchControls.isTouchActive) {
+      this.aimReticle.visible = true;
+      const rx = mouseWorld ? mouseWorld.x : this.players[0].x + Math.cos(this.players[0].aimAngle) * 3.8;
+      const rz = mouseWorld ? mouseWorld.z : this.players[0].z + Math.sin(this.players[0].aimAngle) * 3.8;
+      this.aimReticle.position.set(rx, 0.09, rz);
+      this.aimReticleMat.uniforms.uTime.value = this.elapsedSeconds;
+      this.aimReticleMat.uniforms.uActive.value = 1;
+      this.aimReticleMat.uniforms.uGuard.value = this.players[0].guarding ? 1 : 0;
     } else {
-      this.bleedEl.style.opacity = '0';
+      this.aimReticle.visible = false;
     }
+
+    this.atmosphere.update(dt, realDt, this.cameraRig.focus.x, this.cameraRig.focus.z);
 
     // Combo decay
     if (this.comboTimer > 0) {
@@ -1259,6 +1434,7 @@ export class GameEngine {
           this.mods.perfectWindowBonus;
         p.actionImpulse = 1.0;
         p.guardTimer = 0;
+        this.audio.playShieldRaise();
       } else {
         p.guardTimer += realDt;
         p.perfectWindowTimer = Math.max(0, p.perfectWindowTimer - realDt);
@@ -1514,7 +1690,13 @@ export class GameEngine {
         if (p.deflectChain > this.maxDeflectChain) this.maxDeflectChain = p.deflectChain;
         this.addScore(150 * p.deflectChain);
         this.hitstopTimer = 0.055;
-        this.flashAlpha = 0.42;
+        this.flashAlpha = 0.38;
+        this.aberrationPulse = 0.85;
+        this.flareWash = 0.45;
+        this.shieldPulseTimers[p.id] = 1.0;
+        this.muzzleLight.position.set(proj.x, 1.4, proj.z);
+        this.muzzleLight.color.setHex(0xfef08a);
+        this.muzzleLight.intensity = 5.2;
         this.cameraRig.addShake(0.42, Math.cos(p.aimAngle), Math.sin(p.aimAngle));
         this.audio.playPerfectDeflect(p.deflectChain);
         this.input.rumble(0.75, 0.45, 110);
@@ -2231,6 +2413,10 @@ export class GameEngine {
     const radius = 3.8;
     const color = b.kind === 'cryo' ? 0x38bdf8 : 0xf97316;
     this.audio.playExplosion();
+    this.aberrationPulse = Math.max(this.aberrationPulse, 0.55);
+    this.muzzleLight.position.set(b.x, 1.6, b.z);
+    this.muzzleLight.color.setHex(color);
+    this.muzzleLight.intensity = 5.8;
     this.cameraRig.addShake(0.55);
     this.spawnShockwave(b.x, b.z, radius, color, 0.38);
     this.spawnParticles(b.x, 0.7, b.z, color, 24, 'shard');
@@ -2256,8 +2442,7 @@ export class GameEngine {
       const vis = this.ventMeshes.get(v.id);
       if (!vis) continue;
       const ready = v.cooldown <= 0;
-      vis.mat.opacity = ready ? 0.72 + Math.sin(this.elapsedSeconds * 5) * 0.2 : 0.14;
-      vis.mat.color.setHex(ready ? this.theme.ventColor : 0x475569);
+      vis.mat.uniforms.uReady.value = ready ? 1.0 : 0.0;
 
       if (ready && v.roomIndex === this.currentRoomIndex && Math.random() < realDt * 4.2) {
         this.spawnParticles(
@@ -2303,7 +2488,7 @@ export class GameEngine {
     }
   }
 
-  private syncPlayerVisual(p: PlayerEntity, rig: PlayerRig, _dt: number): void {
+  private syncPlayerVisual(p: PlayerEntity, rig: PlayerRig, dt: number): void {
     rig.root.position.set(p.x, 0, p.z);
     rig.body.rotation.y = -p.aimAngle;
     rig.body.scale.set(p.squash, 1 / Math.sqrt(Math.max(0.6, p.squash)), p.squash);
@@ -2317,58 +2502,72 @@ export class GameEngine {
       return;
     }
     rig.body.rotation.z = 0;
-    rig.body.position.y = 0;
     rig.reviveRing.visible = false;
+
+    // Articulated walk-stride cycle + subtle footstep foley + breathing idle!
+    const speed = Math.hypot(p.vx, p.vz);
+    if (speed > 0.65 && p.dashActiveTimer <= 0) {
+      this.walkPhases[p.id] += dt * (8.5 + speed * 0.65);
+      const stride = Math.sin(this.walkPhases[p.id]);
+      rig.bootL.position.x = stride * 0.16;
+      rig.bootR.position.x = -stride * 0.16;
+      rig.body.position.y = Math.abs(stride) * 0.06;
+      rig.body.rotation.z = Math.min(0.12, speed * 0.012);
+      if (this.sm.state === 'PLAYING') {
+        this.footstepTimers[p.id] -= dt;
+        if (this.footstepTimers[p.id] <= 0) {
+          this.footstepTimers[p.id] = 0.29;
+          this.audio.playFootstep(this.sectorIndex);
+        }
+      }
+    } else {
+      rig.bootL.position.x = lerp(rig.bootL.position.x, 0, 1 - Math.exp(-14 * dt));
+      rig.bootR.position.x = lerp(rig.bootR.position.x, 0, 1 - Math.exp(-14 * dt));
+      rig.body.position.y = Math.sin(this.elapsedSeconds * 2.6 + p.id) * 0.025;
+      rig.body.rotation.z = 0;
+    }
 
     rig.coatMat.emissive.setHex(p.flashTimer > 0 ? 0xef4444 : 0x000000);
     rig.coatMat.emissiveIntensity = p.flashTimer > 0 ? 0.85 : 0;
 
-    // Resonance Vane position (raises squarely in front during Guard/Deflect!)
+    // Resonance Vane stance + Custom GLSL Hexagonal Fresnel Barrier uniforms!
+    const uTimeVal = this.sm.state === 'TITLE' ? this.titleTime : this.elapsedSeconds;
+    rig.shieldShaderMat.uniforms.uTime.value = uTimeVal;
+    rig.shieldShaderMat.uniforms.uPulse.value = this.shieldPulseTimers[p.id] ?? 0;
     if (p.guarding) {
       rig.vanePivot.rotation.y = 0;
       rig.vanePivot.position.set(0.32, 0.72, 0);
-      rig.shieldArcMat.opacity = p.perfectWindowTimer > 0 ? 0.72 : 0.44;
-      rig.shieldArcMat.color.setHex(p.perfectWindowTimer > 0 ? 0xfef08a : getVaneVariant(this.getActiveLoadout().vane).bladeColor);
-      rig.shieldRimMat.opacity = p.perfectWindowTimer > 0 ? 0.98 : 0.78;
-      rig.shieldRimMat.color.setHex(p.perfectWindowTimer > 0 ? 0xfde047 : 0x0284c7);
-      rig.vaneBevelMat.emissiveIntensity = p.perfectWindowTimer > 0 ? 2.1 : 0.85;
+      rig.shieldShaderMat.uniforms.uOpacity.value = p.perfectWindowTimer > 0 ? 0.95 : 0.72;
+      rig.shieldShaderMat.uniforms.uPerfect.value = p.perfectWindowTimer > 0 ? 1.0 : 0.0;
+      rig.vaneBevelMat.emissiveIntensity = p.perfectWindowTimer > 0 ? 2.4 : 1.05;
     } else if (p.strikeTimer > 0) {
       const t = 1 - p.strikeTimer / 0.16;
       rig.vanePivot.rotation.y = (t * 2 - 1) * 1.4 * p.strikeSwingDir;
       rig.vanePivot.position.set(0.18, 0.72, 0.12);
-      rig.shieldArcMat.opacity = 0;
-      rig.shieldRimMat.opacity = 0;
-      rig.vaneBevelMat.emissiveIntensity = 1.4;
+      rig.shieldShaderMat.uniforms.uOpacity.value = 0;
+      rig.vaneBevelMat.emissiveIntensity = 1.65;
     } else {
       rig.vanePivot.rotation.y = -0.35;
       rig.vanePivot.position.set(0.12, 0.68, 0.28);
-      rig.shieldArcMat.opacity = 0;
-      rig.shieldRimMat.opacity = 0;
-      rig.vaneBevelMat.emissiveIntensity = 0.55;
+      rig.shieldShaderMat.uniforms.uOpacity.value = 0;
+      rig.vaneBevelMat.emissiveIntensity = 0.62;
     }
 
     // Strike slash arc visual
-    rig.slashMat.opacity = p.strikeTimer > 0 ? (p.strikeTimer / 0.16) * 0.78 : 0;
+    rig.slashMat.opacity = p.strikeTimer > 0 ? (p.strikeTimer / 0.16) * 0.85 : 0;
 
-    // Diegetic HP ring scale & tint
+    // GPU Diegetic ground ring (anti-aliased HP arc + bleed pulse + aim chevron!)
     const hpRatio = clamp(p.hp / p.maxHp, 0, 1);
-    rig.hpArcMesh.scale.setScalar(0.88 + hpRatio * 0.12);
-    rig.hpArcMat.opacity = hpRatio > 0 ? 0.75 : 0.1;
-    rig.hpArcMat.color.setHex(hpRatio < 0.3 ? 0xef4444 : p.id === 0 ? 0x38bdf8 : 0xfb7185);
-
-    // Diegetic Bleed ring pulse
-    if (p.bleedStacks > 0) {
-      rig.bleedRingMat.opacity = 0.4 + Math.sin(this.elapsedSeconds * 10) * 0.35;
-      rig.bleedRingMesh.scale.setScalar(1.0 + Math.sin(this.elapsedSeconds * 8) * 0.08);
-    } else {
-      rig.bleedRingMat.opacity = 0;
-    }
+    rig.groundRingMat.uniforms.uTime.value = uTimeVal;
+    rig.groundRingMat.uniforms.uHpRatio.value = hpRatio;
+    rig.groundRingMat.uniforms.uBleed.value = p.bleedStacks;
+    rig.groundRingMat.uniforms.uAimAngle.value = p.aimAngle;
 
     // Dash pips
     for (let i = 0; i < rig.dashPips.length; i++) {
       rig.dashPips[i].visible = i < p.maxDashCharges;
       (rig.dashPips[i].material as THREE.MeshBasicMaterial).opacity =
-        i < p.dashCharges ? 0.92 : 0.22;
+        i < p.dashCharges ? 0.96 : 0.22;
     }
   }
 
@@ -2411,11 +2610,16 @@ export class GameEngine {
       rig.shieldMesh.visible = e.shieldHp > 0;
     }
 
+    rig.telegraphMat.uniforms.uTime.value = this.elapsedSeconds;
     if (e.state === 'telegraph') {
+      const chargeRatio = clamp(1 - e.stateTimer / Math.max(0.1, e.telegraphDuration), 0, 1);
       rig.telegraphLine.rotation.y = -e.telegraphAngle;
-      rig.telegraphMat.opacity = 0.48 + Math.sin(this.elapsedSeconds * 28) * 0.25;
+      rig.telegraphMat.uniforms.uOpacity.value = 0.65 + chargeRatio * 0.35;
+      rig.chargeMat.opacity = 0.4 + chargeRatio * 0.6;
+      rig.chargeBulb.scale.setScalar(0.45 + chargeRatio * 0.95);
     } else {
-      rig.telegraphMat.opacity = 0;
+      rig.telegraphMat.uniforms.uOpacity.value = 0;
+      rig.chargeMat.opacity = 0;
     }
 
     rig.paintReticle.visible = e.paintedTimer > 0;
@@ -2458,11 +2662,12 @@ export class GameEngine {
     this.bossRig.primaryMat.emissiveIntensity =
       this.boss.flashTimer > 0 ? 0.9 : this.boss.state === 'regen' ? 0.5 : 0;
 
+    this.bossRig.telegraphMat.uniforms.uTime.value = this.elapsedSeconds;
     if (this.boss.state === 'telegraph') {
       this.bossRig.telegraphCone.rotation.y = -this.boss.telegraphAngle;
-      this.bossRig.telegraphMat.opacity = 0.55 + Math.sin(this.elapsedSeconds * 24) * 0.25;
+      this.bossRig.telegraphMat.uniforms.uOpacity.value = 0.72 + Math.sin(this.elapsedSeconds * 24) * 0.2;
     } else {
-      this.bossRig.telegraphMat.opacity = 0;
+      this.bossRig.telegraphMat.uniforms.uOpacity.value = 0;
     }
 
     // Twin sniper visual
@@ -2476,8 +2681,9 @@ export class GameEngine {
         this.bossRig.partnerMat.emissiveIntensity = sn.flashTimer > 0 ? 0.9 : 0;
       }
       if (this.bossRig.partnerLineMat && this.bossRig.partnerLine) {
-        this.bossRig.partnerLineMat.opacity =
-          sn.state === 'telegraph' ? 0.6 + Math.sin(this.elapsedSeconds * 30) * 0.25 : 0;
+        this.bossRig.partnerLineMat.uniforms.uTime.value = this.elapsedSeconds;
+        this.bossRig.partnerLineMat.uniforms.uOpacity.value =
+          sn.state === 'telegraph' ? 0.78 + Math.sin(this.elapsedSeconds * 30) * 0.2 : 0;
       }
     }
 

@@ -11,6 +11,13 @@ import type {
 } from '../core/types';
 import type { SectorTheme } from './SectorThemes';
 import { TextureFactory } from './TextureFactory';
+import { createResonanceShieldMaterial } from '../shaders/ResonanceShieldShader';
+import {
+  createDiegeticPlayerRingMaterial,
+  createLaserTelegraphMaterial,
+  createMoltenMagmaMaterial,
+  createThermalVentCoreMaterial,
+} from '../shaders/SurfaceFXShaders';
 
 function createRoundedRectShape(w: number, d: number, r: number): THREE.Shape {
   const hw = w * 0.5;
@@ -57,18 +64,16 @@ export function makeChamferedBoxGeometry(
 export interface PlayerRig {
   root: THREE.Group;
   body: THREE.Group;
+  bootL: THREE.Mesh;
+  bootR: THREE.Mesh;
   vanePivot: THREE.Group;
   vaneBladeMat: THREE.MeshStandardMaterial;
   vaneBevelMat: THREE.MeshStandardMaterial;
   shieldArcMesh: THREE.Mesh;
-  shieldArcMat: THREE.MeshBasicMaterial;
-  shieldRimMat: THREE.MeshBasicMaterial;
+  shieldShaderMat: THREE.ShaderMaterial;
   slashMesh: THREE.Mesh;
   slashMat: THREE.MeshBasicMaterial;
-  hpArcMesh: THREE.Mesh;
-  hpArcMat: THREE.MeshBasicMaterial;
-  bleedRingMesh: THREE.Mesh;
-  bleedRingMat: THREE.MeshBasicMaterial;
+  groundRingMat: THREE.ShaderMaterial;
   dashPips: THREE.Mesh[];
   reviveRing: THREE.Mesh;
   coatMat: THREE.MeshStandardMaterial;
@@ -86,7 +91,9 @@ export interface EnemyRig {
   root: THREE.Group;
   body: THREE.Group;
   telegraphLine: THREE.Mesh;
-  telegraphMat: THREE.MeshBasicMaterial;
+  telegraphMat: THREE.ShaderMaterial;
+  chargeBulb: THREE.Mesh;
+  chargeMat: THREE.MeshBasicMaterial;
   shieldMesh?: THREE.Mesh;
   paintReticle: THREE.Mesh;
   primaryMat: THREE.MeshStandardMaterial;
@@ -101,10 +108,10 @@ export interface BossRig {
   coreMat: THREE.MeshStandardMaterial;
   primaryMat: THREE.MeshStandardMaterial;
   telegraphCone: THREE.Mesh;
-  telegraphMat: THREE.MeshBasicMaterial;
+  telegraphMat: THREE.ShaderMaterial;
   partnerGroup?: THREE.Group;
   partnerLine?: THREE.Mesh;
-  partnerLineMat?: THREE.MeshBasicMaterial;
+  partnerLineMat?: THREE.ShaderMaterial;
   partnerMat?: THREE.MeshStandardMaterial;
 }
 
@@ -155,29 +162,34 @@ export class MeshFactory {
   buildRoomMesh(room: RoomDef, theme: SectorTheme): {
     group: THREE.Group;
     obstacleMeshes: Map<string, THREE.Object3D>;
-    ventMeshes: Map<string, { glow: THREE.Mesh; mat: THREE.MeshBasicMaterial; fill: THREE.Mesh }>;
+    ventMeshes: Map<string, { glow: THREE.Mesh; mat: THREE.ShaderMaterial; fill: THREE.Mesh }>;
     barrelMeshes: Map<string, THREE.Group>;
     radarDishes: THREE.Object3D[];
+    shaderMaterials: THREE.ShaderMaterial[];
   } {
     const group = new THREE.Group();
     const obstacleMeshes = new Map<string, THREE.Object3D>();
     const ventMeshes = new Map<
       string,
-      { glow: THREE.Mesh; mat: THREE.MeshBasicMaterial; fill: THREE.Mesh }
+      { glow: THREE.Mesh; mat: THREE.ShaderMaterial; fill: THREE.Mesh }
     >();
     const barrelMeshes = new Map<string, THREE.Group>();
     const radarDishes: THREE.Object3D[] = [];
+    const shaderMaterials: THREE.ShaderMaterial[] = [];
 
-    const floorTex = this.texFactory.createFloorTexture(
+    const floorMaps = this.texFactory.createPbrFloorMaps(
       theme,
       Math.max(2, Math.round(room.width / 5.5)),
       Math.max(2, Math.round(room.depth / 5.5))
     );
     const floorMat = this.m(
       new THREE.MeshStandardMaterial({
-        map: floorTex,
-        roughness: theme.floorKind === 'tile' ? 0.65 : 0.88,
-        metalness: theme.floorKind === 'obsidian' ? 0.25 : 0.04,
+        map: floorMaps.map,
+        normalMap: floorMaps.normalMap,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughnessMap: floorMaps.roughnessMap,
+        roughness: theme.floorKind === 'tile' ? 0.52 : theme.floorKind === 'obsidian' ? 0.42 : 0.86,
+        metalness: theme.floorKind === 'obsidian' ? 0.35 : theme.floorKind === 'cavern' ? 0.22 : 0.06,
       })
     );
     const plinthMat = this.m(
@@ -282,31 +294,35 @@ export class MeshFactory {
         }
       }
 
-      // Sector 5 glowing geothermal magma fissures floating beneath the monolith
+      // Sector 5 animated GLSL molten geothermal sea beneath floating obsidian monolith!
       if (theme.subVoidGlow && theme.index === 4) {
-        const magmaTex = this.texFactory.createMagmaTexture('#2a120d', '#ea580c');
-        const magmaGeo = this.g(new THREE.PlaneGeometry(room.width + 28, room.depth + 28));
+        const magmaMat = this.m(createMoltenMagmaMaterial());
+        shaderMaterials.push(magmaMat);
+        const magmaGeo = this.g(new THREE.PlaneGeometry(room.width + 44, room.depth + 44));
         magmaGeo.rotateX(-Math.PI / 2);
-        const magmaMat = this.m(
-          new THREE.MeshBasicMaterial({ map: magmaTex, transparent: true, opacity: 0.85 })
-        );
         const magma = new THREE.Mesh(magmaGeo, magmaMat);
         magma.position.set(room.centerX, -4.6, room.centerZ);
         group.add(magma);
       }
     }
 
-    // Obstacles & tactical architecture
-    const woodTex = this.texFactory.createWoodTexture('#c79c73');
+    // Obstacles & tactical architecture with paired PBR maps
+    const woodMaps = this.texFactory.createWoodPbrMaps('#c79c73');
     const hazardTex = this.texFactory.createHazardStripeTexture(
       theme.index >= 3 ? '#f59e0b' : '#ea6a34',
       '#242a38'
     );
     const coverMat = this.m(
-      new THREE.MeshStandardMaterial({ color: theme.coverColor, roughness: 0.78, metalness: 0.1 })
+      new THREE.MeshStandardMaterial({ color: theme.coverColor, roughness: 0.72, metalness: 0.14 })
     );
     const woodMat = this.m(
-      new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.82, metalness: 0.02 })
+      new THREE.MeshStandardMaterial({
+        map: woodMaps.map,
+        normalMap: woodMaps.normalMap,
+        normalScale: new THREE.Vector2(0.9, 0.9),
+        roughness: 0.82,
+        metalness: 0.04,
+      })
     );
     const accentMat = this.m(
       new THREE.MeshStandardMaterial({ color: theme.coverAccent, roughness: 0.55, metalness: 0.25 })
@@ -334,11 +350,12 @@ export class MeshFactory {
       obstacleMeshes.set(obs.id, obj);
     }
 
-    // Thermal Stabilizer Vents
+    // Thermal Stabilizer Vents (with GLSL swirling plasma core!)
     for (const vent of room.vents) {
       const vObj = this.buildThermalVentMesh(vent, theme);
       group.add(vObj.group);
       ventMeshes.set(vent.id, { glow: vObj.glow, mat: vObj.glowMat, fill: vObj.fill });
+      shaderMaterials.push(vObj.glowMat);
     }
 
     // Explosive Barrels
@@ -391,7 +408,7 @@ export class MeshFactory {
       group.add(northStrip);
     }
 
-    return { group, obstacleMeshes, ventMeshes, barrelMeshes, radarDishes };
+    return { group, obstacleMeshes, ventMeshes, barrelMeshes, radarDishes, shaderMaterials };
   }
 
   private buildObstacleMesh(
@@ -579,29 +596,23 @@ export class MeshFactory {
   private buildThermalVentMesh(
     vent: ThermalVentDef,
     theme: SectorTheme
-  ): { group: THREE.Group; glow: THREE.Mesh; glowMat: THREE.MeshBasicMaterial; fill: THREE.Mesh } {
+  ): { group: THREE.Group; glow: THREE.Mesh; glowMat: THREE.ShaderMaterial; fill: THREE.Mesh } {
     const group = new THREE.Group();
     group.position.set(vent.x, 0.02, vent.z);
 
     const frameGeo = this.g(new THREE.CylinderGeometry(vent.radius, vent.radius + 0.14, 0.18, 24));
-    const frameMat = this.m(new THREE.MeshStandardMaterial({ color: 0x353c4a, roughness: 0.55, metalness: 0.55 }));
+    const frameMat = this.m(new THREE.MeshStandardMaterial({ color: 0x353c4a, roughness: 0.42, metalness: 0.72 }));
     const frame = new THREE.Mesh(frameGeo, frameMat);
     frame.position.y = 0.04;
     frame.receiveShadow = true;
     group.add(frame);
 
-    // Warm recessed geothermal core glow beneath slatted grate louvres!
-    const glowGeo = this.g(new THREE.CircleGeometry(vent.radius * 0.84, 24));
+    // GLSL swirling geothermal core beneath slatted louvre grate!
+    const glowGeo = this.g(new THREE.CircleGeometry(vent.radius * 0.88, 28));
     glowGeo.rotateX(-Math.PI / 2);
-    const glowMat = this.m(
-      new THREE.MeshBasicMaterial({
-        color: theme.ventColor,
-        transparent: true,
-        opacity: 0.92,
-      })
-    );
+    const glowMat = this.m(createThermalVentCoreMaterial(theme.ventColor));
     const glow = new THREE.Mesh(glowGeo, glowMat);
-    glow.position.y = 0.135;
+    glow.position.y = 0.138;
     group.add(glow);
 
     // Industrial steel louvre slats across the glowing vent core
@@ -794,37 +805,17 @@ export class MeshFactory {
     const trimColor = playerIndex === 0 ? 0x2563eb : 0xf4685b; // Cobalt P1 / Coral P2
     const coatColor = playerIndex === 0 ? 0xf1f5f9 : 0xfff1ee;
 
-    root.add(this.createContactShadow(0.56, 0.52));
+    root.add(this.createContactShadow(0.56, 0.56));
 
-    // Diegetic HP ground arc
-    const hpArcGeo = this.g(new THREE.RingGeometry(0.68, 0.78, 32, 1, 0, Math.PI * 2));
-    hpArcGeo.rotateX(-Math.PI / 2);
-    const hpArcMat = this.m(
-      new THREE.MeshBasicMaterial({
-        color: playerIndex === 0 ? 0x38bdf8 : 0xfb7185,
-        transparent: true,
-        opacity: 0.85,
-        side: THREE.DoubleSide,
-      })
+    // GPU anti-aliased diegetic HP arc + Bleed wave + Aim notch ground ring
+    const ringGeo = this.g(new THREE.PlaneGeometry(2.08, 2.08));
+    ringGeo.rotateX(-Math.PI / 2);
+    const groundRingMat = this.m(
+      createDiegeticPlayerRingMaterial(playerIndex === 0 ? 0x38bdf8 : 0xfb7185)
     );
-    const hpArcMesh = new THREE.Mesh(hpArcGeo, hpArcMat);
-    hpArcMesh.position.y = 0.04;
-    root.add(hpArcMesh);
-
-    // Diegetic Thermal-Static Bleed pulse ring
-    const bleedRingGeo = this.g(new THREE.RingGeometry(0.82, 0.96, 32));
-    bleedRingGeo.rotateX(-Math.PI / 2);
-    const bleedRingMat = this.m(
-      new THREE.MeshBasicMaterial({
-        color: 0xef4444,
-        transparent: true,
-        opacity: 0,
-        side: THREE.DoubleSide,
-      })
-    );
-    const bleedRingMesh = new THREE.Mesh(bleedRingGeo, bleedRingMat);
-    bleedRingMesh.position.y = 0.045;
-    root.add(bleedRingMesh);
+    const ringMesh = new THREE.Mesh(ringGeo, groundRingMat);
+    ringMesh.position.y = 0.045;
+    root.add(ringMesh);
 
     // Diegetic Dash charge pips orbiting rear of ground ring
     const dashPips: THREE.Mesh[] = [];
@@ -835,7 +826,7 @@ export class MeshFactory {
         new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.9 })
       );
       const pip = new THREE.Mesh(pipGeo, pipMat);
-      pip.position.set(-0.4 + i * 0.27, 0.055, 0.98);
+      pip.position.set(-0.4 + i * 0.27, 0.06, 1.05);
       pip.visible = i < 2;
       root.add(pip);
       dashPips.push(pip);
@@ -845,10 +836,10 @@ export class MeshFactory {
     const revGeo = this.g(new THREE.RingGeometry(1.15, 1.32, 32));
     revGeo.rotateX(-Math.PI / 2);
     const revMat = this.m(
-      new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.85 })
+      new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.88 })
     );
     const reviveRing = new THREE.Mesh(revGeo, revMat);
-    reviveRing.position.y = 0.06;
+    reviveRing.position.y = 0.065;
     reviveRing.visible = false;
     root.add(reviveRing);
 
@@ -857,26 +848,26 @@ export class MeshFactory {
     root.add(body);
 
     const coatMat = this.m(
-      new THREE.MeshStandardMaterial({ color: coatColor, roughness: 0.65, metalness: 0.1 })
+      new THREE.MeshStandardMaterial({ color: coatColor, roughness: 0.58, metalness: 0.14 })
     );
     const trimMat = this.m(
-      new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.45, metalness: 0.25 })
+      new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.36, metalness: 0.35 })
     );
     const darkMat = this.m(
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72, metalness: 0.2 })
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65, metalness: 0.25 })
     );
     const headMat = this.m(
-      new THREE.MeshStandardMaterial({ color: 0x243247, roughness: 0.3, metalness: 0.55 })
+      new THREE.MeshStandardMaterial({ color: 0x243247, roughness: 0.22, metalness: 0.72 })
     );
 
-    // Boots
+    // Articulated Boots (walk-stride cycle driven in GameEngine!)
     const bootGeo = this.g(makeChamferedBoxGeometry(0.24, 0.32, 0.32, 0.03, 0.05));
-    const bL = new THREE.Mesh(bootGeo, darkMat);
-    bL.position.set(0, 0, -0.17);
-    const bR = new THREE.Mesh(bootGeo, darkMat);
-    bR.position.set(0, 0, 0.17);
-    bL.castShadow = bR.castShadow = true;
-    body.add(bL, bR);
+    const bootL = new THREE.Mesh(bootGeo, darkMat);
+    bootL.position.set(0, 0, -0.17);
+    const bootR = new THREE.Mesh(bootGeo, darkMat);
+    bootR.position.set(0, 0, 0.17);
+    bootL.castShadow = bootR.castShadow = true;
+    body.add(bootL, bootR);
 
     // Parka / tactical coat torso
     const torsoGeo = this.g(makeChamferedBoxGeometry(0.56, 0.76, 0.68, 0.08, 0.12));
@@ -919,11 +910,14 @@ export class MeshFactory {
     vanePivot.position.set(0.12, 0.68, 0.28);
     body.add(vanePivot);
 
+    const metalMaps = this.texFactory.createBrushedMetalMaps('#a4b2c4');
     const vaneBladeMat = this.m(
       new THREE.MeshStandardMaterial({
-        map: this.texFactory.createBrushedMetalTexture('#94a3b8'),
-        roughness: 0.32,
-        metalness: 0.78,
+        map: metalMaps.map,
+        normalMap: metalMaps.normalMap,
+        normalScale: new THREE.Vector2(0.8, 0.8),
+        roughness: 0.24,
+        metalness: 0.88,
       })
     );
     const vaneBevelMat = this.m(
@@ -946,37 +940,15 @@ export class MeshFactory {
     bevel.position.set(0.56, 0.03, 0);
     vanePivot.add(bevel);
 
-    // Curved vertical holographic Guard / Deflect shield barrier with high-contrast bright rim!
-    const arcGeo = this.g(new THREE.CylinderGeometry(1.18, 1.18, 1.42, 20, 1, true, -0.95 + Math.PI * 0.5, 1.9));
-    const shieldArcMat = this.m(
-      new THREE.MeshBasicMaterial({
-        color: vaneColor,
-        transparent: true,
-        opacity: 0,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      })
-    );
-    const shieldArcMesh = new THREE.Mesh(arcGeo, shieldArcMat);
+    // Custom GLSL Hexagonal Fresnel Resonance Vane Shield Barrier!
+    const arcGeo = this.g(new THREE.CylinderGeometry(1.22, 1.22, 1.48, 28, 1, true, -0.96 + Math.PI * 0.5, 1.92));
+    const shieldShaderMat = this.m(createResonanceShieldMaterial(vaneColor));
+    const shieldArcMesh = new THREE.Mesh(arcGeo, shieldShaderMat);
     shieldArcMesh.position.y = 0.78;
-    const shieldRimMat = this.m(
-      new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0,
-        side: THREE.DoubleSide,
-      })
-    );
-    const rimGeo = this.g(new THREE.CylinderGeometry(1.2, 1.2, 0.09, 20, 1, true, -0.96 + Math.PI * 0.5, 1.92));
-    const rimTop = new THREE.Mesh(rimGeo, shieldRimMat);
-    rimTop.position.y = 0.72;
-    const rimBot = new THREE.Mesh(rimGeo, shieldRimMat);
-    rimBot.position.y = -0.68;
-    shieldArcMesh.add(rimTop, rimBot);
     body.add(shieldArcMesh);
 
     // Strike kinetic cleave crescent
-    const slashGeo = this.g(new THREE.RingGeometry(0.75, 2.55, 24, 1, -1.05, 2.1));
+    const slashGeo = this.g(new THREE.RingGeometry(0.75, 2.55, 28, 1, -1.05, 2.1));
     slashGeo.rotateX(-Math.PI / 2);
     const slashMat = this.m(
       new THREE.MeshBasicMaterial({
@@ -984,6 +956,8 @@ export class MeshFactory {
         transparent: true,
         opacity: 0,
         side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
       })
     );
     const slashMesh = new THREE.Mesh(slashGeo, slashMat);
@@ -993,18 +967,16 @@ export class MeshFactory {
     return {
       root,
       body,
+      bootL,
+      bootR,
       vanePivot,
       vaneBladeMat,
       vaneBevelMat,
       shieldArcMesh,
-      shieldArcMat,
-      shieldRimMat,
+      shieldShaderMat,
       slashMesh,
       slashMat,
-      hpArcMesh,
-      hpArcMat,
-      bleedRingMesh,
-      bleedRingMat,
+      groundRingMat,
       dashPips,
       reviveRing,
       coatMat,
@@ -1140,22 +1112,23 @@ export class MeshFactory {
       }
     }
 
-    // Telegraph laser / sightline indicator (high-contrast unmistakable warning!)
-    const lineLen = archetype === 'sniper' ? 22 : archetype === 'dasher' ? 5.5 : 8.5;
-    const lineGeo = this.g(new THREE.PlaneGeometry(lineLen, archetype === 'sniper' ? 0.12 : 0.16));
+    // Animated GLSL laser telegraph sightline!
+    const lineLen = archetype === 'sniper' ? 22 : archetype === 'dasher' ? 5.5 : 9.2;
+    const lineGeo = this.g(new THREE.PlaneGeometry(lineLen, archetype === 'sniper' ? 0.24 : 0.28));
     lineGeo.rotateX(-Math.PI / 2);
     lineGeo.translate(lineLen * 0.5, 0, 0);
-    const telegraphMat = this.m(
-      new THREE.MeshBasicMaterial({
-        color: accentColor,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-      })
-    );
+    const telegraphMat = this.m(createLaserTelegraphMaterial(accentColor));
     const telegraphLine = new THREE.Mesh(lineGeo, telegraphMat);
-    telegraphLine.position.y = 0.09;
+    telegraphLine.position.y = 0.12;
     root.add(telegraphLine);
+
+    // Blooming muzzle charge glint sphere (signals exact firing moment for Perfect Deflect!)
+    const chargeMat = this.m(
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 })
+    );
+    const chargeBulb = new THREE.Mesh(this.g(new THREE.SphereGeometry(0.24, 10, 10)), chargeMat);
+    chargeBulb.position.set(archetype === 'sniper' ? 1.05 : 0.62, 0.78, archetype === 'sniper' ? 0.25 : 0);
+    body.add(chargeBulb);
 
     // KESTREL-4 paint reticle
     const retGeo = this.g(new THREE.RingGeometry(radius + 0.18, radius + 0.3, 12));
@@ -1185,6 +1158,8 @@ export class MeshFactory {
       body,
       telegraphLine,
       telegraphMat,
+      chargeBulb,
+      chargeMat,
       shieldMesh,
       paintReticle,
       primaryMat,
@@ -1204,10 +1179,10 @@ export class MeshFactory {
         : bossId === 'mimic_host'
           ? 0xd65b6c
           : bossId === 'gatekeeper_twins'
-            ? 0x475569
+            ? 0x64748b
             : bossId === 'cryo_leviathan'
-              ? 0x334155
-              : 0x26212e;
+              ? 0x475569
+              : 0x3b3348;
 
     const coreColor =
       bossId === 'relay_walker'
@@ -1238,7 +1213,7 @@ export class MeshFactory {
     let turret: THREE.Group | undefined;
     let partnerGroup: THREE.Group | undefined;
     let partnerLine: THREE.Mesh | undefined;
-    let partnerLineMat: THREE.MeshBasicMaterial | undefined;
+    let partnerLineMat: THREE.ShaderMaterial | undefined;
     let partnerMat: THREE.MeshStandardMaterial | undefined;
 
     if (bossId === 'relay_walker') {
@@ -1289,12 +1264,21 @@ export class MeshFactory {
       const bruiser = new THREE.Mesh(bruiserGeo, primaryMat);
       bruiser.castShadow = true;
       body.add(bruiser);
-      // Giant front blast shield
+      // Giant front blast shield with crisp metallic trim & warning chevron stripe!
       const shieldGeo = this.g(makeChamferedBoxGeometry(0.32, 2.2, 2.15, 0.06, 0.08));
-      const shield = new THREE.Mesh(shieldGeo, darkMat);
+      const shieldMat = this.m(
+        new THREE.MeshStandardMaterial({ color: 0x5c6b7e, roughness: 0.34, metalness: 0.72 })
+      );
+      const shield = new THREE.Mesh(shieldGeo, shieldMat);
       shield.position.set(1.12, 0.1, 0);
       shield.castShadow = true;
       body.add(shield);
+      const stripe = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.36, 0.24, 1.9)), coreMat);
+      stripe.position.set(1.14, 1.38, 0);
+      body.add(stripe);
+      const rimBot = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.36, 0.14, 2.0)), coreMat);
+      rimBot.position.set(1.14, 0.34, 0);
+      body.add(rimBot);
       // Exposed glowing rear reactor (weak point for sniper deflect!)
       const coreGeo = this.g(new THREE.BoxGeometry(0.38, 1.15, 1.0));
       const core = new THREE.Mesh(coreGeo, coreMat);
@@ -1310,12 +1294,12 @@ export class MeshFactory {
       const pGun = new THREE.Mesh(this.g(new THREE.BoxGeometry(1.75, 0.16, 0.16)), darkMat);
       pGun.position.set(0.75, 0.9, 0.25);
       partnerGroup.add(pGun);
-      const lineGeo = this.g(new THREE.PlaneGeometry(26, 0.18));
+      const lineGeo = this.g(new THREE.PlaneGeometry(26, 0.34));
       lineGeo.rotateX(-Math.PI / 2);
       lineGeo.translate(13, 0, 0);
-      partnerLineMat = this.m(new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0 }));
+      partnerLineMat = this.m(createLaserTelegraphMaterial(0xffb347));
       partnerLine = new THREE.Mesh(lineGeo, partnerLineMat);
-      partnerLine.position.y = 0.05;
+      partnerLine.position.y = 0.08;
       partnerGroup.add(partnerLine);
     } else if (bossId === 'cryo_leviathan') {
       root.add(this.createContactShadow(2.45, 0.6));
@@ -1356,14 +1340,12 @@ export class MeshFactory {
       body.add(halo);
     }
 
-    const coneGeo = this.g(new THREE.PlaneGeometry(14, 0.32));
+    const coneGeo = this.g(new THREE.PlaneGeometry(14, 0.56));
     coneGeo.rotateX(-Math.PI / 2);
     coneGeo.translate(7, 0, 0);
-    const telegraphMat = this.m(
-      new THREE.MeshBasicMaterial({ color: coreColor, transparent: true, opacity: 0, depthWrite: false })
-    );
+    const telegraphMat = this.m(createLaserTelegraphMaterial(coreColor));
     const telegraphCone = new THREE.Mesh(coneGeo, telegraphMat);
-    telegraphCone.position.y = 0.09;
+    telegraphCone.position.y = 0.12;
     root.add(telegraphCone);
 
     return {

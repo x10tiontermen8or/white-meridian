@@ -1,0 +1,290 @@
+import * as THREE from 'three';
+import type { SectorTheme } from './SectorThemes';
+import { TextureFactory } from './TextureFactory';
+import { createVolumetricShaftMaterial } from '../shaders/SurfaceFXShaders';
+
+/**
+ * Builds surrounding miniature diorama horizon architecture, layered Himalayan ridges,
+ * volumetric light shafts, and a 550-particle GPU THREE.Points bokeh weather field.
+ */
+export class AtmosphereSystem {
+  public readonly group = new THREE.Group();
+  private geometries: THREE.BufferGeometry[] = [];
+  private materials: THREE.Material[] = [];
+
+  private points: THREE.Points | null = null;
+  private positions: Float32Array | null = null;
+  private speeds: Float32Array | null = null;
+  private shaftMats: THREE.ShaderMaterial[] = [];
+  private beaconMats: THREE.MeshBasicMaterial[] = [];
+  private orbitingRings: THREE.Mesh[] = [];
+  private particleCount = 520;
+  private rising = false;
+  private time = 0;
+
+  private trackGeo<T extends THREE.BufferGeometry>(g: T): T {
+    this.geometries.push(g);
+    return g;
+  }
+
+  private trackMat<T extends THREE.Material>(m: T): T {
+    this.materials.push(m);
+    return m;
+  }
+
+  build(theme: SectorTheme, texFactory: TextureFactory, centerX: number, centerZ: number): void {
+    this.clear();
+    this.rising = theme.ambientParticleKind === 'steam' || theme.ambientParticleKind === 'ember';
+
+    // 1. Surrounding atmospheric horizon / mountain ridge ring centered around ENTIRE sector midpoint!
+    // Keeps front camera sightline (+Z south side) completely open so ZERO pillars ever occlude gameplay.
+    const sectorMidZ = centerZ - 38;
+    const isCameraCorridor = (ang: number) => {
+      // Camera looks from (+X, +Z) toward (-X, -Z) -> keep south-east quadrant (+0.15..+2.05 rad) clear!
+      const n = Math.atan2(Math.sin(ang), Math.cos(ang));
+      return n > 0.12 && n < 2.25;
+    };
+
+    if (theme.index === 0 || theme.index === 2) {
+      const ringRadius = 56;
+      const peakCount = 24;
+      const rockMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: theme.index === 0 ? 0x9ab3cb : 0x5c6d85,
+          roughness: 0.9,
+          metalness: 0.05,
+          flatShading: true,
+        })
+      );
+      const capMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: theme.index === 0 ? 0xf3f7fc : 0xdcb2a6,
+          roughness: 0.86,
+          flatShading: true,
+        })
+      );
+      for (let i = 0; i < peakCount; i++) {
+        const a = (i / peakCount) * Math.PI * 2;
+        if (isCameraCorridor(a)) continue;
+        const r = ringRadius + (i % 3) * 9;
+        const h = 16 + (i % 4) * 5.5;
+        const w = 10 + (i % 3) * 3.5;
+        const px = centerX + Math.cos(a) * r;
+        const pz = sectorMidZ + Math.sin(a) * r;
+
+        const peak = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(w, h, 6)), rockMat);
+        peak.position.set(px, -11 + h * 0.42, pz);
+        peak.rotation.y = i * 0.7;
+        this.group.add(peak);
+
+        const cap = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(w * 0.48, h * 0.36, 6)), capMat);
+        cap.position.set(px, -11 + h * 0.74, pz);
+        cap.rotation.y = i * 0.7;
+        this.group.add(cap);
+      }
+
+      const shelfMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: theme.index === 0 ? 0xd8e6f4 : 0x62738a,
+          transparent: true,
+          opacity: 0.78,
+        })
+      );
+      const shelf = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(96, 96, 1.2, 32)), shelfMat);
+      shelf.position.set(centerX, -8.5, sectorMidZ);
+      this.group.add(shelf);
+    } else if (theme.index === 1) {
+      // Subtle conservatory skylight framing cleanly along far side walls (never crossing center camera view!)
+      const trussMat = this.trackMat(
+        new THREE.MeshStandardMaterial({ color: 0x628076, roughness: 0.45, metalness: 0.5 })
+      );
+      for (let i = 0; i < 4; i++) {
+        const zPos = centerZ - i * 20 - 8;
+        const postL = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.42, 6.2, 0.42)), trussMat);
+        postL.position.set(centerX - 16.5, 3.1, zPos);
+        const postR = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.42, 6.2, 0.42)), trussMat);
+        postR.position.set(centerX + 16.5, 3.1, zPos);
+        this.group.add(postL, postR);
+      }
+    } else if (theme.index === 3) {
+      // Deep hexagonal basalt bore-shaft wall pillars kept strictly OUTSIDE camera corridor + rim-lit slate!
+      const colMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x3b4861,
+          roughness: 0.78,
+          metalness: 0.18,
+          flatShading: true,
+        })
+      );
+      const stripMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+      for (let i = 0; i < 20; i++) {
+        const a = (i / 20) * Math.PI * 2;
+        if (isCameraCorridor(a)) continue;
+        const r = 46 + (i % 3) * 6;
+        const h = 22 + (i % 4) * 6;
+        const px = centerX + Math.cos(a) * r;
+        const pz = sectorMidZ + Math.sin(a) * r;
+        const col = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(3.8, 4.4, h, 6)), colMat);
+        col.position.set(px, -11 + h * 0.22, pz);
+        this.group.add(col);
+        if (i % 3 === 0) {
+          const lamp = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.4, 2.2, 0.4)), stripMat);
+          lamp.position.set(px - Math.cos(a) * 3.8, 2.5, pz - Math.sin(a) * 3.8);
+          this.group.add(lamp);
+        }
+      }
+    } else {
+      // Sector 5 Signal Vault: distant floating monolithic shards + submerged golden rings beneath the monolith!
+      const shardMat = this.trackMat(
+        new THREE.MeshStandardMaterial({ color: 0x453b4f, roughness: 0.48, metalness: 0.42, flatShading: true })
+      );
+      const ringMat = this.trackMat(
+        new THREE.MeshBasicMaterial({ color: 0xf5b942, transparent: true, opacity: 0.42 })
+      );
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * Math.PI * 2;
+        if (isCameraCorridor(a)) continue;
+        const r = 48 + (i % 3) * 6.5;
+        const shard = new THREE.Mesh(this.trackGeo(new THREE.OctahedronGeometry(2.6 + (i % 3) * 1.1, 0)), shardMat);
+        shard.scale.set(0.65, 3.0, 0.65);
+        shard.position.set(centerX + Math.cos(a) * r, -1 + (i % 4) * 2.2, sectorMidZ + Math.sin(a) * r);
+        shard.rotation.set(0.15 * (i % 3), a, 0.1);
+        this.group.add(shard);
+      }
+      for (let rIdx = 0; rIdx < 2; rIdx++) {
+        const torus = new THREE.Mesh(
+          this.trackGeo(new THREE.TorusGeometry(20 + rIdx * 6.5, 0.18, 8, 72)),
+          ringMat
+        );
+        torus.position.set(centerX, -2.6 - rIdx * 0.8, centerZ - 64);
+        torus.rotation.x = Math.PI * 0.5;
+        this.group.add(torus);
+        this.orbitingRings.push(torus);
+      }
+    }
+
+    // 2. Volumetric Diagonal Sunrise / Floodlight Shafts cutting across diorama
+    const shaftColor =
+      theme.index === 0
+        ? 0xfff3d8
+        : theme.index === 1
+          ? 0xdffef0
+          : theme.index === 2
+            ? 0xffcba4
+            : theme.index === 3
+              ? 0x6ea8e0
+              : 0xf5b942;
+    const shaftOpacity = theme.index >= 3 ? 0.085 : 0.048;
+    const shaftGeo = this.trackGeo(new THREE.ConeGeometry(4.2, 22, 16, 1, true));
+    for (let i = 0; i < 4; i++) {
+      const mat = this.trackMat(createVolumetricShaftMaterial(shaftColor, shaftOpacity));
+      this.shaftMats.push(mat);
+      const cone = new THREE.Mesh(shaftGeo, mat);
+      cone.position.set(centerX + (i % 2 === 0 ? -9 : 9), 7.5, centerZ - i * 19);
+      cone.rotation.z = theme.index === 2 ? -0.45 : 0.35;
+      cone.rotation.x = 0.18;
+      this.group.add(cone);
+    }
+
+    // 3. Tall blinking Cold War aviation radio masts flanking outpost corners
+    const mastMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6, metalness: 0.5 })
+    );
+    const beaconMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xff3b30 }));
+    this.beaconMats.push(beaconMat);
+    for (const [mx, mz] of [[-16.5, 4.5], [16.5, -18], [-17.5, -42], [17.5, -62]]) {
+      const tower = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.12, 0.38, 12, 4)), mastMat);
+      tower.position.set(centerX + mx, 5.2, centerZ + mz);
+      this.group.add(tower);
+      const bulb = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(0.28, 8, 8)), beaconMat);
+      bulb.position.set(centerX + mx, 11.4, centerZ + mz);
+      this.group.add(bulb);
+    }
+
+    // 4. Clean, crisp GPU THREE.Points bokeh weather field (balanced density so bullets always pop!)
+    this.particleCount = theme.index === 0 ? 300 : theme.index >= 3 ? 190 : 160;
+    const pos = new Float32Array(this.particleCount * 3);
+    const spd = new Float32Array(this.particleCount);
+    for (let i = 0; i < this.particleCount; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 44;
+      pos[i * 3 + 1] = Math.random() * 14;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 38;
+      spd[i] = 0.65 + Math.random() * 0.9;
+    }
+    const pGeo = this.trackGeo(new THREE.BufferGeometry());
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const pMat = this.trackMat(
+      new THREE.PointsMaterial({
+        color: theme.ambientParticleColor,
+        map: texFactory.createBokehParticleTexture(),
+        size: theme.index === 0 ? 5.6 : 4.5,
+        sizeAttenuation: false,
+        transparent: true,
+        opacity: theme.index === 0 ? 0.62 : 0.48,
+        depthWrite: false,
+        blending: theme.index >= 3 ? THREE.AdditiveBlending : THREE.NormalBlending,
+      })
+    );
+    this.points = new THREE.Points(pGeo, pMat);
+    this.positions = pos;
+    this.speeds = spd;
+    this.group.add(this.points);
+  }
+
+  update(dt: number, realDt: number, focusX: number, focusZ: number): void {
+    this.time += realDt;
+
+    for (const mat of this.shaftMats) {
+      mat.uniforms.uTime.value = this.time;
+    }
+
+    // Blinking aviation beacons
+    const blink = Math.sin(this.time * 2.8) > 0.62 ? 1.8 : 0.25;
+    for (const bm of this.beaconMats) {
+      bm.color.setRGB(1.0 * blink, 0.22 * blink, 0.16 * blink);
+    }
+
+    // Orbiting Sector 5 broadcast rings
+    for (let i = 0; i < this.orbitingRings.length; i++) {
+      this.orbitingRings[i].rotation.z += realDt * (i === 0 ? 0.08 : -0.05);
+    }
+
+    // Update GPU bokeh weather points anchored around camera focus (endless seamless field!)
+    if (this.points && this.positions && this.speeds) {
+      const moveDt = dt + realDt * 0.08;
+      this.points.position.set(focusX, 0, focusZ);
+      const pos = this.positions;
+      const spd = this.speeds;
+      for (let i = 0; i < this.particleCount; i++) {
+        const idx = i * 3;
+        pos[idx] += Math.sin(this.time * 0.4 + i) * 0.6 * moveDt - 0.55 * moveDt;
+        pos[idx + 1] += (this.rising ? 2.1 : -2.6) * spd[i] * moveDt;
+        pos[idx + 2] += 0.45 * moveDt;
+
+        if (pos[idx + 1] < 0) pos[idx + 1] = 14;
+        if (pos[idx + 1] > 14) pos[idx + 1] = 0;
+        if (pos[idx] < -22) pos[idx] += 44;
+        if (pos[idx] > 22) pos[idx] -= 44;
+        if (pos[idx + 2] < -19) pos[idx + 2] += 38;
+        if (pos[idx + 2] > 19) pos[idx + 2] -= 38;
+      }
+      (this.points.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    }
+  }
+
+  clear(): void {
+    while (this.group.children.length > 0) {
+      this.group.remove(this.group.children[0]);
+    }
+    for (const g of this.geometries) g.dispose();
+    for (const m of this.materials) m.dispose();
+    this.geometries.length = 0;
+    this.materials.length = 0;
+    this.shaftMats.length = 0;
+    this.beaconMats.length = 0;
+    this.orbitingRings.length = 0;
+    this.points = null;
+    this.positions = null;
+    this.speeds = null;
+  }
+}

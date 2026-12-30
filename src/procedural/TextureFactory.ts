@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import { SectorTheme } from './SectorThemes';
 
+export interface PbrMaterialMaps {
+  map: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+}
+
 function makeCanvas(size = 256): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -25,6 +31,52 @@ function finalizeTexture(
   return tex;
 }
 
+/**
+ * Generates a real Sobel tangent-space Normal Map directly from a grayscale heightfield canvas.
+ */
+function buildNormalFromHeight(heightCanvas: HTMLCanvasElement, strength = 2.4): HTMLCanvasElement {
+  const w = heightCanvas.width;
+  const h = heightCanvas.height;
+  const hCtx = heightCanvas.getContext('2d')!;
+  const src = hCtx.getImageData(0, 0, w, h).data;
+
+  const [out, oCtx] = makeCanvas(w);
+  const dst = oCtx.createImageData(w, h);
+  const d = dst.data;
+
+  const sample = (x: number, y: number): number => {
+    const cx = ((x % w) + w) % w;
+    const cy = ((y % h) + h) % h;
+    return src[(cy * w + cx) * 4] / 255;
+  };
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const tl = sample(x - 1, y - 1);
+      const t = sample(x, y - 1);
+      const tr = sample(x + 1, y - 1);
+      const l = sample(x - 1, y);
+      const r = sample(x + 1, y);
+      const bl = sample(x - 1, y + 1);
+      const b = sample(x, y + 1);
+      const br = sample(x + 1, y + 1);
+
+      const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
+      const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
+      const dz = 1.0;
+      const invLen = 1.0 / Math.hypot(dx, dy, dz);
+
+      const idx = (y * w + x) * 4;
+      d[idx] = Math.round((-dx * invLen * 0.5 + 0.5) * 255);
+      d[idx + 1] = Math.round((-dy * invLen * 0.5 + 0.5) * 255);
+      d[idx + 2] = Math.round((dz * invLen * 0.5 + 0.5) * 255);
+      d[idx + 3] = 255;
+    }
+  }
+  oCtx.putImageData(dst, 0, 0);
+  return out;
+}
+
 export class TextureFactory {
   private created: THREE.Texture[] = [];
 
@@ -40,13 +92,22 @@ export class TextureFactory {
     this.created.length = 0;
   }
 
-  createFloorTexture(theme: SectorTheme, repeatX = 4, repeatY = 3): THREE.CanvasTexture {
-    const [canvas, ctx] = makeCanvas(256);
-    ctx.fillStyle = theme.floorBase;
-    ctx.fillRect(0, 0, 256, 256);
+  /**
+   * Generates paired Albedo + Sobel Normal + Roughness PBR maps per sector floor.
+   */
+  createPbrFloorMaps(theme: SectorTheme, repeatX = 4, repeatY = 3): PbrMaterialMaps {
+    const [albedoC, a] = makeCanvas(256);
+    const [heightC, h] = makeCanvas(256);
+    const [roughC, r] = makeCanvas(256);
+
+    a.fillStyle = theme.floorBase;
+    a.fillRect(0, 0, 256, 256);
+    h.fillStyle = '#808080';
+    h.fillRect(0, 0, 256, 256);
+    r.fillStyle = theme.floorKind === 'tile' ? '#585858' : '#d8d8d8';
+    r.fillRect(0, 0, 256, 256);
 
     if (theme.floorKind === 'snow') {
-      // Seamless powder-blue snowdrifts + delicate wind ripples (no harsh tile seams!)
       const patches = [
         [64, 64, 52],
         [185, 82, 58],
@@ -54,135 +115,206 @@ export class TextureFactory {
         [40, 210, 44],
         [220, 195, 48],
       ];
-      for (const [x, y, r] of patches) {
-        const grad = ctx.createRadialGradient(x, y, 2, x, y, r);
-        grad.addColorStop(0, theme.floorAccent);
-        grad.addColorStop(1, 'rgba(232,240,247,0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fill();
+      for (const [x, y, rad] of patches) {
+        const gA = a.createRadialGradient(x, y, 2, x, y, rad);
+        gA.addColorStop(0, theme.floorAccent);
+        gA.addColorStop(1, 'rgba(232,240,247,0)');
+        a.fillStyle = gA;
+        a.beginPath();
+        a.arc(x, y, rad, 0, Math.PI * 2);
+        a.fill();
+
+        const gH = h.createRadialGradient(x, y, 2, x, y, rad);
+        gH.addColorStop(0, 'rgba(215,215,215,0.75)');
+        gH.addColorStop(1, 'rgba(128,128,128,0)');
+        h.fillStyle = gH;
+        h.beginPath();
+        h.arc(x, y, rad, 0, Math.PI * 2);
+        h.fill();
       }
-      // Subtle swept wind lines
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
-      ctx.lineWidth = 2;
+      // Wind-swept snow ripples in both albedo and heightfield
+      a.strokeStyle = 'rgba(255,255,255,0.38)';
+      a.lineWidth = 2;
+      h.strokeStyle = 'rgba(200,200,200,0.48)';
+      h.lineWidth = 3;
       for (let i = 0; i < 6; i++) {
         const y = 26 + i * 38;
-        ctx.beginPath();
-        ctx.moveTo(16 + (i % 3) * 20, y);
-        ctx.quadraticCurveTo(128, y + 7, 232 - (i % 2) * 24, y - 3);
-        ctx.stroke();
+        a.beginPath();
+        a.moveTo(16 + (i % 3) * 20, y);
+        a.quadraticCurveTo(128, y + 7, 232 - (i % 2) * 24, y - 3);
+        a.stroke();
+        h.beginPath();
+        h.moveTo(16 + (i % 3) * 20, y);
+        h.quadraticCurveTo(128, y + 7, 232 - (i % 2) * 24, y - 3);
+        h.stroke();
       }
-      for (let i = 0; i < 320; i++) {
+      // Ice crystal micro-glints in roughness map!
+      for (let i = 0; i < 360; i++) {
         const sx = (i * 97 + 13) % 256;
         const sy = (i * 53 + 29) % 256;
-        ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.72)' : 'rgba(145,175,205,0.22)';
-        ctx.fillRect(sx, sy, 2, 2);
+        a.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.74)' : 'rgba(145,175,205,0.22)';
+        a.fillRect(sx, sy, 2, 2);
+        if (i % 4 === 0) {
+          r.fillStyle = '#383838'; // glistening snow crystal!
+          r.fillRect(sx, sy, 2, 2);
+          h.fillStyle = '#dcdcdc';
+          h.fillRect(sx, sy, 2, 2);
+        }
       }
     } else if (theme.floorKind === 'tile') {
-      // Crisp retro mint ceramic grid tiles
       const step = 64;
+      r.fillStyle = '#484848'; // glossy ceramic tile faces!
+      r.fillRect(0, 0, 256, 256);
       for (let gx = 0; gx < 256; gx += step) {
         for (let gy = 0; gy < 256; gy += step) {
           const alt = ((gx / step) + (gy / step)) % 2 === 0;
-          ctx.fillStyle = alt ? theme.floorBase : theme.floorAccent;
-          ctx.fillRect(gx + 2, gy + 2, step - 4, step - 4);
+          a.fillStyle = alt ? theme.floorBase : theme.floorAccent;
+          a.fillRect(gx + 3, gy + 3, step - 6, step - 6);
+          h.fillStyle = alt ? '#e4e4e4' : '#d2d2d2';
+          h.fillRect(gx + 3, gy + 3, step - 6, step - 6);
         }
       }
-      ctx.strokeStyle = 'rgba(65, 98, 86, 0.25)';
-      ctx.lineWidth = 2;
+      // Deep matte grout lines
+      a.strokeStyle = 'rgba(58, 86, 76, 0.34)';
+      a.lineWidth = 4;
+      h.strokeStyle = '#303030';
+      h.lineWidth = 5;
+      r.strokeStyle = '#efefef';
+      r.lineWidth = 5;
       for (let g = 0; g <= 256; g += step) {
-        ctx.beginPath();
-        ctx.moveTo(g, 0);
-        ctx.lineTo(g, 256);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(0, g);
-        ctx.lineTo(256, g);
-        ctx.stroke();
-      }
-      for (let i = 0; i < 160; i++) {
-        const sx = (i * 89) % 256;
-        const sy = (i * 61) % 256;
-        ctx.fillStyle = i % 5 === 0 ? 'rgba(232,131,111,0.16)' : 'rgba(255,255,255,0.2)';
-        ctx.fillRect(sx, sy, 2, 2);
+        a.beginPath(); a.moveTo(g, 0); a.lineTo(g, 256); a.stroke();
+        a.beginPath(); a.moveTo(0, g); a.lineTo(256, g); a.stroke();
+        h.beginPath(); h.moveTo(g, 0); h.lineTo(g, 256); h.stroke();
+        h.beginPath(); h.moveTo(0, g); h.lineTo(256, g); h.stroke();
+        r.beginPath(); r.moveTo(g, 0); r.lineTo(g, 256); r.stroke();
+        r.beginPath(); r.moveTo(0, g); r.lineTo(256, g); r.stroke();
       }
     } else if (theme.floorKind === 'concrete') {
-      // Slatted brutalist concrete panels with expansion seams
-      ctx.strokeStyle = 'rgba(35, 45, 58, 0.28)';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(0, 0, 128, 128);
-      ctx.strokeRect(128, 0, 128, 128);
-      ctx.strokeRect(0, 128, 128, 128);
-      ctx.strokeRect(128, 128, 128, 128);
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
-      ctx.fillRect(4, 4, 120, 6);
-      ctx.fillRect(132, 132, 120, 6);
-      for (let i = 0; i < 380; i++) {
+      a.strokeStyle = 'rgba(30, 40, 52, 0.38)';
+      a.lineWidth = 4;
+      h.strokeStyle = '#282828';
+      h.lineWidth = 5;
+      r.fillStyle = '#c8c8c8';
+      r.fillRect(0, 0, 256, 256);
+      for (const x of [0, 128]) {
+        for (const y of [0, 128]) {
+          a.strokeRect(x, y, 128, 128);
+          h.strokeRect(x, y, 128, 128);
+          // Formwork tie bolts
+          for (const [bx, by] of [[x + 14, y + 14], [x + 114, y + 14], [x + 14, y + 114], [x + 114, y + 114]]) {
+            a.fillStyle = 'rgba(20, 28, 40, 0.38)';
+            a.beginPath(); a.arc(bx, by, 3, 0, Math.PI * 2); a.fill();
+            h.fillStyle = '#404040';
+            h.beginPath(); h.arc(bx, by, 3.5, 0, Math.PI * 2); h.fill();
+          }
+        }
+      }
+      for (let i = 0; i < 480; i++) {
         const sx = (i * 43 + 7) % 256;
         const sy = (i * 113 + 17) % 256;
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(30,40,55,0.14)' : 'rgba(255,240,225,0.1)';
-        ctx.fillRect(sx, sy, 2, 2);
+        a.fillStyle = i % 2 === 0 ? 'rgba(28,36,48,0.16)' : 'rgba(255,240,225,0.08)';
+        a.fillRect(sx, sy, 2, 2);
+        h.fillStyle = i % 2 === 0 ? '#707070' : '#969696';
+        h.fillRect(sx, sy, 2, 2);
+        if (i % 5 === 0) {
+          r.fillStyle = '#888888'; // damp evening patch
+          r.fillRect(sx, sy, 6, 4);
+        }
       }
     } else if (theme.floorKind === 'cavern') {
-      // Industrial grate + charcoal basalt slate
-      ctx.fillStyle = theme.floorAccent;
-      ctx.fillRect(0, 0, 256, 256);
-      ctx.fillStyle = theme.floorBase;
-      ctx.fillRect(6, 6, 116, 116);
-      ctx.fillRect(134, 6, 116, 116);
-      ctx.fillRect(6, 134, 116, 116);
-      ctx.fillRect(134, 134, 116, 116);
-      ctx.strokeStyle = 'rgba(245, 158, 11, 0.12)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(12, 12, 104, 104);
-      ctx.strokeRect(140, 140, 104, 104);
-      for (let i = 0; i < 240; i++) {
-        ctx.fillStyle = i % 4 === 0 ? 'rgba(130, 165, 210, 0.12)' : 'rgba(10, 12, 18, 0.25)';
-        ctx.fillRect((i * 71) % 256, (i * 37) % 256, 3, 2);
+      // Industrial basalt diamond-plate steel deck
+      a.fillStyle = theme.floorAccent;
+      a.fillRect(0, 0, 256, 256);
+      r.fillStyle = '#6c6c6c';
+      r.fillRect(0, 0, 256, 256);
+      for (const [qx, qy] of [[6, 6], [134, 6], [6, 134], [134, 134]]) {
+        a.fillStyle = theme.floorBase;
+        a.fillRect(qx, qy, 116, 116);
+        h.fillStyle = '#c4c4c4';
+        h.fillRect(qx, qy, 116, 116);
+        a.strokeStyle = 'rgba(245, 158, 11, 0.2)';
+        a.lineWidth = 2;
+        a.strokeRect(qx + 6, qy + 6, 104, 104);
+      }
+      // Subtle diamond tread bumps
+      h.fillStyle = '#ededed';
+      r.fillStyle = '#404040';
+      for (let gx = 16; gx < 256; gx += 16) {
+        for (let gy = 16; gy < 256; gy += 16) {
+          if ((gx + gy) % 32 === 0) {
+            h.fillRect(gx, gy, 6, 2);
+            r.fillRect(gx, gy, 6, 2);
+          } else {
+            h.fillRect(gx, gy, 2, 6);
+            r.fillRect(gx, gy, 2, 6);
+          }
+        }
       }
     } else {
-      // Obsidian monolith plates with subtle inlaid brass/gold hairlines
-      ctx.fillStyle = theme.floorBase;
-      ctx.fillRect(0, 0, 256, 256);
-      ctx.strokeStyle = 'rgba(245, 185, 66, 0.18)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(4, 4, 248, 248);
-      ctx.beginPath();
-      ctx.moveTo(128, 0);
-      ctx.lineTo(128, 256);
-      ctx.moveTo(0, 128);
-      ctx.lineTo(256, 128);
-      ctx.stroke();
-      ctx.fillStyle = theme.floorAccent;
-      ctx.fillRect(20, 20, 88, 88);
-      ctx.fillRect(148, 148, 88, 88);
-      for (let i = 0; i < 200; i++) {
-        ctx.fillStyle = i % 7 === 0 ? 'rgba(245, 185, 66, 0.1)' : 'rgba(255,255,255,0.04)';
-        ctx.fillRect((i * 67) % 256, (i * 107) % 256, 2, 2);
-      }
+      // Obsidian monolith plates with inlaid brushed gold conductors
+      a.fillStyle = theme.floorBase;
+      a.fillRect(0, 0, 256, 256);
+      r.fillStyle = '#4a4a4a';
+      r.fillRect(0, 0, 256, 256);
+      h.fillStyle = '#d4d4d4';
+      h.fillRect(6, 6, 244, 244);
+      a.fillStyle = theme.floorAccent;
+      a.fillRect(20, 20, 88, 88);
+      a.fillRect(148, 148, 88, 88);
+      a.strokeStyle = 'rgba(245, 185, 66, 0.42)';
+      a.lineWidth = 3;
+      a.strokeRect(4, 4, 248, 248);
+      a.beginPath();
+      a.moveTo(128, 0); a.lineTo(128, 256);
+      a.moveTo(0, 128); a.lineTo(256, 128);
+      a.stroke();
+      // Gleaming inlaid brass grooves
+      h.strokeStyle = '#454545';
+      h.lineWidth = 4;
+      h.strokeRect(4, 4, 248, 248);
+      r.strokeStyle = '#1c1c1c';
+      r.lineWidth = 4;
+      r.strokeRect(4, 4, 248, 248);
     }
 
-    return this.track(finalizeTexture(canvas, repeatX, repeatY));
+    const normalCanvas = buildNormalFromHeight(heightC, theme.floorKind === 'snow' ? 1.8 : 2.6);
+    return {
+      map: this.track(finalizeTexture(albedoC, repeatX, repeatY, THREE.SRGBColorSpace)),
+      normalMap: this.track(finalizeTexture(normalCanvas, repeatX, repeatY, THREE.NoColorSpace)),
+      roughnessMap: this.track(finalizeTexture(roughC, repeatX, repeatY, THREE.NoColorSpace)),
+    };
   }
 
-  createWoodTexture(baseColor = '#be926a'): THREE.CanvasTexture {
+  createFloorTexture(theme: SectorTheme, repeatX = 4, repeatY = 3): THREE.CanvasTexture {
+    return this.createPbrFloorMaps(theme, repeatX, repeatY).map;
+  }
+
+  createWoodPbrMaps(baseColor = '#be926a'): { map: THREE.CanvasTexture; normalMap: THREE.CanvasTexture } {
     const [canvas, ctx] = makeCanvas(128);
+    const [hc, h] = makeCanvas(128);
     ctx.fillStyle = baseColor;
     ctx.fillRect(0, 0, 128, 128);
+    h.fillStyle = '#c8c8c8';
+    h.fillRect(0, 0, 128, 128);
     for (let y = 0; y < 128; y += 8) {
-      ctx.fillStyle = y % 16 === 0 ? 'rgba(65,35,15,0.12)' : 'rgba(255,235,210,0.08)';
+      ctx.fillStyle = y % 16 === 0 ? 'rgba(65,35,15,0.14)' : 'rgba(255,235,210,0.09)';
       ctx.fillRect(0, y, 128, 3);
+      h.fillStyle = y % 16 === 0 ? '#989898' : '#e0e0e0';
+      h.fillRect(0, y, 128, 2);
     }
-    ctx.strokeStyle = 'rgba(55,30,14,0.22)';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(55,30,14,0.34)';
+    ctx.lineWidth = 2;
+    h.strokeStyle = '#303030';
+    h.lineWidth = 3;
     for (let y = 0; y < 128; y += 32) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(128, y);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(128, y); ctx.stroke();
+      h.beginPath(); h.moveTo(0, y); h.lineTo(128, y); h.stroke();
     }
-    return this.track(finalizeTexture(canvas, 1, 1));
+    const normalCanvas = buildNormalFromHeight(hc, 2.2);
+    return {
+      map: this.track(finalizeTexture(canvas, 1, 1, THREE.SRGBColorSpace)),
+      normalMap: this.track(finalizeTexture(normalCanvas, 1, 1, THREE.NoColorSpace)),
+    };
   }
 
   createHazardStripeTexture(primary = '#f59e0b', dark = '#242936'): THREE.CanvasTexture {
@@ -202,57 +334,48 @@ export class TextureFactory {
     return this.track(finalizeTexture(canvas, 2, 1));
   }
 
-  createBrushedMetalTexture(base = '#c2cdd8'): THREE.CanvasTexture {
+  createBrushedMetalMaps(base = '#c2cdd8'): { map: THREE.CanvasTexture; normalMap: THREE.CanvasTexture } {
     const [canvas, ctx] = makeCanvas(128);
+    const [hc, h] = makeCanvas(128);
     ctx.fillStyle = base;
     ctx.fillRect(0, 0, 128, 128);
+    h.fillStyle = '#a0a0a0';
+    h.fillRect(0, 0, 128, 128);
     for (let y = 0; y < 128; y += 2) {
-      const alpha = 0.03 + ((y * 19) % 7) * 0.012;
+      const alpha = 0.03 + ((y * 19) % 7) * 0.015;
       ctx.fillStyle = y % 4 === 0 ? `rgba(255,255,255,${alpha})` : `rgba(20,30,45,${alpha})`;
       ctx.fillRect(0, y, 128, 1);
+      h.fillStyle = y % 4 === 0 ? '#cfcfcf' : '#7a7a7a';
+      h.fillRect(0, y, 128, 1);
     }
-    return this.track(finalizeTexture(canvas, 1, 1));
+    const normalCanvas = buildNormalFromHeight(hc, 1.4);
+    return {
+      map: this.track(finalizeTexture(canvas, 1, 1, THREE.SRGBColorSpace)),
+      normalMap: this.track(finalizeTexture(normalCanvas, 1, 1, THREE.NoColorSpace)),
+    };
   }
 
   createSoftShadowTexture(): THREE.CanvasTexture {
     const [canvas, ctx] = makeCanvas(128);
     const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 60);
-    grad.addColorStop(0, 'rgba(12, 18, 28, 0.55)');
-    grad.addColorStop(0.6, 'rgba(12, 18, 28, 0.22)');
+    grad.addColorStop(0, 'rgba(12, 18, 28, 0.62)');
+    grad.addColorStop(0.55, 'rgba(12, 18, 28, 0.25)');
     grad.addColorStop(1, 'rgba(12, 18, 28, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 128, 128);
     return this.track(finalizeTexture(canvas, 1, 1));
   }
 
-  createGlowTexture(colorHex = '#ffffff'): THREE.CanvasTexture {
-    const [canvas, ctx] = makeCanvas(128);
-    const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 60);
-    grad.addColorStop(0, colorHex);
-    grad.addColorStop(0.45, 'rgba(255,255,255,0.45)');
+  createBokehParticleTexture(): THREE.CanvasTexture {
+    const [canvas, ctx] = makeCanvas(64);
+    const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.45, 'rgba(255,255,255,0.68)');
     grad.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 128, 128);
-    return this.track(finalizeTexture(canvas, 1, 1));
-  }
-
-  createMagmaTexture(colorA = '#2e1612', colorB = '#ea580c'): THREE.CanvasTexture {
-    const [canvas, ctx] = makeCanvas(256);
-    ctx.fillStyle = colorA;
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 14; i++) {
-      const x = (i * 59 + 17) % 256;
-      const y = (i * 97 + 11) % 256;
-      const r = 20 + (i % 4) * 16;
-      const grad = ctx.createRadialGradient(x, y, 2, x, y, r);
-      grad.addColorStop(0, '#fbbf24');
-      grad.addColorStop(0.45, colorB);
-      grad.addColorStop(1, 'rgba(46,22,18,0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    return this.track(finalizeTexture(canvas, 3, 3));
+    ctx.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.needsUpdate = true;
+    return this.track(tex);
   }
 }
