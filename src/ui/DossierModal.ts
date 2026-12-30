@@ -184,8 +184,15 @@ export class DossierModal {
         `</div>`;
     } else if (this.tab === 'history') {
       const hist = data.runHistory ?? [];
+      const launcher = `
+        <div class="dos-seed-bar">
+          <input type="text" id="dos-seed-inp" maxlength="6" placeholder="ENTER 6-CHAR SEED" spellcheck="false" autocomplete="off" />
+          <button type="button" class="pill-btn selected" id="dos-seed-go">LAUNCH</button>
+        </div>
+      `;
       bodyHtml =
-        hist.length === 0
+        launcher +
+        (hist.length === 0
           ? `<div class="dos-log locked"><p class="dos-p">No recorded deployments yet. Finish a run to archive seeds and replay them anytime.</p></div>`
           : `<div class="dos-list">` +
             hist
@@ -203,7 +210,7 @@ export class DossierModal {
                 `;
               })
               .join('') +
-            `</div>`;
+            `</div>`);
     } else if (this.tab === 'intel') {
       bodyHtml = `<div class="dos-list">` +
         ENEMY_BESTIARY.map(
@@ -275,6 +282,20 @@ export class DossierModal {
         this.cb.onSelectLead?.(id);
         this.render({ ...data, leadSweeper: id });
       });
+    });
+    const seedInp = this.panel.querySelector<HTMLInputElement>('#dos-seed-inp');
+    const launchSeed = () => {
+      const raw = (seedInp?.value ?? '').toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 6);
+      if (!raw) return;
+      this.hide();
+      this.cb.onReplaySeed?.(raw, 'STANDARD');
+    };
+    this.panel.querySelector('#dos-seed-go')?.addEventListener('click', launchSeed);
+    seedInp?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        launchSeed();
+      }
     });
     this.panel.querySelectorAll<HTMLButtonElement>('[data-replay-seed]').forEach((btn) => {
       btn.addEventListener('click', () => {

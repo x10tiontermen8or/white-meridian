@@ -1453,6 +1453,26 @@ body {
 .dossier-modal {
   width: min(640px, 94vw);
 }
+.dos-seed-bar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.dos-seed-bar input {
+  flex: 1;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(15, 23, 42, 0.18);
+  background: rgba(255, 255, 255, 0.85);
+  color: #0f172a;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
 .dos-save-row {
   display: flex;
   align-items: center;

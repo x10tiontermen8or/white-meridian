@@ -390,14 +390,14 @@ export class MeshFactory {
         group.add(caus);
       }
 
-      // Sector 5 animated GLSL molten geothermal sea beneath floating obsidian monolith!
-      if (theme.subVoidGlow && theme.index === 4) {
+      // Sector 5 animated GLSL molten geothermal sea rendered ONCE across entire sector (zero Z-fighting!)
+      if (theme.subVoidGlow && theme.index === 4 && room.kind === 'boss') {
         const magmaMat = this.m(createMoltenMagmaMaterial());
         shaderMaterials.push(magmaMat);
-        const magmaGeo = this.g(new THREE.PlaneGeometry(room.width + 44, room.depth + 44));
+        const magmaGeo = this.g(new THREE.PlaneGeometry(132, 168));
         magmaGeo.rotateX(-Math.PI / 2);
         const magma = new THREE.Mesh(magmaGeo, magmaMat);
-        magma.position.set(room.centerX, -4.6, room.centerZ);
+        magma.position.set(room.centerX, -4.6, room.centerZ + 32);
         group.add(magma);
       }
     }

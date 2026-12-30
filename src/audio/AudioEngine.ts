@@ -32,6 +32,7 @@ export class AudioEngine {
   private musicVol = 0.72;
   private sfxVol = 0.9;
   private heartbeatTimer = 0;
+  private slowClockTimer = 0;
   private pendingTheme: SectorTheme | null = null;
   private currentSectorIndex = 0;
 
@@ -253,6 +254,33 @@ export class AudioEngine {
     } else {
       this.heartbeatTimer = 0;
     }
+
+    // Subtle muffled mechanical escapement tick during Kinematic Static freeze (worldTimeScale < 0.14)
+    if (isPlaying && worldTimeScale < 0.14) {
+      this.slowClockTimer += realDt;
+      if (this.slowClockTimer >= 1.15) {
+        this.slowClockTimer = 0;
+        this.playSlowClockTick();
+      }
+    } else {
+      this.slowClockTimer = 0;
+    }
+  }
+
+  private playSlowClockTick(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1180, now);
+    osc.frequency.exponentialRampToValueAtTime(340, now + 0.025);
+    g.gain.setValueAtTime(0.022, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.036);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.042);
   }
 
   private playHeartbeat(stacks: number): void {

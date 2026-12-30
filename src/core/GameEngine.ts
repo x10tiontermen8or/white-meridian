@@ -689,6 +689,8 @@ export class GameEngine {
   };
 
   private handleMuteHotkey = (e: KeyboardEvent): void => {
+    const tgt = e.target as HTMLElement | null;
+    if (tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA')) return;
     if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.code === 'KeyM' && this.persistence.state.coopMode !== '2P_COOP') {
       this.toggleMute();

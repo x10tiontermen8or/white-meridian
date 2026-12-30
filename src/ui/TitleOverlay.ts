@@ -28,6 +28,8 @@ export class TitleOverlay {
   private loadoutOpen = false;
   private previewSector = 0;
   private handleKey = (e: KeyboardEvent): void => {
+    const tgt = e.target as HTMLElement | null;
+    if (tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA')) return;
     if (this.root.classList.contains('hidden')) return;
     if (this.loadoutOpen) {
       if (e.key === 'Escape') {
