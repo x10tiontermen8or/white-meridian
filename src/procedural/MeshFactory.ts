@@ -692,7 +692,23 @@ export class MeshFactory {
       const scrGeo = this.g(new THREE.PlaneGeometry(0.36, 0.28));
       const scr = new THREE.Mesh(scrGeo, scrMat);
       scr.position.set(-0.25, obs.h * 0.85 + 0.24, 0.24);
-      g.add(scr);
+      // Tiny mechanical keyboard strip + potted birch succulent!
+      const kb = new THREE.Mesh(
+        this.g(new THREE.BoxGeometry(0.46, 0.04, 0.18)),
+        this.m(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 }))
+      );
+      kb.position.set(-0.25, obs.h * 0.85 + 0.02, 0.34);
+      const pot = new THREE.Mesh(
+        this.g(new THREE.CylinderGeometry(0.11, 0.08, 0.16, 7)),
+        this.m(new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.65 }))
+      );
+      pot.position.set(obs.w * 0.3, obs.h * 0.85 + 0.08, -0.14);
+      const leaf = new THREE.Mesh(
+        this.g(new THREE.DodecahedronGeometry(0.12, 0)),
+        this.m(new THREE.MeshStandardMaterial({ color: 0x34d399, roughness: 0.6 }))
+      );
+      leaf.position.set(obs.w * 0.3, obs.h * 0.85 + 0.22, -0.14);
+      g.add(scr, kb, pot, leaf);
       // Soft ambient CRT bounce glow pool onto birch desk surface
       const crtGlowGeo = this.g(new THREE.CircleGeometry(0.48, 12));
       crtGlowGeo.rotateX(-Math.PI / 2);
@@ -714,11 +730,19 @@ export class MeshFactory {
       trim.position.y = obs.h - 0.12;
       g.add(trim);
     } else if (obs.kind === 'pillar') {
+      const footMat = this.m(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.62, metalness: 0.35 }));
+      const foot = new THREE.Mesh(this.g(makeChamferedBoxGeometry(obs.w + 0.24, 0.22, obs.d + 0.24, 0.04, 0.1)), footMat);
+      foot.receiveShadow = true;
+      g.add(foot);
       const geo = this.g(makeChamferedBoxGeometry(obs.w, obs.h, obs.d, 0.09, 0.12));
       const mesh = new THREE.Mesh(geo, coverMat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       g.add(mesh);
+      const cap = new THREE.Mesh(this.g(makeChamferedBoxGeometry(obs.w + 0.18, 0.16, obs.d + 0.18, 0.03, 0.08)), footMat);
+      cap.position.y = obs.h - 0.12;
+      cap.castShadow = true;
+      g.add(cap);
       const bandGeo = this.g(new THREE.BoxGeometry(obs.w + 0.06, 0.16, obs.d + 0.06));
       const band = new THREE.Mesh(bandGeo, theme.index >= 4 ? accentMat : hazardMat);
       band.position.y = obs.h * 0.65;
@@ -734,6 +758,18 @@ export class MeshFactory {
       const stripe = new THREE.Mesh(stripeGeo, accentMat);
       stripe.position.y = obs.h - 0.22;
       g.add(stripe);
+
+      if (obs.kind === 'crate') {
+        // Steel tension cross-straps + corner reinforcement brackets!
+        const strapMat = this.m(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.7 }));
+        const sA = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.1, obs.h + 0.02, obs.d + 0.05)), strapMat);
+        sA.position.y = obs.h * 0.5;
+        const sB = new THREE.Mesh(this.g(new THREE.BoxGeometry(obs.w + 0.05, obs.h + 0.02, 0.1)), strapMat);
+        sB.position.y = obs.h * 0.5;
+        const latch = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.22, 0.14, obs.d + 0.08)), strapMat);
+        latch.position.y = obs.h * 0.56;
+        g.add(sA, sB, latch);
+      }
     }
 
     return g;
@@ -811,7 +847,19 @@ export class MeshFactory {
     b1.position.y = 0.82;
     const b2 = new THREE.Mesh(bandGeo, bandMat);
     b2.position.y = 0.32;
-    g.add(b1, b2);
+    // Recessed steel top lip rim + pressure cap indicator dot!
+    const rim = new THREE.Mesh(
+      this.g(new THREE.TorusGeometry(barrel.radius * 0.78, 0.048, 6, 16)),
+      this.m(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.7 }))
+    );
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 1.13;
+    const capDot = new THREE.Mesh(
+      this.g(new THREE.CylinderGeometry(0.09, 0.09, 0.06, 8)),
+      this.m(new THREE.MeshBasicMaterial({ color: barrel.kind === 'cryo' ? 0xbae6fd : 0xfde047 }))
+    );
+    capDot.position.set(barrel.radius * 0.28, 1.14, 0);
+    g.add(b1, b2, rim, capDot);
 
     return g;
   }
@@ -900,6 +948,11 @@ export class MeshFactory {
         })
       );
       const snowMat = this.m(new THREE.MeshStandardMaterial({ color: 0xf4f8fc, roughness: 0.9 }));
+      if (theme.index === 0) {
+        const drift = new THREE.Mesh(this.g(new THREE.CylinderGeometry(0.95, 1.28, 0.14, 9)), snowMat);
+        drift.position.y = 0.07;
+        g.add(drift);
+      }
       for (let i = 0; i < 3; i++) {
         const coneGeo = this.g(new THREE.ConeGeometry(1.15 - i * 0.26, 1.35 - i * 0.15, 7));
         const cone = new THREE.Mesh(coneGeo, leafMat);
@@ -928,6 +981,13 @@ export class MeshFactory {
       const dish = new THREE.Mesh(dishGeo, baseMat);
       dish.rotation.x = Math.PI * 0.34;
       dish.castShadow = true;
+      const dishRim = new THREE.Mesh(
+        this.g(new THREE.TorusGeometry(1.21, 0.06, 6, 20)),
+        this.m(new THREE.MeshStandardMaterial({ color: theme.propAccent, roughness: 0.45, metalness: 0.4 }))
+      );
+      dishRim.rotation.x = Math.PI / 2;
+      dishRim.position.y = 0.22;
+      dish.add(dishRim);
       pivot.add(dish);
       const spikeGeo = this.g(new THREE.CylinderGeometry(0.05, 0.05, 0.85, 6));
       const spikeMat = this.m(new THREE.MeshStandardMaterial({ color: theme.propAccent }));
@@ -984,7 +1044,9 @@ export class MeshFactory {
       const p = new THREE.Mesh(pGeo, pMat);
       p.position.y = 0.14;
       p.castShadow = true;
-      g.add(p);
+      const crownCap = new THREE.Mesh(this.g(new THREE.BoxGeometry(1.16, 0.24, 1.16)), pMat);
+      crownCap.position.y = 3.74;
+      g.add(p, crownCap);
       const glowGeo = this.g(new THREE.BoxGeometry(0.18, 2.2, 1.0));
       const glowMat = this.m(new THREE.MeshBasicMaterial({ color: theme.propAccent }));
       const gl = new THREE.Mesh(glowGeo, glowMat);
@@ -1316,7 +1378,7 @@ export class MeshFactory {
           void main() {
             if (uOpacity <= 0.005) discard;
             float along = clamp(vUv.y, 0.0, 1.0);
-            float distFade = pow(1.0 - along, 1.65) * smoothstep(0.0, 0.08, along);
+            float distFade = pow(1.0 - along, 1.72) * smoothstep(0.0, 0.16, along);
             float edgeFade = pow(abs(dot(normalize(vNormalV), normalize(vViewDir))), 1.85);
             float alpha = distFade * edgeFade * uOpacity;
             gl_FragColor = vec4(uColor, alpha);

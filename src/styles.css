@@ -429,8 +429,9 @@ body {
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.08em;
-  backdrop-filter: blur(6px);
+  backdrop-filter: blur(10px) saturate(1.2);
   border: 1px solid rgba(22, 33, 47, 0.1);
+  box-shadow: 0 4px 14px rgba(15, 28, 46, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
 .hud-top.dark-theme .hud-sector,
@@ -439,7 +440,8 @@ body {
 .hud-top.dark-theme .icon-btn {
   background: var(--glass-dark);
   color: var(--ink-light);
-  border-color: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.13);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
 .hud-vital-strip {
@@ -449,14 +451,16 @@ body {
   padding: 6px 10px;
   border-radius: 9px;
   background: var(--glass-light);
-  backdrop-filter: blur(6px);
+  backdrop-filter: blur(10px) saturate(1.2);
   border: 1px solid rgba(22, 33, 47, 0.1);
+  box-shadow: 0 4px 14px rgba(15, 28, 46, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.72);
   min-width: 112px;
 }
 
 .hud-top.dark-theme .hud-vital-strip {
   background: var(--glass-dark);
-  border-color: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.13);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
 .vital-row {
@@ -558,11 +562,12 @@ body {
   left: 50%;
   transform: translateX(-50%);
   width: min(520px, 84vw);
-  padding: 8px 16px 7px;
-  border-radius: 10px;
-  background: rgba(12, 18, 28, 0.56);
-  backdrop-filter: blur(5px);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 9px 18px 8px;
+  border-radius: 12px;
+  background: rgba(12, 18, 28, 0.66);
+  backdrop-filter: blur(12px) saturate(1.25);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.14);
   text-align: center;
 }
 
