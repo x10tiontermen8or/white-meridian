@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "lib": ["ES2022", "DOM"],
+    "types": ["node"],
+    "outDir": ".test-dist",
+    "rootDir": ".",
+    "skipLibCheck": true,
+    "strict": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true
+  },
+  "include": [
+    "src/core/Prng.ts",
+    "src/core/StateMachine.ts",
+    "src/core/types.ts",
+    "src/procedural/SectorGenerator.ts",
+    "src/gameplay/Combat.ts",
+    "src/gameplay/Upgrades.ts",
+    "src/gameplay/Unlocks.ts",
+    "src/gameplay/Persistence.ts",
+    "src/gameplay/Entities.ts",
+    "tests/**/*.ts"
+  ]
+}

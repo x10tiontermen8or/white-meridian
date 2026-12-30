@@ -1,0 +1,1383 @@
+import * as THREE from 'three';
+import type {
+  BarrelDef,
+  BossId,
+  DoorDef,
+  EnemyArchetype,
+  ObstacleBox,
+  PropDef,
+  RoomDef,
+  ThermalVentDef,
+} from '../core/types';
+import type { SectorTheme } from './SectorThemes';
+import { TextureFactory } from './TextureFactory';
+
+function createRoundedRectShape(w: number, d: number, r: number): THREE.Shape {
+  const hw = w * 0.5;
+  const hd = d * 0.5;
+  const rad = Math.min(r, hw * 0.45, hd * 0.45);
+  const s = new THREE.Shape();
+  s.moveTo(-hw + rad, -hd);
+  s.lineTo(hw - rad, -hd);
+  s.quadraticCurveTo(hw, -hd, hw, -hd + rad);
+  s.lineTo(hw, hd - rad);
+  s.quadraticCurveTo(hw, hd, hw - rad, hd);
+  s.lineTo(-hw + rad, hd);
+  s.quadraticCurveTo(-hw, hd, -hw, hd - rad);
+  s.lineTo(-hw, -hd + rad);
+  s.quadraticCurveTo(-hw, -hd, -hw + rad, -hd);
+  return s;
+}
+
+export function makeChamferedBoxGeometry(
+  w: number,
+  h: number,
+  d: number,
+  bevel = 0.08,
+  cornerRadius = 0.12
+): THREE.ExtrudeGeometry {
+  const b = Math.min(bevel, h * 0.25, Math.min(w, d) * 0.18);
+  const innerW = Math.max(0.05, w - b * 2);
+  const innerD = Math.max(0.05, d - b * 2);
+  const shape = createRoundedRectShape(innerW, innerD, cornerRadius);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.05, h - b * 2),
+    bevelEnabled: true,
+    bevelSegments: 2,
+    steps: 1,
+    bevelSize: b,
+    bevelThickness: b,
+  });
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, b, 0);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+export interface PlayerRig {
+  root: THREE.Group;
+  body: THREE.Group;
+  vanePivot: THREE.Group;
+  vaneBladeMat: THREE.MeshStandardMaterial;
+  vaneBevelMat: THREE.MeshStandardMaterial;
+  shieldArcMesh: THREE.Mesh;
+  shieldArcMat: THREE.MeshBasicMaterial;
+  shieldRimMat: THREE.MeshBasicMaterial;
+  slashMesh: THREE.Mesh;
+  slashMat: THREE.MeshBasicMaterial;
+  hpArcMesh: THREE.Mesh;
+  hpArcMat: THREE.MeshBasicMaterial;
+  bleedRingMesh: THREE.Mesh;
+  bleedRingMat: THREE.MeshBasicMaterial;
+  dashPips: THREE.Mesh[];
+  reviveRing: THREE.Mesh;
+  coatMat: THREE.MeshStandardMaterial;
+  headMat: THREE.MeshStandardMaterial;
+}
+
+export interface BotRig {
+  root: THREE.Group;
+  cube: THREE.Group;
+  lensMat: THREE.MeshBasicMaterial;
+  pingRing: THREE.Mesh;
+}
+
+export interface EnemyRig {
+  root: THREE.Group;
+  body: THREE.Group;
+  telegraphLine: THREE.Mesh;
+  telegraphMat: THREE.MeshBasicMaterial;
+  shieldMesh?: THREE.Mesh;
+  paintReticle: THREE.Mesh;
+  primaryMat: THREE.MeshStandardMaterial;
+  hpBarFill: THREE.Mesh;
+  hpBarGroup: THREE.Group;
+}
+
+export interface BossRig {
+  root: THREE.Group;
+  body: THREE.Group;
+  turret?: THREE.Group;
+  coreMat: THREE.MeshStandardMaterial;
+  primaryMat: THREE.MeshStandardMaterial;
+  telegraphCone: THREE.Mesh;
+  telegraphMat: THREE.MeshBasicMaterial;
+  partnerGroup?: THREE.Group;
+  partnerLine?: THREE.Mesh;
+  partnerLineMat?: THREE.MeshBasicMaterial;
+  partnerMat?: THREE.MeshStandardMaterial;
+}
+
+export class MeshFactory {
+  private texFactory: TextureFactory;
+  private shadowTex: THREE.CanvasTexture;
+  private geometries: THREE.BufferGeometry[] = [];
+  private materials: THREE.Material[] = [];
+
+  constructor(texFactory: TextureFactory) {
+    this.texFactory = texFactory;
+    this.shadowTex = texFactory.createSoftShadowTexture();
+  }
+
+  private g<T extends THREE.BufferGeometry>(geo: T): T {
+    this.geometries.push(geo);
+    return geo;
+  }
+
+  private m<T extends THREE.Material>(mat: T): T {
+    this.materials.push(mat);
+    return mat;
+  }
+
+  dispose(): void {
+    for (const geo of this.geometries) geo.dispose();
+    for (const mat of this.materials) mat.dispose();
+    this.geometries.length = 0;
+    this.materials.length = 0;
+  }
+
+  createContactShadow(radius: number, opacity = 0.48): THREE.Mesh {
+    const geo = this.g(new THREE.PlaneGeometry(radius * 2.5, radius * 2.5));
+    geo.rotateX(-Math.PI / 2);
+    const mat = this.m(
+      new THREE.MeshBasicMaterial({
+        map: this.shadowTex,
+        transparent: true,
+        opacity,
+        depthWrite: false,
+      })
+    );
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.y = 0.025;
+    return mesh;
+  }
+
+  buildRoomMesh(room: RoomDef, theme: SectorTheme): {
+    group: THREE.Group;
+    obstacleMeshes: Map<string, THREE.Object3D>;
+    ventMeshes: Map<string, { glow: THREE.Mesh; mat: THREE.MeshBasicMaterial; fill: THREE.Mesh }>;
+    barrelMeshes: Map<string, THREE.Group>;
+    radarDishes: THREE.Object3D[];
+  } {
+    const group = new THREE.Group();
+    const obstacleMeshes = new Map<string, THREE.Object3D>();
+    const ventMeshes = new Map<
+      string,
+      { glow: THREE.Mesh; mat: THREE.MeshBasicMaterial; fill: THREE.Mesh }
+    >();
+    const barrelMeshes = new Map<string, THREE.Group>();
+    const radarDishes: THREE.Object3D[] = [];
+
+    const floorTex = this.texFactory.createFloorTexture(
+      theme,
+      Math.max(2, Math.round(room.width / 5.5)),
+      Math.max(2, Math.round(room.depth / 5.5))
+    );
+    const floorMat = this.m(
+      new THREE.MeshStandardMaterial({
+        map: floorTex,
+        roughness: theme.floorKind === 'tile' ? 0.65 : 0.88,
+        metalness: theme.floorKind === 'obsidian' ? 0.25 : 0.04,
+      })
+    );
+    const plinthMat = this.m(
+      new THREE.MeshStandardMaterial({
+        color: theme.plinthColor,
+        roughness: 0.9,
+        metalness: 0.1,
+      })
+    );
+
+    const wallMat = this.m(
+      new THREE.MeshStandardMaterial({ color: theme.wallColor, roughness: 0.86, metalness: 0.08 })
+    );
+    const wallCapMat = this.m(
+      new THREE.MeshStandardMaterial({ color: theme.wallCapColor, roughness: 0.82, metalness: 0.04 })
+    );
+
+    if (room.shape === 'circle' && room.radius) {
+      // Circular diorama bore-shaft pit floating over glowing void!
+      const coreR = room.radius - 2.2;
+      const floorGeo = this.g(new THREE.CylinderGeometry(coreR, coreR * 0.94, 1.4, 36));
+      const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+      floorMesh.position.set(room.centerX, -0.7, room.centerZ);
+      floorMesh.receiveShadow = true;
+      group.add(floorMesh);
+
+      const trimGeo = this.g(new THREE.TorusGeometry(coreR + 0.1, 0.22, 8, 48));
+      trimGeo.rotateX(Math.PI / 2);
+      const trimMat = this.m(
+        new THREE.MeshStandardMaterial({
+          color: theme.coverAccent,
+          roughness: 0.55,
+          metalness: 0.3,
+        })
+      );
+      const trim = new THREE.Mesh(trimGeo, trimMat);
+      trim.position.set(room.centerX, 0.04, room.centerZ);
+      group.add(trim);
+
+      // Deep bore-shaft glowing abyss ring beneath the pit
+      const abyssGeo = this.g(new THREE.CylinderGeometry(room.radius + 5.5, room.radius + 2.5, 0.6, 36));
+      const abyssMat = this.m(
+        new THREE.MeshBasicMaterial({
+          color: theme.subVoidGlow ?? 0x1a2847,
+          transparent: true,
+          opacity: 0.72,
+        })
+      );
+      const abyss = new THREE.Mesh(abyssGeo, abyssMat);
+      abyss.position.set(room.centerX, -5.8, room.centerZ);
+      group.add(abyss);
+    } else {
+      const slabGeo = this.g(makeChamferedBoxGeometry(room.width + 2.4, 1.5, room.depth + 2.4, 0.12, 0.25));
+      const slab = new THREE.Mesh(slabGeo, plinthMat);
+      slab.position.set(room.centerX, -1.52, room.centerZ);
+      slab.receiveShadow = true;
+      group.add(slab);
+
+      const floorGeo = this.g(new THREE.BoxGeometry(room.width + 0.6, 0.12, room.depth + 0.6));
+      const floor = new THREE.Mesh(floorGeo, floorMat);
+      floor.position.set(room.centerX, -0.06, room.centerZ);
+      floor.receiveShadow = true;
+      group.add(floor);
+
+      // Make the doorway corridor seamlessly bridged with a full solid foundation deck
+      if (room.index > 0) {
+        const deckW = room.width + 2.4;
+        const bridgeGeo = this.g(makeChamferedBoxGeometry(deckW, 1.5, 4.9, 0.1, 0.14));
+        const bridge = new THREE.Mesh(bridgeGeo, plinthMat);
+        bridge.position.set(room.centerX, -1.53, room.centerZ + room.depth * 0.5 + 2.2);
+        bridge.receiveShadow = true;
+        group.add(bridge);
+
+        const corTopGeo = this.g(new THREE.BoxGeometry(6.8, 0.14, 5.2));
+        const corTop = new THREE.Mesh(corTopGeo, floorMat);
+        corTop.position.set(room.centerX, -0.06, room.centerZ + room.depth * 0.5 + 2.2);
+        corTop.receiveShadow = true;
+        group.add(corTop);
+
+        // Solid sloped bulkhead buttress shelf filling corridor flanks seamlessly
+        const flankW = (deckW - 7.6) * 0.5;
+        if (flankW > 0.5) {
+          const flankGeo = this.g(makeChamferedBoxGeometry(flankW, 1.35, 4.9, 0.08, 0.1));
+          const fL = new THREE.Mesh(flankGeo, wallMat);
+          fL.position.set(room.centerX - 3.8 - flankW * 0.5, 0, room.centerZ + room.depth * 0.5 + 2.2);
+          fL.castShadow = true;
+          fL.receiveShadow = true;
+          const fR = new THREE.Mesh(flankGeo, wallMat);
+          fR.position.set(room.centerX + 3.8 + flankW * 0.5, 0, room.centerZ + room.depth * 0.5 + 2.2);
+          fR.castShadow = true;
+          fR.receiveShadow = true;
+          group.add(fL, fR);
+
+          const capFlankGeo = this.g(new THREE.BoxGeometry(flankW + 0.12, 0.14, 5.0));
+          const cL = new THREE.Mesh(capFlankGeo, wallCapMat);
+          cL.position.set(room.centerX - 3.8 - flankW * 0.5, 1.36, room.centerZ + room.depth * 0.5 + 2.2);
+          cL.receiveShadow = true;
+          const cR = new THREE.Mesh(capFlankGeo, wallCapMat);
+          cR.position.set(room.centerX + 3.8 + flankW * 0.5, 1.36, room.centerZ + room.depth * 0.5 + 2.2);
+          cR.receiveShadow = true;
+          group.add(cL, cR);
+        }
+      }
+
+      // Sector 5 glowing geothermal magma fissures floating beneath the monolith
+      if (theme.subVoidGlow && theme.index === 4) {
+        const magmaTex = this.texFactory.createMagmaTexture('#2a120d', '#ea580c');
+        const magmaGeo = this.g(new THREE.PlaneGeometry(room.width + 28, room.depth + 28));
+        magmaGeo.rotateX(-Math.PI / 2);
+        const magmaMat = this.m(
+          new THREE.MeshBasicMaterial({ map: magmaTex, transparent: true, opacity: 0.85 })
+        );
+        const magma = new THREE.Mesh(magmaGeo, magmaMat);
+        magma.position.set(room.centerX, -4.6, room.centerZ);
+        group.add(magma);
+      }
+    }
+
+    // Obstacles & tactical architecture
+    const woodTex = this.texFactory.createWoodTexture('#c79c73');
+    const hazardTex = this.texFactory.createHazardStripeTexture(
+      theme.index >= 3 ? '#f59e0b' : '#ea6a34',
+      '#242a38'
+    );
+    const coverMat = this.m(
+      new THREE.MeshStandardMaterial({ color: theme.coverColor, roughness: 0.78, metalness: 0.1 })
+    );
+    const woodMat = this.m(
+      new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.82, metalness: 0.02 })
+    );
+    const accentMat = this.m(
+      new THREE.MeshStandardMaterial({ color: theme.coverAccent, roughness: 0.55, metalness: 0.25 })
+    );
+    const hazardMat = this.m(
+      new THREE.MeshStandardMaterial({ map: hazardTex, roughness: 0.65, metalness: 0.15 })
+    );
+
+    for (const obs of room.obstacles) {
+      const obj = this.buildObstacleMesh(
+        obs,
+        theme,
+        wallMat,
+        wallCapMat,
+        coverMat,
+        woodMat,
+        accentMat,
+        hazardMat,
+        radarDishes
+      );
+      if (obs.dynamicY !== undefined) {
+        obj.position.y = obs.dynamicY;
+      }
+      group.add(obj);
+      obstacleMeshes.set(obs.id, obj);
+    }
+
+    // Thermal Stabilizer Vents
+    for (const vent of room.vents) {
+      const vObj = this.buildThermalVentMesh(vent, theme);
+      group.add(vObj.group);
+      ventMeshes.set(vent.id, { glow: vObj.glow, mat: vObj.glowMat, fill: vObj.fill });
+    }
+
+    // Explosive Barrels
+    for (const barrel of room.barrels) {
+      const bObj = this.buildBarrelMesh(barrel);
+      group.add(bObj);
+      barrelMeshes.set(barrel.id, bObj);
+    }
+
+    // Boss arena helipad / center emblem
+    if (room.kind === 'boss') {
+      const ringGeo = this.g(new THREE.RingGeometry(3.4, 3.85, 48));
+      ringGeo.rotateX(-Math.PI / 2);
+      const ringMat = this.m(
+        new THREE.MeshBasicMaterial({
+          color: theme.index === 0 ? 0xe9713b : theme.doorGlow,
+          transparent: true,
+          opacity: 0.45,
+        })
+      );
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.position.set(room.centerX, 0.03, room.centerZ);
+      group.add(ring);
+
+      if (theme.index === 0) {
+        // Painted H on Alpine Helipad
+        const barGeo = this.g(new THREE.PlaneGeometry(0.55, 3.2));
+        barGeo.rotateX(-Math.PI / 2);
+        const crossGeo = this.g(new THREE.PlaneGeometry(2.2, 0.55));
+        crossGeo.rotateX(-Math.PI / 2);
+        const h1 = new THREE.Mesh(barGeo, ringMat);
+        h1.position.set(room.centerX - 1.0, 0.035, room.centerZ);
+        const h2 = new THREE.Mesh(barGeo, ringMat);
+        h2.position.set(room.centerX + 1.0, 0.035, room.centerZ);
+        const h3 = new THREE.Mesh(crossGeo, ringMat);
+        h3.position.set(room.centerX, 0.035, room.centerZ);
+        group.add(h1, h2, h3);
+      }
+    }
+
+    // Subtle recessed floor light strip inside every outpost room doorway for diegetic wayfinding!
+    const thresholdGeo = this.g(new THREE.PlaneGeometry(4.2, 0.35));
+    thresholdGeo.rotateX(-Math.PI / 2);
+    const thresholdMat = this.m(
+      new THREE.MeshBasicMaterial({ color: theme.doorGlow, transparent: true, opacity: 0.42 })
+    );
+    if (room.index < 3) {
+      const northStrip = new THREE.Mesh(thresholdGeo, thresholdMat);
+      northStrip.position.set(room.centerX, 0.032, room.centerZ - room.depth * 0.5 + 0.55);
+      group.add(northStrip);
+    }
+
+    return { group, obstacleMeshes, ventMeshes, barrelMeshes, radarDishes };
+  }
+
+  private buildObstacleMesh(
+    obs: ObstacleBox,
+    theme: SectorTheme,
+    wallMat: THREE.Material,
+    wallCapMat: THREE.Material,
+    coverMat: THREE.Material,
+    woodMat: THREE.Material,
+    accentMat: THREE.Material,
+    hazardMat: THREE.Material,
+    radarDishes: THREE.Object3D[]
+  ): THREE.Group {
+    const g = new THREE.Group();
+    g.position.set(obs.x, 0, obs.z);
+
+    if (obs.kind === 'wall') {
+      const geo = this.g(makeChamferedBoxGeometry(obs.w, obs.h, obs.d, 0.08, 0.08));
+      const mesh = new THREE.Mesh(geo, wallMat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      g.add(mesh);
+
+      const capGeo = this.g(new THREE.BoxGeometry(obs.w + 0.08, 0.14, obs.d + 0.08));
+      const cap = new THREE.Mesh(capGeo, wallCapMat);
+      cap.position.y = obs.h + 0.03;
+      cap.receiveShadow = true;
+      g.add(cap);
+    } else if (obs.kind === 'snowcat') {
+      // Iconic safety-orange tracked alpine snowcat with grounded shadow & warm headlights!
+      g.add(this.createContactShadow(obs.w * 0.58, 0.42));
+      const chassisGeo = this.g(makeChamferedBoxGeometry(obs.w * 0.92, obs.h * 0.62, obs.d * 0.78, 0.08, 0.16));
+      const chassis = new THREE.Mesh(chassisGeo, accentMat);
+      chassis.position.y = 0.25;
+      chassis.castShadow = true;
+      chassis.receiveShadow = true;
+      g.add(chassis);
+
+      const cabGeo = this.g(makeChamferedBoxGeometry(obs.w * 0.48, obs.h * 0.56, obs.d * 0.66, 0.07, 0.12));
+      const cab = new THREE.Mesh(cabGeo, accentMat);
+      cab.position.set(-obs.w * 0.12, 0.72, 0);
+      cab.castShadow = true;
+      g.add(cab);
+
+      const winMat = this.m(new THREE.MeshStandardMaterial({ color: 0x263445, roughness: 0.2, metalness: 0.6 }));
+      const winGeo = this.g(new THREE.BoxGeometry(obs.w * 0.5, obs.h * 0.22, obs.d * 0.58));
+      const win = new THREE.Mesh(winGeo, winMat);
+      win.position.set(-obs.w * 0.12, 1.05, 0);
+      g.add(win);
+
+      // Warm headlights + tiny roof beacon
+      const lampMat = this.m(new THREE.MeshBasicMaterial({ color: 0xfef3c7 }));
+      const hlGeo = this.g(new THREE.BoxGeometry(0.08, 0.14, 0.22));
+      const hl1 = new THREE.Mesh(hlGeo, lampMat);
+      hl1.position.set(obs.w * 0.47, 0.66, -obs.d * 0.22);
+      const hl2 = new THREE.Mesh(hlGeo, lampMat);
+      hl2.position.set(obs.w * 0.47, 0.66, obs.d * 0.22);
+      g.add(hl1, hl2);
+
+      const beaconMat = this.m(new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+      const beacon = new THREE.Mesh(this.g(new THREE.CylinderGeometry(0.11, 0.12, 0.14, 10)), beaconMat);
+      beacon.position.set(-obs.w * 0.12, 1.56, 0);
+      g.add(beacon);
+
+      const treadMat = this.m(new THREE.MeshStandardMaterial({ color: 0x2d333d, roughness: 0.95 }));
+      const treadGeo = this.g(makeChamferedBoxGeometry(obs.w * 0.96, 0.38, 0.38, 0.04, 0.1));
+      const tL = new THREE.Mesh(treadGeo, treadMat);
+      tL.position.set(0, 0, -obs.d * 0.36);
+      tL.castShadow = true;
+      const tR = new THREE.Mesh(treadGeo, treadMat);
+      tR.position.set(0, 0, obs.d * 0.36);
+      tR.castShadow = true;
+      g.add(tL, tR);
+    } else if (obs.kind === 'cabin') {
+      // Cozy snow-dusted timber alpine A-frame gable cabin with warm windows & chimney!
+      g.add(this.createContactShadow(obs.w * 0.62, 0.38));
+      const baseGeo = this.g(makeChamferedBoxGeometry(obs.w, obs.h, obs.d, 0.06, 0.08));
+      const base = new THREE.Mesh(baseGeo, woodMat);
+      base.castShadow = true;
+      base.receiveShadow = true;
+      g.add(base);
+
+      // Authentic overhanging triangular-prism gable roof
+      const rHalfD = obs.d * 0.64;
+      const rShape = new THREE.Shape();
+      rShape.moveTo(-rHalfD, 0);
+      rShape.lineTo(0, 0.88);
+      rShape.lineTo(rHalfD, 0);
+      rShape.closePath();
+      const roofGeo = this.g(
+        new THREE.ExtrudeGeometry(rShape, {
+          depth: obs.w + 0.38,
+          bevelEnabled: true,
+          bevelThickness: 0.05,
+          bevelSize: 0.04,
+          bevelSegments: 1,
+        })
+      );
+      roofGeo.rotateY(Math.PI / 2);
+      roofGeo.translate(-(obs.w + 0.38) * 0.5, obs.h - 0.08, 0);
+      const gable = new THREE.Mesh(roofGeo, wallCapMat);
+      gable.castShadow = true;
+      gable.receiveShadow = true;
+      g.add(gable);
+
+      // Timber chimney
+      const chimGeo = this.g(new THREE.BoxGeometry(0.32, 0.72, 0.32));
+      const chimMat = this.m(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.75 }));
+      const chim = new THREE.Mesh(chimGeo, chimMat);
+      chim.position.set(-obs.w * 0.25, obs.h + 0.62, -obs.d * 0.14);
+      chim.castShadow = true;
+      g.add(chim);
+
+      const glowWinMat = this.m(new THREE.MeshBasicMaterial({ color: 0xffd27d }));
+      const winGeo = this.g(new THREE.PlaneGeometry(0.62, 0.42));
+      const win = new THREE.Mesh(winGeo, glowWinMat);
+      win.position.set(0.38, obs.h * 0.52, obs.d * 0.5 + 0.02);
+      const win2 = new THREE.Mesh(winGeo, glowWinMat);
+      win2.position.set(-0.46, obs.h * 0.52, obs.d * 0.5 + 0.02);
+      g.add(win, win2);
+
+      // Tiny roof radar dish accent
+      const mast = new THREE.Group();
+      mast.position.set(obs.w * 0.28, obs.h + 0.84, 0.14);
+      const dishGeo = this.g(new THREE.CylinderGeometry(0.42, 0.12, 0.2, 12));
+      const dish = new THREE.Mesh(dishGeo, wallCapMat);
+      dish.rotation.x = Math.PI * 0.32;
+      mast.add(dish);
+      g.add(mast);
+      radarDishes.push(mast);
+    } else if (obs.kind === 'desk') {
+      const geo = this.g(makeChamferedBoxGeometry(obs.w, obs.h * 0.85, obs.d, 0.06, 0.09));
+      const body = new THREE.Mesh(geo, woodMat);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      g.add(body);
+      const crtGeo = this.g(new THREE.BoxGeometry(0.55, 0.48, 0.45));
+      const crtMat = this.m(new THREE.MeshStandardMaterial({ color: 0x3b4958, roughness: 0.6 }));
+      const crt = new THREE.Mesh(crtGeo, crtMat);
+      crt.position.set(-0.25, obs.h * 0.85 + 0.22, 0);
+      crt.castShadow = true;
+      g.add(crt);
+      const scrMat = this.m(new THREE.MeshBasicMaterial({ color: 0x6ee7b7 }));
+      const scrGeo = this.g(new THREE.PlaneGeometry(0.36, 0.28));
+      const scr = new THREE.Mesh(scrGeo, scrMat);
+      scr.position.set(-0.25, obs.h * 0.85 + 0.24, 0.24);
+      g.add(scr);
+    } else if (obs.kind === 'ledge') {
+      // Elevated sniper platform with hazard trim
+      const geo = this.g(makeChamferedBoxGeometry(obs.w, obs.h, obs.d, 0.06, 0.08));
+      const mesh = new THREE.Mesh(geo, wallMat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      g.add(mesh);
+      const trimGeo = this.g(new THREE.BoxGeometry(obs.w + 0.08, 0.14, obs.d + 0.08));
+      const trim = new THREE.Mesh(trimGeo, hazardMat);
+      trim.position.y = obs.h - 0.12;
+      g.add(trim);
+    } else if (obs.kind === 'pillar') {
+      const geo = this.g(makeChamferedBoxGeometry(obs.w, obs.h, obs.d, 0.09, 0.12));
+      const mesh = new THREE.Mesh(geo, coverMat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      g.add(mesh);
+      const bandGeo = this.g(new THREE.BoxGeometry(obs.w + 0.06, 0.16, obs.d + 0.06));
+      const band = new THREE.Mesh(bandGeo, theme.index >= 4 ? accentMat : hazardMat);
+      band.position.y = obs.h * 0.65;
+      g.add(band);
+    } else {
+      const geo = this.g(makeChamferedBoxGeometry(obs.w, obs.h, obs.d, 0.08, 0.12));
+      const mesh = new THREE.Mesh(geo, obs.kind === 'crate' ? woodMat : coverMat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      g.add(mesh);
+
+      const stripeGeo = this.g(new THREE.BoxGeometry(obs.w + 0.04, 0.16, obs.d + 0.04));
+      const stripe = new THREE.Mesh(stripeGeo, accentMat);
+      stripe.position.y = obs.h - 0.22;
+      g.add(stripe);
+    }
+
+    return g;
+  }
+
+  private buildThermalVentMesh(
+    vent: ThermalVentDef,
+    theme: SectorTheme
+  ): { group: THREE.Group; glow: THREE.Mesh; glowMat: THREE.MeshBasicMaterial; fill: THREE.Mesh } {
+    const group = new THREE.Group();
+    group.position.set(vent.x, 0.02, vent.z);
+
+    const frameGeo = this.g(new THREE.CylinderGeometry(vent.radius, vent.radius + 0.14, 0.18, 24));
+    const frameMat = this.m(new THREE.MeshStandardMaterial({ color: 0x353c4a, roughness: 0.55, metalness: 0.55 }));
+    const frame = new THREE.Mesh(frameGeo, frameMat);
+    frame.position.y = 0.04;
+    frame.receiveShadow = true;
+    group.add(frame);
+
+    // Warm recessed geothermal core glow beneath slatted grate louvres!
+    const glowGeo = this.g(new THREE.CircleGeometry(vent.radius * 0.84, 24));
+    glowGeo.rotateX(-Math.PI / 2);
+    const glowMat = this.m(
+      new THREE.MeshBasicMaterial({
+        color: theme.ventColor,
+        transparent: true,
+        opacity: 0.92,
+      })
+    );
+    const glow = new THREE.Mesh(glowGeo, glowMat);
+    glow.position.y = 0.135;
+    group.add(glow);
+
+    // Industrial steel louvre slats across the glowing vent core
+    const slatMat = this.m(new THREE.MeshStandardMaterial({ color: 0x262d38, roughness: 0.5, metalness: 0.7 }));
+    for (let i = -2; i <= 2; i++) {
+      const w = vent.radius * (i === 0 ? 1.56 : Math.abs(i) === 1 ? 1.44 : 1.12);
+      const slat = new THREE.Mesh(this.g(new THREE.BoxGeometry(w, 0.04, 0.1)), slatMat);
+      slat.position.set(0, 0.155, i * 0.3);
+      group.add(slat);
+    }
+
+    const ringGeo = this.g(new THREE.RingGeometry(vent.radius * 0.9, vent.radius * 1.08, 28));
+    ringGeo.rotateX(-Math.PI / 2);
+    const ringMat = this.m(
+      new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.82 })
+    );
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.position.y = 0.16;
+    group.add(ring);
+
+    const fillGeo = this.g(new THREE.RingGeometry(vent.radius * 1.14, vent.radius * 1.38, 28));
+    fillGeo.rotateX(-Math.PI / 2);
+    const fillMat = this.m(
+      new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.9 })
+    );
+    const fill = new THREE.Mesh(fillGeo, fillMat);
+    fill.position.y = 0.17;
+    fill.scale.set(0.01, 0.01, 1);
+    group.add(fill);
+
+    return { group, glow, glowMat, fill };
+  }
+
+  private buildBarrelMesh(barrel: BarrelDef): THREE.Group {
+    const g = new THREE.Group();
+    g.position.set(barrel.x, 0, barrel.z);
+    g.add(this.createContactShadow(barrel.radius * 1.05));
+
+    const color = barrel.kind === 'cryo' ? 0x38bdf8 : 0xef4444;
+    const bodyGeo = this.g(new THREE.CylinderGeometry(barrel.radius * 0.84, barrel.radius * 0.88, 1.12, 16));
+    const bodyMat = this.m(new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.35 }));
+    const body = new THREE.Mesh(bodyGeo, bodyMat);
+    body.position.y = 0.56;
+    body.castShadow = true;
+    g.add(body);
+
+    const bandGeo = this.g(new THREE.CylinderGeometry(barrel.radius * 0.89, barrel.radius * 0.89, 0.14, 16));
+    const bandMat = this.m(new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 }));
+    const b1 = new THREE.Mesh(bandGeo, bandMat);
+    b1.position.y = 0.82;
+    const b2 = new THREE.Mesh(bandGeo, bandMat);
+    b2.position.y = 0.32;
+    g.add(b1, b2);
+
+    return g;
+  }
+
+  buildDoorMesh(door: DoorDef, theme: SectorTheme): {
+    group: THREE.Group;
+    leftLeaf: THREE.Mesh;
+    rightLeaf: THREE.Mesh;
+    stripMat: THREE.MeshBasicMaterial;
+  } {
+    const group = new THREE.Group();
+    group.position.set(door.x, 0, door.z);
+
+    const leafMat = this.m(
+      new THREE.MeshStandardMaterial({ color: theme.doorColor, roughness: 0.62, metalness: 0.35 })
+    );
+    const leafGeo = this.g(makeChamferedBoxGeometry(door.w * 0.5 - 0.04, 2.05, door.d * 0.72, 0.06, 0.08));
+    const leftLeaf = new THREE.Mesh(leafGeo, leafMat);
+    leftLeaf.position.set(-door.w * 0.25, 0, 0);
+    leftLeaf.castShadow = true;
+    const rightLeaf = new THREE.Mesh(leafGeo, leafMat);
+    rightLeaf.position.set(door.w * 0.25, 0, 0);
+    rightLeaf.castShadow = true;
+    group.add(leftLeaf, rightLeaf);
+
+    const stripGeo = this.g(new THREE.BoxGeometry(door.w + 0.2, 0.14, 0.24));
+    const stripMat = this.m(new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    const strip = new THREE.Mesh(stripGeo, stripMat);
+    strip.position.set(0, 2.12, door.d * 0.36);
+    group.add(strip);
+
+    return { group, leftLeaf, rightLeaf, stripMat };
+  }
+
+  buildPropMesh(prop: PropDef, theme: SectorTheme, radarDishes: THREE.Object3D[]): THREE.Group {
+    const g = new THREE.Group();
+    g.position.set(prop.x, 0, prop.z);
+    g.rotation.y = prop.rotY;
+    g.scale.setScalar(prop.scale);
+
+    if (prop.kind === 'pine') {
+      const trunkGeo = this.g(new THREE.CylinderGeometry(0.14, 0.22, 0.8, 7));
+      const trunkMat = this.m(new THREE.MeshStandardMaterial({ color: 0x5c4333, roughness: 0.9 }));
+      const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+      trunk.position.y = 0.4;
+      trunk.castShadow = true;
+      g.add(trunk);
+
+      const leafMat = this.m(
+        new THREE.MeshStandardMaterial({
+          color: theme.index === 0 ? 0x5b8278 : 0x456960,
+          roughness: 0.88,
+        })
+      );
+      const snowMat = this.m(new THREE.MeshStandardMaterial({ color: 0xf4f8fc, roughness: 0.9 }));
+      for (let i = 0; i < 3; i++) {
+        const coneGeo = this.g(new THREE.ConeGeometry(1.15 - i * 0.26, 1.35 - i * 0.15, 7));
+        const cone = new THREE.Mesh(coneGeo, leafMat);
+        cone.position.y = 1.25 + i * 0.72;
+        cone.castShadow = true;
+        g.add(cone);
+
+        if (theme.index === 0 && i >= 1) {
+          const capGeo = this.g(new THREE.ConeGeometry(0.62 - i * 0.12, 0.45, 7));
+          const cap = new THREE.Mesh(capGeo, snowMat);
+          cap.position.y = 1.78 + i * 0.64;
+          g.add(cap);
+        }
+      }
+    } else if (prop.kind === 'radar_dish') {
+      const baseGeo = this.g(new THREE.CylinderGeometry(0.6, 0.8, 1.1, 10));
+      const baseMat = this.m(new THREE.MeshStandardMaterial({ color: theme.wallColor, roughness: 0.7 }));
+      const base = new THREE.Mesh(baseGeo, baseMat);
+      base.position.y = 0.55;
+      base.castShadow = true;
+      g.add(base);
+
+      const pivot = new THREE.Group();
+      pivot.position.y = 1.35;
+      const dishGeo = this.g(new THREE.CylinderGeometry(1.25, 0.25, 0.45, 16));
+      const dish = new THREE.Mesh(dishGeo, baseMat);
+      dish.rotation.x = Math.PI * 0.34;
+      dish.castShadow = true;
+      pivot.add(dish);
+      const spikeGeo = this.g(new THREE.CylinderGeometry(0.05, 0.05, 0.85, 6));
+      const spikeMat = this.m(new THREE.MeshStandardMaterial({ color: theme.propAccent }));
+      const spike = new THREE.Mesh(spikeGeo, spikeMat);
+      spike.position.set(0, 0.25, 0.45);
+      spike.rotation.x = Math.PI * 0.34;
+      pivot.add(spike);
+      g.add(pivot);
+      radarDishes.push(pivot);
+    } else if (prop.kind === 'lamp') {
+      const poleGeo = this.g(new THREE.CylinderGeometry(0.07, 0.1, 2.8, 8));
+      const poleMat = this.m(new THREE.MeshStandardMaterial({ color: 0x353c48, roughness: 0.6, metalness: 0.4 }));
+      const pole = new THREE.Mesh(poleGeo, poleMat);
+      pole.position.y = 1.4;
+      g.add(pole);
+      const bulbGeo = this.g(new THREE.SphereGeometry(0.24, 10, 10));
+      const bulbMat = this.m(new THREE.MeshBasicMaterial({ color: theme.index >= 3 ? 0xfbbf24 : 0xfff3d4 }));
+      const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+      bulb.position.y = 2.88;
+      g.add(bulb);
+    } else if (prop.kind === 'spore_cluster') {
+      const capMat = this.m(new THREE.MeshStandardMaterial({ color: 0xf08c7a, roughness: 0.65 }));
+      for (let i = 0; i < 3; i++) {
+        const sGeo = this.g(new THREE.SphereGeometry(0.32 + i * 0.12, 10, 10));
+        const s = new THREE.Mesh(sGeo, capMat);
+        s.position.set((i - 1) * 0.38, 0.3 + i * 0.14, (i % 2) * 0.2);
+        s.scale.y = 0.72;
+        g.add(s);
+      }
+    } else if (prop.kind === 'monolith_pylon') {
+      const pGeo = this.g(makeChamferedBoxGeometry(0.95, 3.6, 0.95, 0.08, 0.1));
+      const pMat = this.m(new THREE.MeshStandardMaterial({ color: theme.wallColor, roughness: 0.65, metalness: 0.2 }));
+      const p = new THREE.Mesh(pGeo, pMat);
+      p.castShadow = true;
+      g.add(p);
+      const glowGeo = this.g(new THREE.BoxGeometry(0.18, 2.2, 1.0));
+      const glowMat = this.m(new THREE.MeshBasicMaterial({ color: theme.propAccent }));
+      const gl = new THREE.Mesh(glowGeo, glowMat);
+      gl.position.y = 1.8;
+      g.add(gl);
+    } else {
+      const boxGeo = this.g(makeChamferedBoxGeometry(1.1, 1.1, 1.1, 0.06, 0.08));
+      const boxMat = this.m(new THREE.MeshStandardMaterial({ color: theme.coverColor, roughness: 0.78 }));
+      const box = new THREE.Mesh(boxGeo, boxMat);
+      box.castShadow = true;
+      g.add(box);
+    }
+
+    return g;
+  }
+
+  buildPlayerRig(playerIndex: 0 | 1, vaneColor: number): PlayerRig {
+    const root = new THREE.Group();
+    const trimColor = playerIndex === 0 ? 0x2563eb : 0xf4685b; // Cobalt P1 / Coral P2
+    const coatColor = playerIndex === 0 ? 0xf1f5f9 : 0xfff1ee;
+
+    root.add(this.createContactShadow(0.56, 0.52));
+
+    // Diegetic HP ground arc
+    const hpArcGeo = this.g(new THREE.RingGeometry(0.68, 0.78, 32, 1, 0, Math.PI * 2));
+    hpArcGeo.rotateX(-Math.PI / 2);
+    const hpArcMat = this.m(
+      new THREE.MeshBasicMaterial({
+        color: playerIndex === 0 ? 0x38bdf8 : 0xfb7185,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+      })
+    );
+    const hpArcMesh = new THREE.Mesh(hpArcGeo, hpArcMat);
+    hpArcMesh.position.y = 0.04;
+    root.add(hpArcMesh);
+
+    // Diegetic Thermal-Static Bleed pulse ring
+    const bleedRingGeo = this.g(new THREE.RingGeometry(0.82, 0.96, 32));
+    bleedRingGeo.rotateX(-Math.PI / 2);
+    const bleedRingMat = this.m(
+      new THREE.MeshBasicMaterial({
+        color: 0xef4444,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+      })
+    );
+    const bleedRingMesh = new THREE.Mesh(bleedRingGeo, bleedRingMat);
+    bleedRingMesh.position.y = 0.045;
+    root.add(bleedRingMesh);
+
+    // Diegetic Dash charge pips orbiting rear of ground ring
+    const dashPips: THREE.Mesh[] = [];
+    const pipGeo = this.g(new THREE.CircleGeometry(0.11, 10));
+    pipGeo.rotateX(-Math.PI / 2);
+    for (let i = 0; i < 4; i++) {
+      const pipMat = this.m(
+        new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.9 })
+      );
+      const pip = new THREE.Mesh(pipGeo, pipMat);
+      pip.position.set(-0.4 + i * 0.27, 0.055, 0.98);
+      pip.visible = i < 2;
+      root.add(pip);
+      dashPips.push(pip);
+    }
+
+    // Revive ring (visible when downed in 2P co-op)
+    const revGeo = this.g(new THREE.RingGeometry(1.15, 1.32, 32));
+    revGeo.rotateX(-Math.PI / 2);
+    const revMat = this.m(
+      new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.85 })
+    );
+    const reviveRing = new THREE.Mesh(revGeo, revMat);
+    reviveRing.position.y = 0.06;
+    reviveRing.visible = false;
+    root.add(reviveRing);
+
+    // Articulated Field Sweeper Body
+    const body = new THREE.Group();
+    root.add(body);
+
+    const coatMat = this.m(
+      new THREE.MeshStandardMaterial({ color: coatColor, roughness: 0.65, metalness: 0.1 })
+    );
+    const trimMat = this.m(
+      new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.45, metalness: 0.25 })
+    );
+    const darkMat = this.m(
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72, metalness: 0.2 })
+    );
+    const headMat = this.m(
+      new THREE.MeshStandardMaterial({ color: 0x243247, roughness: 0.3, metalness: 0.55 })
+    );
+
+    // Boots
+    const bootGeo = this.g(makeChamferedBoxGeometry(0.24, 0.32, 0.32, 0.03, 0.05));
+    const bL = new THREE.Mesh(bootGeo, darkMat);
+    bL.position.set(0, 0, -0.17);
+    const bR = new THREE.Mesh(bootGeo, darkMat);
+    bR.position.set(0, 0, 0.17);
+    bL.castShadow = bR.castShadow = true;
+    body.add(bL, bR);
+
+    // Parka / tactical coat torso
+    const torsoGeo = this.g(makeChamferedBoxGeometry(0.56, 0.76, 0.68, 0.08, 0.12));
+    const torso = new THREE.Mesh(torsoGeo, coatMat);
+    torso.position.y = 0.28;
+    torso.castShadow = true;
+    body.add(torso);
+
+    // High-contrast collar/shoulder trim
+    const trimGeo = this.g(makeChamferedBoxGeometry(0.62, 0.18, 0.74, 0.04, 0.08));
+    const collar = new THREE.Mesh(trimGeo, trimMat);
+    collar.position.y = 0.88;
+    collar.castShadow = true;
+    body.add(collar);
+
+    // Radio backpack
+    const packGeo = this.g(makeChamferedBoxGeometry(0.24, 0.5, 0.44, 0.04, 0.06));
+    const pack = new THREE.Mesh(packGeo, trimMat);
+    pack.position.set(-0.34, 0.46, 0);
+    pack.castShadow = true;
+    body.add(pack);
+
+    // Helmet & visor pointing along +X
+    const headGeo = this.g(makeChamferedBoxGeometry(0.46, 0.44, 0.46, 0.09, 0.12));
+    const head = new THREE.Mesh(headGeo, headMat);
+    head.position.y = 1.06;
+    head.castShadow = true;
+    body.add(head);
+
+    const visorGeo = this.g(new THREE.BoxGeometry(0.12, 0.14, 0.34));
+    const visorMat = this.m(
+      new THREE.MeshBasicMaterial({ color: playerIndex === 0 ? 0x7dd3fc : 0xfda4af })
+    );
+    const visor = new THREE.Mesh(visorGeo, visorMat);
+    visor.position.set(0.21, 1.27, 0);
+    body.add(visor);
+
+    // THE RESONANCE VANE — chamfered tungsten riot-slab + acoustic tuning bevel!
+    const vanePivot = new THREE.Group();
+    vanePivot.position.set(0.12, 0.68, 0.28);
+    body.add(vanePivot);
+
+    const vaneBladeMat = this.m(
+      new THREE.MeshStandardMaterial({
+        map: this.texFactory.createBrushedMetalTexture('#94a3b8'),
+        roughness: 0.32,
+        metalness: 0.78,
+      })
+    );
+    const vaneBevelMat = this.m(
+      new THREE.MeshStandardMaterial({
+        color: vaneColor,
+        emissive: vaneColor,
+        emissiveIntensity: 0.55,
+        roughness: 0.25,
+        metalness: 0.6,
+      })
+    );
+    const slabGeo = this.g(makeChamferedBoxGeometry(0.22, 0.96, 0.66, 0.04, 0.08));
+    const slab = new THREE.Mesh(slabGeo, vaneBladeMat);
+    slab.position.set(0.46, -0.45, 0);
+    slab.castShadow = true;
+    vanePivot.add(slab);
+
+    const bevelGeo = this.g(new THREE.BoxGeometry(0.08, 1.02, 0.72));
+    const bevel = new THREE.Mesh(bevelGeo, vaneBevelMat);
+    bevel.position.set(0.56, 0.03, 0);
+    vanePivot.add(bevel);
+
+    // Curved vertical holographic Guard / Deflect shield barrier with high-contrast bright rim!
+    const arcGeo = this.g(new THREE.CylinderGeometry(1.18, 1.18, 1.42, 20, 1, true, -0.95 + Math.PI * 0.5, 1.9));
+    const shieldArcMat = this.m(
+      new THREE.MeshBasicMaterial({
+        color: vaneColor,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const shieldArcMesh = new THREE.Mesh(arcGeo, shieldArcMat);
+    shieldArcMesh.position.y = 0.78;
+    const shieldRimMat = this.m(
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+      })
+    );
+    const rimGeo = this.g(new THREE.CylinderGeometry(1.2, 1.2, 0.09, 20, 1, true, -0.96 + Math.PI * 0.5, 1.92));
+    const rimTop = new THREE.Mesh(rimGeo, shieldRimMat);
+    rimTop.position.y = 0.72;
+    const rimBot = new THREE.Mesh(rimGeo, shieldRimMat);
+    rimBot.position.y = -0.68;
+    shieldArcMesh.add(rimTop, rimBot);
+    body.add(shieldArcMesh);
+
+    // Strike kinetic cleave crescent
+    const slashGeo = this.g(new THREE.RingGeometry(0.75, 2.55, 24, 1, -1.05, 2.1));
+    slashGeo.rotateX(-Math.PI / 2);
+    const slashMat = this.m(
+      new THREE.MeshBasicMaterial({
+        color: vaneColor,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+      })
+    );
+    const slashMesh = new THREE.Mesh(slashGeo, slashMat);
+    slashMesh.position.y = 0.76;
+    body.add(slashMesh);
+
+    return {
+      root,
+      body,
+      vanePivot,
+      vaneBladeMat,
+      vaneBevelMat,
+      shieldArcMesh,
+      shieldArcMat,
+      shieldRimMat,
+      slashMesh,
+      slashMat,
+      hpArcMesh,
+      hpArcMat,
+      bleedRingMesh,
+      bleedRingMat,
+      dashPips,
+      reviveRing,
+      coatMat,
+      headMat,
+    };
+  }
+
+  buildBotRig(lensColor: number): BotRig {
+    const root = new THREE.Group();
+    root.add(this.createContactShadow(0.36, 0.34));
+
+    const cube = new THREE.Group();
+    cube.position.y = 1.45;
+    root.add(cube);
+
+    const shellGeo = this.g(makeChamferedBoxGeometry(0.48, 0.44, 0.48, 0.06, 0.1));
+    const shellMat = this.m(
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.45 })
+    );
+    const shell = new THREE.Mesh(shellGeo, shellMat);
+    shell.position.y = -0.22;
+    shell.castShadow = true;
+    cube.add(shell);
+
+    const lensGeo = this.g(new THREE.SphereGeometry(0.14, 12, 12));
+    const lensMat = this.m(new THREE.MeshBasicMaterial({ color: lensColor }));
+    const lens = new THREE.Mesh(lensGeo, lensMat);
+    lens.position.set(0.24, 0, 0);
+    cube.add(lens);
+
+    const finGeo = this.g(new THREE.BoxGeometry(0.18, 0.06, 0.74));
+    const finMat = this.m(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.5 }));
+    const fin = new THREE.Mesh(finGeo, finMat);
+    fin.position.set(-0.08, 0.05, 0);
+    cube.add(fin);
+
+    const pingGeo = this.g(new THREE.RingGeometry(0.45, 0.62, 18));
+    pingGeo.rotateX(-Math.PI / 2);
+    const pingMat = this.m(new THREE.MeshBasicMaterial({ color: lensColor, transparent: true, opacity: 0 }));
+    const pingRing = new THREE.Mesh(pingGeo, pingMat);
+    pingRing.position.y = 1.4;
+    root.add(pingRing);
+
+    return { root, cube, lensMat, pingRing };
+  }
+
+  buildEnemyRig(archetype: EnemyArchetype): EnemyRig {
+    const root = new THREE.Group();
+    const radius = archetype === 'breacher' ? 0.56 : archetype === 'turret' ? 0.54 : archetype === 'parasite' ? 0.34 : 0.44;
+    root.add(this.createContactShadow(radius * 1.12));
+
+    const body = new THREE.Group();
+    root.add(body);
+
+    const palette: Record<EnemyArchetype, number> = {
+      grunt: 0x475569,
+      breacher: 0x9a3412,
+      sniper: 0x881337,
+      dasher: 0xbe185d,
+      turret: 0x334155,
+      parasite: 0xd97706,
+    };
+
+    const primaryMat = this.m(
+      new THREE.MeshStandardMaterial({ color: palette[archetype], roughness: 0.58, metalness: 0.28 })
+    );
+    const accentColor = archetype === 'sniper' ? 0xf43f5e : archetype === 'breacher' ? 0xf97316 : archetype === 'dasher' ? 0xfb7185 : 0xfbbf24;
+    const eyeMat = this.m(new THREE.MeshBasicMaterial({ color: accentColor }));
+
+    let shieldMesh: THREE.Mesh | undefined;
+
+    if (archetype === 'turret') {
+      const baseGeo = this.g(new THREE.CylinderGeometry(0.48, 0.58, 0.55, 8));
+      const base = new THREE.Mesh(baseGeo, primaryMat);
+      base.position.y = 0.28;
+      base.castShadow = true;
+      body.add(base);
+      const headGeo = this.g(makeChamferedBoxGeometry(0.68, 0.44, 0.52, 0.05, 0.08));
+      const head = new THREE.Mesh(headGeo, primaryMat);
+      head.position.y = 0.58;
+      head.castShadow = true;
+      body.add(head);
+      const barrelGeo = this.g(new THREE.CylinderGeometry(0.09, 0.1, 0.78, 8));
+      barrelGeo.rotateZ(Math.PI / 2);
+      const barrel = new THREE.Mesh(barrelGeo, eyeMat);
+      barrel.position.set(0.48, 0.78, 0);
+      body.add(barrel);
+    } else if (archetype === 'parasite') {
+      const coreGeo = this.g(new THREE.OctahedronGeometry(0.32, 0));
+      const core = new THREE.Mesh(coreGeo, primaryMat);
+      core.position.y = 0.52;
+      core.castShadow = true;
+      body.add(core);
+      const eye = new THREE.Mesh(this.g(new THREE.SphereGeometry(0.11, 8, 8)), eyeMat);
+      eye.position.set(0.24, 0.54, 0);
+      body.add(eye);
+    } else {
+      const scale = archetype === 'breacher' ? 1.24 : archetype === 'dasher' ? 0.96 : 1.0;
+      const torsoGeo = this.g(makeChamferedBoxGeometry(0.52 * scale, 0.78 * scale, 0.62 * scale, 0.06, 0.1));
+      const torso = new THREE.Mesh(torsoGeo, primaryMat);
+      torso.position.y = 0.28;
+      torso.castShadow = true;
+      body.add(torso);
+
+      const headGeo = this.g(makeChamferedBoxGeometry(0.38 * scale, 0.36 * scale, 0.38 * scale, 0.06, 0.09));
+      const head = new THREE.Mesh(headGeo, primaryMat);
+      head.position.y = 0.28 + 0.78 * scale;
+      head.castShadow = true;
+      body.add(head);
+
+      const eyeGeo = this.g(new THREE.BoxGeometry(0.1, 0.11, 0.26 * scale));
+      const eye = new THREE.Mesh(eyeGeo, eyeMat);
+      eye.position.set(0.19 * scale, 0.44 + 0.78 * scale, 0);
+      body.add(eye);
+
+      if (archetype === 'sniper') {
+        const gunGeo = this.g(new THREE.BoxGeometry(1.1, 0.1, 0.1));
+        const gunMat = this.m(new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 }));
+        const gun = new THREE.Mesh(gunGeo, gunMat);
+        gun.position.set(0.45, 0.72, 0.26);
+        body.add(gun);
+      }
+
+      if (archetype === 'breacher') {
+        const sGeo = this.g(makeChamferedBoxGeometry(0.16, 1.15, 0.96, 0.04, 0.06));
+        const sMat = this.m(
+          new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.38, metalness: 0.65 })
+        );
+        shieldMesh = new THREE.Mesh(sGeo, sMat);
+        shieldMesh.position.set(0.56, 0.1, 0);
+        shieldMesh.castShadow = true;
+        body.add(shieldMesh);
+      }
+    }
+
+    // Telegraph laser / sightline indicator (high-contrast unmistakable warning!)
+    const lineLen = archetype === 'sniper' ? 22 : archetype === 'dasher' ? 5.5 : 8.5;
+    const lineGeo = this.g(new THREE.PlaneGeometry(lineLen, archetype === 'sniper' ? 0.12 : 0.16));
+    lineGeo.rotateX(-Math.PI / 2);
+    lineGeo.translate(lineLen * 0.5, 0, 0);
+    const telegraphMat = this.m(
+      new THREE.MeshBasicMaterial({
+        color: accentColor,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      })
+    );
+    const telegraphLine = new THREE.Mesh(lineGeo, telegraphMat);
+    telegraphLine.position.y = 0.09;
+    root.add(telegraphLine);
+
+    // KESTREL-4 paint reticle
+    const retGeo = this.g(new THREE.RingGeometry(radius + 0.18, radius + 0.3, 12));
+    retGeo.rotateX(-Math.PI / 2);
+    const retMat = this.m(new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 }));
+    const paintReticle = new THREE.Mesh(retGeo, retMat);
+    paintReticle.position.y = 0.07;
+    paintReticle.visible = false;
+    root.add(paintReticle);
+
+    // Minimal diegetic HP sliver above hurt enemies
+    const hpBarGroup = new THREE.Group();
+    hpBarGroup.position.set(0, archetype === 'breacher' ? 2.0 : 1.72, 0);
+    hpBarGroup.visible = false;
+    const bgGeo = this.g(new THREE.PlaneGeometry(0.9, 0.1));
+    const bgMat = this.m(new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.72, side: THREE.DoubleSide }));
+    const fgGeo = this.g(new THREE.PlaneGeometry(0.84, 0.065));
+    const fgMat = this.m(new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide }));
+    const bg = new THREE.Mesh(bgGeo, bgMat);
+    const hpBarFill = new THREE.Mesh(fgGeo, fgMat);
+    hpBarFill.position.z = 0.008;
+    hpBarGroup.add(bg, hpBarFill);
+    root.add(hpBarGroup);
+
+    return {
+      root,
+      body,
+      telegraphLine,
+      telegraphMat,
+      shieldMesh,
+      paintReticle,
+      primaryMat,
+      hpBarFill,
+      hpBarGroup,
+    };
+  }
+
+  buildBossRig(bossId: BossId): BossRig {
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    root.add(body);
+
+    const primaryColor =
+      bossId === 'relay_walker'
+        ? 0xea6a34
+        : bossId === 'mimic_host'
+          ? 0xd65b6c
+          : bossId === 'gatekeeper_twins'
+            ? 0x475569
+            : bossId === 'cryo_leviathan'
+              ? 0x334155
+              : 0x26212e;
+
+    const coreColor =
+      bossId === 'relay_walker'
+        ? 0x38bdf8
+        : bossId === 'mimic_host'
+          ? 0x34d399
+          : bossId === 'gatekeeper_twins'
+            ? 0xffb347
+            : bossId === 'cryo_leviathan'
+              ? 0xf59e0b
+              : 0xf43f5e;
+
+    const primaryMat = this.m(
+      new THREE.MeshStandardMaterial({ color: primaryColor, roughness: 0.45, metalness: 0.42 })
+    );
+    const coreMat = this.m(
+      new THREE.MeshStandardMaterial({
+        color: coreColor,
+        emissive: coreColor,
+        emissiveIntensity: 0.9,
+        roughness: 0.25,
+      })
+    );
+    const darkMat = this.m(
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.55 })
+    );
+
+    let turret: THREE.Group | undefined;
+    let partnerGroup: THREE.Group | undefined;
+    let partnerLine: THREE.Mesh | undefined;
+    let partnerLineMat: THREE.MeshBasicMaterial | undefined;
+    let partnerMat: THREE.MeshStandardMaterial | undefined;
+
+    if (bossId === 'relay_walker') {
+      root.add(this.createContactShadow(1.85, 0.52));
+      // 4 sturdy quadruped strider legs
+      const legGeo = this.g(makeChamferedBoxGeometry(0.42, 1.45, 0.42, 0.05, 0.08));
+      for (const [lx, lz] of [[-1.0, -0.9], [1.0, -0.9], [-1.0, 0.9], [1.0, 0.9]]) {
+        const leg = new THREE.Mesh(legGeo, darkMat);
+        leg.position.set(lx, 0, lz);
+        leg.castShadow = true;
+        body.add(leg);
+      }
+      turret = new THREE.Group();
+      turret.position.y = 1.25;
+      const hullGeo = this.g(makeChamferedBoxGeometry(2.1, 1.2, 1.85, 0.12, 0.2));
+      const hull = new THREE.Mesh(hullGeo, primaryMat);
+      hull.castShadow = true;
+      turret.add(hull);
+      const eye = new THREE.Mesh(this.g(new THREE.SphereGeometry(0.36, 14, 14)), coreMat);
+      eye.position.set(0.95, 0.6, 0);
+      turret.add(eye);
+      const dishGeo = this.g(new THREE.CylinderGeometry(0.9, 0.2, 0.35, 16));
+      const dish = new THREE.Mesh(dishGeo, darkMat);
+      dish.position.set(-0.2, 1.55, 0);
+      dish.rotation.x = 0.55;
+      turret.add(dish);
+      body.add(turret);
+    } else if (bossId === 'mimic_host') {
+      root.add(this.createContactShadow(1.5, 0.5));
+      const podGeo = this.g(new THREE.DodecahedronGeometry(1.18, 0));
+      const pod = new THREE.Mesh(podGeo, primaryMat);
+      pod.position.y = 1.25;
+      pod.castShadow = true;
+      body.add(pod);
+      const core = new THREE.Mesh(this.g(new THREE.OctahedronGeometry(0.55, 0)), coreMat);
+      core.position.set(0.65, 1.32, 0);
+      body.add(core);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const spine = new THREE.Mesh(this.g(new THREE.ConeGeometry(0.24, 1.15, 6)), darkMat);
+        spine.position.set(Math.cos(a) * 1.1, 0.6, Math.sin(a) * 1.1);
+        spine.rotation.z = Math.cos(a) * -0.5;
+        body.add(spine);
+      }
+    } else if (bossId === 'gatekeeper_twins') {
+      root.add(this.createContactShadow(1.6, 0.55));
+      const bruiserGeo = this.g(makeChamferedBoxGeometry(1.85, 2.25, 1.9, 0.14, 0.18));
+      const bruiser = new THREE.Mesh(bruiserGeo, primaryMat);
+      bruiser.castShadow = true;
+      body.add(bruiser);
+      // Giant front blast shield
+      const shieldGeo = this.g(makeChamferedBoxGeometry(0.32, 2.2, 2.15, 0.06, 0.08));
+      const shield = new THREE.Mesh(shieldGeo, darkMat);
+      shield.position.set(1.12, 0.1, 0);
+      shield.castShadow = true;
+      body.add(shield);
+      // Exposed glowing rear reactor (weak point for sniper deflect!)
+      const coreGeo = this.g(new THREE.BoxGeometry(0.38, 1.15, 1.0));
+      const core = new THREE.Mesh(coreGeo, coreMat);
+      core.position.set(-1.02, 1.25, 0);
+      body.add(core);
+
+      // Partner Elevated Rail-Sniper
+      partnerGroup = new THREE.Group();
+      partnerMat = this.m(new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.48, metalness: 0.35 }));
+      const pBody = new THREE.Mesh(this.g(makeChamferedBoxGeometry(0.82, 1.4, 0.82, 0.08, 0.1)), partnerMat);
+      pBody.castShadow = true;
+      partnerGroup.add(pBody);
+      const pGun = new THREE.Mesh(this.g(new THREE.BoxGeometry(1.75, 0.16, 0.16)), darkMat);
+      pGun.position.set(0.75, 0.9, 0.25);
+      partnerGroup.add(pGun);
+      const lineGeo = this.g(new THREE.PlaneGeometry(26, 0.18));
+      lineGeo.rotateX(-Math.PI / 2);
+      lineGeo.translate(13, 0, 0);
+      partnerLineMat = this.m(new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0 }));
+      partnerLine = new THREE.Mesh(lineGeo, partnerLineMat);
+      partnerLine.position.y = 0.05;
+      partnerGroup.add(partnerLine);
+    } else if (bossId === 'cryo_leviathan') {
+      root.add(this.createContactShadow(2.45, 0.6));
+      const ringGeo = this.g(new THREE.CylinderGeometry(2.1, 1.65, 1.45, 12));
+      const ring = new THREE.Mesh(ringGeo, primaryMat);
+      ring.position.y = 0.72;
+      ring.castShadow = true;
+      body.add(ring);
+      const crownGeo = this.g(new THREE.TorusGeometry(1.65, 0.26, 10, 24));
+      crownGeo.rotateX(Math.PI / 2);
+      const crown = new THREE.Mesh(crownGeo, coreMat);
+      crown.position.y = 1.55;
+      body.add(crown);
+      const spire = new THREE.Mesh(this.g(new THREE.ConeGeometry(0.75, 2.2, 8)), darkMat);
+      spire.position.y = 2.25;
+      spire.castShadow = true;
+      body.add(spire);
+    } else {
+      // Director Volkov / THE FIRST BROADCAST
+      root.add(this.createContactShadow(1.3, 0.55));
+      const cloakGeo = this.g(makeChamferedBoxGeometry(1.15, 2.05, 1.25, 0.12, 0.16));
+      const cloak = new THREE.Mesh(cloakGeo, primaryMat);
+      cloak.castShadow = true;
+      body.add(cloak);
+      const goldTrim = this.m(new THREE.MeshStandardMaterial({ color: 0xf5b942, roughness: 0.3, metalness: 0.8 }));
+      const pauldrons = new THREE.Mesh(this.g(makeChamferedBoxGeometry(0.95, 0.42, 1.72, 0.07, 0.1)), goldTrim);
+      pauldrons.position.y = 1.45;
+      pauldrons.castShadow = true;
+      body.add(pauldrons);
+      const core = new THREE.Mesh(this.g(new THREE.OctahedronGeometry(0.45, 0)), coreMat);
+      core.position.set(0.46, 1.32, 0);
+      body.add(core);
+      // Floating Broadcast halo rings behind Volkov
+      const haloGeo = this.g(new THREE.TorusGeometry(1.42, 0.09, 8, 32));
+      const halo = new THREE.Mesh(haloGeo, goldTrim);
+      halo.position.set(-0.4, 1.85, 0);
+      halo.rotation.y = Math.PI / 2;
+      body.add(halo);
+    }
+
+    const coneGeo = this.g(new THREE.PlaneGeometry(14, 0.32));
+    coneGeo.rotateX(-Math.PI / 2);
+    coneGeo.translate(7, 0, 0);
+    const telegraphMat = this.m(
+      new THREE.MeshBasicMaterial({ color: coreColor, transparent: true, opacity: 0, depthWrite: false })
+    );
+    const telegraphCone = new THREE.Mesh(coneGeo, telegraphMat);
+    telegraphCone.position.y = 0.09;
+    root.add(telegraphCone);
+
+    return {
+      root,
+      body,
+      turret,
+      coreMat,
+      primaryMat,
+      telegraphCone,
+      telegraphMat,
+      partnerGroup,
+      partnerLine,
+      partnerLineMat,
+      partnerMat,
+    };
+  }
+}

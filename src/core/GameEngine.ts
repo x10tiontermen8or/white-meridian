@@ -1,0 +1,2691 @@
+import * as THREE from 'three';
+import {
+  WORLD_CONSTANTS,
+  type CoopMode,
+  type LoadoutSelection,
+  type ObstacleBox,
+  type RoomDef,
+  type RunMode,
+  type RunStats,
+  type SectorLayout,
+} from './types';
+import { encodeSeedCode, randomRunSeed, SeededRng } from './Prng';
+import { StateMachine } from './StateMachine';
+import { InputManager } from './InputManager';
+import { CameraRig } from './CameraRig';
+import { getSectorTheme, type SectorTheme } from '../procedural/SectorThemes';
+import { generateSectorLayout } from '../procedural/SectorGenerator';
+import { TextureFactory } from '../procedural/TextureFactory';
+import {
+  MeshFactory,
+  type BossRig,
+  type BotRig,
+  type EnemyRig,
+  type PlayerRig,
+} from '../procedural/MeshFactory';
+import type {
+  BarrelEntity,
+  BossEntity,
+  BotEntity,
+  EnemyEntity,
+  HazardRingEntity,
+  PlayerEntity,
+  ProjectileEntity,
+  ThermalVentEntity,
+} from '../gameplay/Entities';
+import {
+  angleDiff,
+  applyBleedHit,
+  applyCleanKillSiphon,
+  applyPerfectDeflectRecovery,
+  applyThermalVentPurge,
+  clamp,
+  computeBleedDrainPerSec,
+  computeTargetTimeScale,
+  evaluateDeflect,
+  isBackstab,
+  isInsideRoom,
+  isPointInCone,
+  lerp,
+  lerpAngle,
+  resolveCircleVsAABB,
+  stepWorldTimeScale,
+} from '../gameplay/Combat';
+import {
+  computeUpgradeModifiers,
+  rollUpgradeChoices,
+  type UpgradeDef,
+  type UpgradeId,
+  type UpgradeModifiers,
+} from '../gameplay/Upgrades';
+import {
+  evaluateNewUnlocks,
+  getBotBehavior,
+  getVaneVariant,
+} from '../gameplay/Unlocks';
+import { Persistence } from '../gameplay/Persistence';
+import { createEnemyFromSpawn, updateEnemy } from '../ai/EnemyAI';
+import { updateKestrelBot } from '../ai/KestrelBotAI';
+import { createBossEntity, updateBoss } from '../ai/BossAI';
+import { AudioEngine } from '../audio/AudioEngine';
+import { TitleOverlay } from '../ui/TitleOverlay';
+import { HudController } from '../ui/HudController';
+import { TouchControls } from '../ui/TouchControls';
+import { TutorialCues, type TutorialCueStatus } from '../ui/TutorialCues';
+
+interface ActiveParticle {
+  mesh: THREE.Mesh;
+  vx: number;
+  vy: number;
+  vz: number;
+  life: number;
+  maxLife: number;
+  gravity: number;
+  scale0: number;
+  kind: 'spark' | 'smoke' | 'shard' | 'ghost' | 'ambient';
+}
+
+interface ActiveShockwave {
+  mesh: THREE.Mesh;
+  life: number;
+  maxLife: number;
+  maxRadius: number;
+}
+
+interface ActiveDecal {
+  mesh: THREE.Mesh;
+}
+
+interface DoorRuntime {
+  def: SectorLayout['doors'][number];
+  open: boolean;
+  openAnim: number;
+  leftLeaf: THREE.Mesh;
+  rightLeaf: THREE.Mesh;
+  stripMat: THREE.MeshBasicMaterial;
+}
+
+interface ActiveFloatingLabel {
+  el: HTMLDivElement;
+  x: number;
+  y: number;
+  z: number;
+  life: number;
+  maxLife: number;
+}
+
+const MAX_DECALS = 36;
+const MAX_PARTICLES = 180;
+
+export class GameEngine {
+  private canvas: HTMLCanvasElement;
+  private uiLayer: HTMLElement;
+  private vignetteEl: HTMLElement;
+  private bleedEl: HTMLElement;
+  private flashEl: HTMLElement;
+  private tickLayer: HTMLDivElement;
+
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private cameraRig: CameraRig;
+  private texFactory: TextureFactory;
+  private meshFactory: MeshFactory;
+
+  private hemiLight: THREE.HemisphereLight;
+  private sunLight: THREE.DirectionalLight;
+  private fillLight: THREE.DirectionalLight;
+  private flareLight: THREE.PointLight;
+  private sectorGroup = new THREE.Group();
+  private fxGroup = new THREE.Group();
+  private decalGroup = new THREE.Group();
+  private entityGroup = new THREE.Group();
+  private projGroup = new THREE.Group();
+
+  private sm = new StateMachine();
+  private input: InputManager;
+  private persistence = new Persistence();
+  private audio: AudioEngine;
+  private titleOverlay: TitleOverlay;
+  private hud: HudController;
+  private touchControls: TouchControls;
+  private tutorialCues: TutorialCues;
+
+  // Run state
+  private runSeed = randomRunSeed();
+  private seedCode = '';
+  private rng = new SeededRng(1);
+  private sectorIndex = 0;
+  private theme: SectorTheme = getSectorTheme(0);
+  private layout!: SectorLayout;
+  private currentRoomIndex = 0;
+  private clearedRooms = new Set<number>();
+  private score = 0;
+  private combo = 1;
+  private comboTimer = 0;
+  private elapsedSeconds = 0;
+  private sectorElapsed = 0;
+  private totalKills = 0;
+  private totalPerfectDeflects = 0;
+  private maxDeflectChain = 0;
+  private totalDamageTaken = 0;
+  private totalBleedPurged = 0;
+
+  private upgradeStacks: Record<string, number> = {};
+  private mods: UpgradeModifiers = computeUpgradeModifiers({});
+  private upgradeChoices: UpgradeDef[] = [];
+
+  private worldTimeScale = 1.0;
+  private hitstopTimer = 0;
+  private flashAlpha = 0;
+  private titleTime = 0;
+  private projCounter = 0;
+  private lastRafTime = 0;
+  private rafId = 0;
+  private disposed = false;
+
+  // Entities & visuals
+  private players: PlayerEntity[] = [];
+  private playerRigs: PlayerRig[] = [];
+  private bot: BotEntity | null = null;
+  private botRig: BotRig | null = null;
+  private enemies: EnemyEntity[] = [];
+  private enemyRigs = new Map<string, EnemyRig>();
+  private boss: BossEntity | null = null;
+  private bossRig: BossRig | null = null;
+  private bossCloneMeshes = new Map<string, THREE.Mesh>();
+  private fallingTileMeshes = new Map<string, THREE.Mesh>();
+  private projectiles: ProjectileEntity[] = [];
+  private projMeshes = new Map<string, THREE.Mesh>();
+  private projLines = new Map<string, THREE.Line>();
+  private hazards: HazardRingEntity[] = [];
+  private hazardMeshes = new Map<string, { fill: THREE.Mesh; ring: THREE.Mesh }>();
+  private vents: ThermalVentEntity[] = [];
+  private ventMeshes = new Map<string, { glow: THREE.Mesh; mat: THREE.MeshBasicMaterial; fill: THREE.Mesh }>();
+  private barrels: BarrelEntity[] = [];
+  private barrelMeshes = new Map<string, THREE.Group>();
+  private obstacleMeshes = new Map<string, THREE.Object3D>();
+  private doors: DoorRuntime[] = [];
+  private radarDishes: THREE.Object3D[] = [];
+  private beaconChevron: THREE.Mesh | null = null;
+  private calloutChevron: THREE.Mesh | null = null;
+  private botAimLine: THREE.Line | null = null;
+
+  private particles: ActiveParticle[] = [];
+  private shockwaves: ActiveShockwave[] = [];
+  private decals: ActiveDecal[] = [];
+  private floatingLabels: ActiveFloatingLabel[] = [];
+
+  private tutorialStatus: TutorialCueStatus = {
+    moved: false,
+    dashed: false,
+    struck: false,
+    deflected: false,
+  };
+
+  // Shared lightweight FX geometries
+  private sparkGeo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
+  private projSphereGeo = new THREE.SphereGeometry(0.22, 10, 10);
+  private projRailGeo = new THREE.BoxGeometry(0.95, 0.12, 0.16);
+  private projWaveGeo = new THREE.BoxGeometry(0.45, 0.2, 0.95);
+  private decalGeo = new THREE.CircleGeometry(1, 16);
+  private shockGeo = new THREE.RingGeometry(0.75, 1.0, 28);
+  private tmpVec = new THREE.Vector3();
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    uiLayer: HTMLElement,
+    vignetteEl: HTMLElement,
+    bleedEl: HTMLElement,
+    flashEl: HTMLElement
+  ) {
+    this.canvas = canvas;
+    this.uiLayer = uiLayer;
+    this.vignetteEl = vignetteEl;
+    this.bleedEl = bleedEl;
+    this.flashEl = flashEl;
+
+    this.decalGeo.rotateX(-Math.PI / 2);
+    this.shockGeo.rotateX(-Math.PI / 2);
+
+    this.tickLayer = document.createElement('div');
+    this.tickLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;';
+    this.uiLayer.appendChild(this.tickLayer);
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: this.canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.06;
+
+    this.scene = new THREE.Scene();
+    this.scene.add(this.sectorGroup, this.decalGroup, this.entityGroup, this.projGroup, this.fxGroup);
+
+    this.cameraRig = new CameraRig(window.innerWidth, window.innerHeight);
+
+    this.texFactory = new TextureFactory();
+    this.meshFactory = new MeshFactory(this.texFactory);
+
+    this.hemiLight = new THREE.HemisphereLight(0xfff3ef, 0x8ea9c4, 1.05);
+    this.sunLight = new THREE.DirectionalLight(0xffebd6, 1.65);
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.camera.near = 2;
+    this.sunLight.shadow.camera.far = 90;
+    const sc = 24;
+    this.sunLight.shadow.camera.left = -sc;
+    this.sunLight.shadow.camera.right = sc;
+    this.sunLight.shadow.camera.top = sc;
+    this.sunLight.shadow.camera.bottom = -sc;
+    this.sunLight.shadow.bias = -0.0005;
+    this.fillLight = new THREE.DirectionalLight(0xaad4f5, 0.45);
+    this.fillLight.position.set(-18, 12, -16);
+    this.flareLight = new THREE.PointLight(0xfbbf24, 0, 32, 1.4);
+    this.flareLight.position.set(0, 5, 0);
+
+    this.scene.add(this.hemiLight, this.sunLight, this.sunLight.target, this.fillLight, this.flareLight);
+
+    this.audio = new AudioEngine(this.persistence.state.muted);
+    this.input = new InputManager(this.canvas);
+    this.input.onFirstGesture = () => this.audio.unlock();
+    this.input.onBlurPause = () => {
+      if (this.sm.state === 'PLAYING') {
+        this.togglePause();
+      }
+    };
+
+    this.titleOverlay = new TitleOverlay(this.uiLayer, this.persistence, {
+      onDeploy: () => {
+        this.audio.unlock();
+        this.startNewRun();
+      },
+      onCoopChange: (mode: CoopMode) => {
+        this.persistence.setCoopMode(mode);
+      },
+      onRunModeChange: (mode: RunMode) => {
+        this.persistence.setRunMode(mode);
+      },
+      onLoadoutChange: (loadout: LoadoutSelection) => {
+        this.persistence.setLoadout(loadout);
+      },
+      onToggleMute: () => this.toggleMute(),
+    });
+
+    this.hud = new HudController(this.uiLayer, {
+      onPauseToggle: () => this.togglePause(),
+      onMuteToggle: () => this.toggleMute(),
+      onRestart: () => {
+        this.audio.unlock();
+        this.startNewRun();
+      },
+      onReturnTitle: () => this.returnToTitle(),
+      onSelectUpgrade: (id: UpgradeId) => this.pickUpgrade(id),
+      onNextSector: () => this.advanceToNextSector(),
+    });
+    this.hud.setMuteIcon(this.persistence.state.muted);
+
+    this.touchControls = new TouchControls(this.uiLayer, this.input.touch, () => this.audio.unlock());
+    this.tutorialCues = new TutorialCues(this.uiLayer);
+
+    window.addEventListener('resize', this.handleResize);
+
+    // Load live animated Sector 1 Alpine Radio Village diorama behind Title Screen!
+    this.loadSector(0, randomRunSeed(), true);
+    this.sm.force('TITLE');
+    this.titleOverlay.setVisible(true);
+
+    this.lastRafTime = performance.now();
+    this.rafId = requestAnimationFrame(this.loop);
+  }
+
+  private handleResize = (): void => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(w, h, false);
+    this.cameraRig.resize(w, h);
+  };
+
+  dispose(): void {
+    this.disposed = true;
+    cancelAnimationFrame(this.rafId);
+    window.removeEventListener('resize', this.handleResize);
+    this.input.dispose();
+    this.titleOverlay.dispose();
+    this.hud.dispose();
+    this.touchControls.dispose();
+    this.tutorialCues.dispose();
+    this.clearDynamicScene();
+    this.meshFactory.dispose();
+    this.texFactory.dispose();
+    this.sparkGeo.dispose();
+    this.projSphereGeo.dispose();
+    this.projRailGeo.dispose();
+    this.projWaveGeo.dispose();
+    this.decalGeo.dispose();
+    this.shockGeo.dispose();
+    this.renderer.dispose();
+  }
+
+  private toggleMute(): void {
+    const next = !this.persistence.state.muted;
+    this.persistence.setMuted(next);
+    this.audio.setMuted(next);
+    this.hud.setMuteIcon(next);
+    this.titleOverlay.updateMuteIcon();
+  }
+
+  private togglePause(): void {
+    if (this.sm.state === 'PLAYING') {
+      this.input.clearAll();
+      this.sm.transition('PAUSED');
+      this.hud.showPauseModal(this.seedCode, this.persistence.state.runMode);
+      this.touchControls.setVisible(false);
+    } else if (this.sm.state === 'PAUSED') {
+      const target = this.sm.resumeState;
+      this.hud.hideModal();
+      this.sm.transition(target);
+      this.touchControls.setVisible(target === 'PLAYING');
+    }
+  }
+
+  private returnToTitle(): void {
+    this.input.clearAll();
+    this.hud.hideModal();
+    this.sm.force('TITLE');
+    this.loadSector(0, randomRunSeed(), true);
+    this.titleOverlay.setVisible(true);
+    this.touchControls.setVisible(false);
+    this.audio.setMusicIntensity(0.18);
+  }
+
+  public startNewRun(): void {
+    this.input.clearAll();
+    this.hud.hideModal();
+    this.titleOverlay.setVisible(false);
+
+    this.runSeed = randomRunSeed();
+    this.seedCode = encodeSeedCode(this.runSeed);
+    this.rng = new SeededRng(this.runSeed);
+    this.score = 0;
+    this.combo = 1;
+    this.comboTimer = 0;
+    this.elapsedSeconds = 0;
+    this.totalKills = 0;
+    this.totalPerfectDeflects = 0;
+    this.maxDeflectChain = 0;
+    this.totalDamageTaken = 0;
+    this.totalBleedPurged = 0;
+    this.upgradeStacks = {};
+    this.mods = computeUpgradeModifiers({});
+    this.worldTimeScale = 1.0;
+    this.hitstopTimer = 0;
+    this.flashAlpha = 0;
+    this.tutorialStatus = { moved: false, dashed: false, struck: false, deflected: false };
+
+    this.loadSector(0, this.runSeed, false);
+    this.sm.force('PLAYING');
+    this.touchControls.setVisible(true);
+    this.hud.showRadioLog(this.theme.code, this.theme.name, this.theme.radioLog);
+    this.audio.setMusicIntensity(0.45);
+  }
+
+  private getActiveLoadout(): LoadoutSelection {
+    if (this.persistence.state.runMode === 'PURE_SKILL') {
+      return { vane: 'standard', bot: 'spotter', perk: 'none' };
+    }
+    return this.persistence.state.loadout;
+  }
+
+  private clearGroup(grp: THREE.Group): void {
+    while (grp.children.length > 0) {
+      grp.remove(grp.children[0]);
+    }
+  }
+
+  private clearDynamicScene(): void {
+    this.clearGroup(this.sectorGroup);
+    this.clearGroup(this.decalGroup);
+    this.clearGroup(this.entityGroup);
+    this.clearGroup(this.projGroup);
+    this.clearGroup(this.fxGroup);
+
+    for (const p of this.particles) {
+      (p.mesh.material as THREE.Material).dispose();
+    }
+    this.particles.length = 0;
+    for (const sw of this.shockwaves) {
+      (sw.mesh.material as THREE.Material).dispose();
+    }
+    this.shockwaves.length = 0;
+    for (const d of this.decals) {
+      (d.mesh.material as THREE.Material).dispose();
+    }
+    this.decals.length = 0;
+    for (const fl of this.floatingLabels) {
+      fl.el.remove();
+    }
+    this.floatingLabels.length = 0;
+
+    this.enemyRigs.clear();
+    this.projMeshes.clear();
+    this.projLines.clear();
+    this.hazardMeshes.clear();
+    for (const [, m] of this.bossCloneMeshes) {
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+    }
+    this.bossCloneMeshes.clear();
+    for (const [, m] of this.fallingTileMeshes) {
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+    }
+    this.fallingTileMeshes.clear();
+    if (this.beaconChevron) {
+      this.beaconChevron.geometry.dispose();
+      (this.beaconChevron.material as THREE.Material).dispose();
+    }
+    if (this.calloutChevron) {
+      this.calloutChevron.geometry.dispose();
+      (this.calloutChevron.material as THREE.Material).dispose();
+    }
+    if (this.botAimLine) {
+      this.botAimLine.geometry.dispose();
+      (this.botAimLine.material as THREE.Material).dispose();
+    }
+    this.ventMeshes.clear();
+    this.barrelMeshes.clear();
+    this.obstacleMeshes.clear();
+    this.doors.length = 0;
+    this.radarDishes.length = 0;
+    this.projectiles.length = 0;
+    this.hazards.length = 0;
+    this.enemies.length = 0;
+    this.vents.length = 0;
+    this.barrels.length = 0;
+    this.playerRigs.length = 0;
+    this.boss = null;
+    this.bossRig = null;
+    this.botRig = null;
+    this.beaconChevron = null;
+    this.calloutChevron = null;
+    this.botAimLine = null;
+
+    this.meshFactory.dispose();
+    this.texFactory.dispose();
+  }
+
+  private applyThemeLighting(theme: SectorTheme): void {
+    this.scene.background = new THREE.Color(theme.background);
+    this.scene.fog = new THREE.Fog(theme.fogColor, theme.fogNear, theme.fogFar);
+    this.hemiLight.color.setHex(theme.hemiSky);
+    this.hemiLight.groundColor.setHex(theme.hemiGround);
+    this.hemiLight.intensity = theme.hemiIntensity;
+    this.sunLight.color.setHex(theme.sunColor);
+    this.sunLight.intensity = theme.sunIntensity;
+    this.fillLight.color.setHex(theme.fillColor);
+    this.fillLight.intensity = theme.fillIntensity;
+    this.flareLight.intensity = 0;
+    this.audio.setSector(theme);
+  }
+
+  private loadSector(index: number, seed: number, isTitleDemo: boolean): void {
+    this.clearDynamicScene();
+    this.sectorIndex = index;
+    this.theme = getSectorTheme(index);
+    this.layout = generateSectorLayout(seed, index);
+    this.currentRoomIndex = 0;
+    this.clearedRooms.clear();
+    this.sectorElapsed = 0;
+    this.applyThemeLighting(this.theme);
+
+    // Build all sector rooms, doors, vents, barrels, and exterior props
+    for (const room of this.layout.rooms) {
+      const built = this.meshFactory.buildRoomMesh(room, this.theme);
+      this.sectorGroup.add(built.group);
+      built.obstacleMeshes.forEach((v, k) => this.obstacleMeshes.set(k, v));
+      built.ventMeshes.forEach((v, k) => this.ventMeshes.set(k, v));
+      built.barrelMeshes.forEach((v, k) => this.barrelMeshes.set(k, v));
+      this.radarDishes.push(...built.radarDishes);
+
+      for (const ventDef of room.vents) {
+        this.vents.push({
+          ...ventDef,
+          cooldown: 0,
+          maxCooldown: 14.0,
+          activeGlow: 1.0,
+        });
+      }
+      for (const bDef of room.barrels) {
+        this.barrels.push({
+          ...bDef,
+          hp: 15,
+          exploded: false,
+        });
+      }
+      if (!isTitleDemo) {
+        for (const sp of room.spawns) {
+          const enemy = createEnemyFromSpawn(sp, index);
+          this.enemies.push(enemy);
+          const rig = this.meshFactory.buildEnemyRig(enemy.archetype);
+          rig.root.position.set(enemy.x, enemy.y, enemy.z);
+          this.entityGroup.add(rig.root);
+          this.enemyRigs.set(enemy.id, rig);
+        }
+      }
+    }
+
+    for (const doorDef of this.layout.doors) {
+      const dm = this.meshFactory.buildDoorMesh(doorDef, this.theme);
+      this.sectorGroup.add(dm.group);
+      this.doors.push({
+        def: doorDef,
+        open: false,
+        openAnim: 0,
+        leftLeaf: dm.leftLeaf,
+        rightLeaf: dm.rightLeaf,
+        stripMat: dm.stripMat,
+      });
+    }
+
+    for (const prop of this.layout.props) {
+      this.sectorGroup.add(this.meshFactory.buildPropMesh(prop, this.theme, this.radarDishes));
+    }
+
+    // Wayfinding meridian beacon chevron (points north when room is cleared!)
+    const chevGeo = new THREE.ConeGeometry(0.55, 1.15, 3);
+    chevGeo.rotateX(-Math.PI / 2);
+    const chevMat = new THREE.MeshBasicMaterial({
+      color: this.theme.doorGlow,
+      transparent: true,
+      opacity: 0.88,
+    });
+    this.beaconChevron = new THREE.Mesh(chevGeo, chevMat);
+    this.beaconChevron.visible = false;
+    this.fxGroup.add(this.beaconChevron);
+
+    // KESTREL incoming deflectable shot callout chevron
+    const callGeo = new THREE.OctahedronGeometry(0.24, 0);
+    const callMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+    this.calloutChevron = new THREE.Mesh(callGeo, callMat);
+    this.calloutChevron.visible = false;
+    this.fxGroup.add(this.calloutChevron);
+
+    // Spawn players (preserve partial HP progression if transitioning between sectors)
+    const loadout = this.getActiveLoadout();
+    const vaneDef = getVaneVariant(loadout.vane);
+    const coop = this.persistence.state.coopMode;
+    const playerCount = coop === '2P_COOP' && !isTitleDemo ? 2 : 1;
+
+    const oldPlayers = this.players;
+    this.players = [];
+    for (let i = 0; i < playerCount; i++) {
+      const sp = this.layout.playerSpawns[i] ?? this.layout.playerSpawns[0];
+      const maxHp = 100 + this.mods.maxHpBonus;
+      const carryHp =
+        !isTitleDemo && index > 0 && oldPlayers[i]
+          ? Math.min(maxHp, Math.max(Math.round(maxHp * 0.55), oldPlayers[i].hp + 25))
+          : maxHp;
+      const maxDash = 2 + this.mods.extraDashCharges;
+      const p: PlayerEntity = {
+        id: i,
+        label: i === 0 ? 'P1' : 'P2',
+        x: sp.x,
+        z: sp.z,
+        vx: 0,
+        vz: 0,
+        aimAngle: -Math.PI / 2,
+        hp: carryHp,
+        maxHp,
+        stamina: 100,
+        maxStamina: 100,
+        bleedStacks: 0,
+        bleedTimer: 0,
+        dashCharges: maxDash,
+        maxDashCharges: maxDash,
+        dashRechargeTimer: 0,
+        dashActiveTimer: 0,
+        dashDirX: 0,
+        dashDirZ: -1,
+        dashIframeTimer: 0,
+        strikeTimer: 0,
+        strikeCooldown: 0,
+        strikeSwingDir: 1,
+        strikeComboStep: 0,
+        strikeFollowupTimer: 0,
+        strikeHitIds: new Set(),
+        guarding: false,
+        guardTimer: 0,
+        perfectWindowTimer: 0,
+        guardBreakTimer: 0,
+        deflectChain: 0,
+        deflectChainTimer: 0,
+        invulnTimer: 0,
+        flashTimer: 0,
+        activity: 0,
+        actionImpulse: 0,
+        squash: 1,
+        downed: false,
+        reviveProgress: 0,
+        ventProgress: 0,
+        onVentId: null,
+        lastMoveDirX: 0,
+        lastMoveDirZ: -1,
+      };
+      this.players.push(p);
+      const rig = this.meshFactory.buildPlayerRig(i as 0 | 1, vaneDef.bladeColor);
+      rig.root.position.set(p.x, 0, p.z);
+      this.entityGroup.add(rig.root);
+      this.playerRigs.push(rig);
+    }
+
+    // Spawn KESTREL-4 tactical cube drone in 1P+Bot (and live title demo!)
+    if (coop === '1P_BOT' || isTitleDemo) {
+      const botDef = getBotBehavior(loadout.bot);
+      this.bot = {
+        x: this.players[0].x + 1.8,
+        z: this.players[0].z + 0.8,
+        vx: 0,
+        vz: 0,
+        aimAngle: -Math.PI / 2,
+        hp: 60,
+        maxHp: 60,
+        state: 'follow',
+        stateTimer: 0,
+        fireCooldown: 0.4,
+        interceptCooldown: 0,
+        disabledTimer: 0,
+        targetEnemyId: null,
+        calloutProjId: null,
+        hoverPhase: 0,
+        flashTimer: 0,
+      };
+      this.botRig = this.meshFactory.buildBotRig(botDef.lensColor);
+      this.botRig.root.position.set(this.bot.x, 0, this.bot.z);
+      this.entityGroup.add(this.botRig.root);
+
+      const aimGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(),
+        new THREE.Vector3(0, 0, 1),
+      ]);
+      const aimMat = new THREE.LineBasicMaterial({
+        color: botDef.lensColor,
+        transparent: true,
+        opacity: 0.35,
+      });
+      this.botAimLine = new THREE.Line(aimGeo, aimMat);
+      this.botAimLine.visible = false;
+      this.fxGroup.add(this.botAimLine);
+    } else {
+      this.bot = null;
+      this.botRig = null;
+    }
+
+    // Spawn Sector Boss inside Room 3
+    if (!isTitleDemo) {
+      const bossRoom = this.layout.rooms[this.layout.bossArenaIndex];
+      this.boss = createBossEntity(
+        this.layout.bossId,
+        this.layout.bossSpawn.x,
+        this.layout.bossSpawn.z,
+        bossRoom
+      );
+      this.bossRig = this.meshFactory.buildBossRig(this.layout.bossId);
+      this.bossRig.root.position.set(this.boss.x, 0, this.boss.z);
+      this.entityGroup.add(this.bossRig.root);
+
+      if (this.boss.partner && this.bossRig.partnerGroup) {
+        this.bossRig.partnerGroup.position.set(
+          this.boss.partner.x,
+          this.boss.partner.y,
+          this.boss.partner.z
+        );
+        this.entityGroup.add(this.bossRig.partnerGroup);
+      }
+
+      // Collapsing edge tiles for Sector 4 Cryo-Shaft Leviathan
+      for (const tile of this.boss.fallingTiles) {
+        const geo = new THREE.BoxGeometry(tile.w - 0.16, 0.7, tile.d - 0.16);
+        const mat = new THREE.MeshStandardMaterial({
+          color: 0x3a465c,
+          roughness: 0.75,
+          metalness: 0.25,
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(tile.x, -0.35, tile.z);
+        mesh.receiveShadow = true;
+        this.sectorGroup.add(mesh);
+        this.fallingTileMeshes.set(tile.id, mesh);
+      }
+    }
+
+    // Snap camera immediately on sector load
+    const sp = this.layout.playerSpawns[0];
+    this.cameraRig.snap(sp.x, sp.z - 2.5, 10.6);
+    this.updateSunTarget();
+  }
+
+  private updateSunTarget(): void {
+    const f = this.cameraRig.focus;
+    this.sunLight.position.set(
+      f.x + this.theme.sunOffset[0],
+      this.theme.sunOffset[1],
+      f.z + this.theme.sunOffset[2]
+    );
+    this.sunLight.target.position.set(f.x, 0, f.z);
+    this.sunLight.target.updateMatrixWorld();
+  }
+
+  private loop = (now: number): void => {
+    if (this.disposed) return;
+    this.rafId = requestAnimationFrame(this.loop);
+
+    const rawDt = (now - this.lastRafTime) / 1000;
+    this.lastRafTime = now;
+    const realDt = Math.min(WORLD_CONSTANTS.FIXED_DT_CAP, Math.max(0.001, rawDt));
+
+    this.input.tickBuffers(realDt);
+    this.handleGlobalKeys();
+
+    if (this.sm.state === 'TITLE') {
+      this.updateTitleDemo(realDt);
+    } else if (this.sm.state === 'PLAYING') {
+      this.updatePlaying(realDt);
+    } else if (this.sm.state === 'PAUSED' || this.sm.state === 'UPGRADE' || this.sm.state === 'SECTOR_CLEAR') {
+      this.audio.update(realDt, 0.12, 0, false);
+    } else {
+      this.updateAmbientParticles(realDt * 0.35);
+      this.updateParticlesAndFx(realDt * 0.45);
+      this.audio.update(realDt, 0.1, 0, false);
+    }
+
+    this.cameraRig.update(realDt);
+    this.updateSunTarget();
+    this.renderer.render(this.scene, this.cameraRig.camera);
+
+    this.hud.updateHud({
+      state: this.sm.state,
+      sectorIndex: this.sectorIndex,
+      score: this.score,
+      combo: this.combo,
+      bestScore: this.persistence.getBestScore(this.persistence.state.runMode),
+      isDarkSector: this.theme.index >= 3,
+      realDt,
+      players: this.players.map((p) => ({
+        label: p.label,
+        hpRatio: p.hp / Math.max(1, p.maxHp),
+        bleedStacks: p.bleedStacks,
+        dashCharges: p.dashCharges,
+        maxDashCharges: p.maxDashCharges,
+        isP2: p.id === 1,
+      })),
+      boss: this.boss
+        ? {
+            active: this.boss.active && !this.boss.defeated,
+            name: this.boss.name,
+            subtitle: this.boss.subtitle,
+            hpRatio: this.boss.hp / this.boss.maxHp,
+            phase: this.boss.phase,
+          }
+        : undefined,
+    });
+    this.tutorialCues.update(
+      this.tutorialStatus,
+      this.sectorIndex,
+      this.sectorElapsed,
+      this.sm.state === 'PLAYING',
+      this.touchControls.isTouchActive,
+      this.persistence.state.coopMode === '2P_COOP'
+    );
+  };
+
+  private handleGlobalKeys(): void {
+    if (this.input.consumePause()) {
+      if (this.sm.state === 'PLAYING' || this.sm.state === 'PAUSED') {
+        this.togglePause();
+      }
+    }
+    if (this.input.consumeRestart()) {
+      if (this.sm.state === 'GAMEOVER' || this.sm.state === 'VICTORY') {
+        this.startNewRun();
+      }
+    }
+  }
+
+  private updateTitleDemo(realDt: number): void {
+    this.titleTime += realDt;
+    // Gentle panoramic tilt-shift showcase of the living Sector 1 Alpine diorama
+    const driftX = Math.sin(this.titleTime * 0.24) * 3.4;
+    const driftZ = -0.8 + Math.cos(this.titleTime * 0.18) * 1.4;
+    this.cameraRig.setTarget(driftX, driftZ, 9.6);
+
+    for (const d of this.radarDishes) {
+      d.rotation.y += realDt * 0.45;
+    }
+
+    if (this.players[0] && this.playerRigs[0]) {
+      const p = this.players[0];
+      p.aimAngle = -Math.PI * 0.5 + Math.sin(this.titleTime * 0.7) * 0.45;
+      this.syncPlayerVisual(p, this.playerRigs[0], realDt);
+    }
+
+    if (this.bot && this.botRig) {
+      this.bot.hoverPhase += realDt * 3.2;
+      this.bot.x = Math.cos(this.titleTime * 0.9) * 2.1;
+      this.bot.z = this.players[0].z - 0.6 + Math.sin(this.titleTime * 0.9) * 1.2;
+      this.botRig.root.position.set(this.bot.x, Math.sin(this.bot.hoverPhase) * 0.16, this.bot.z);
+      this.botRig.cube.rotation.y = this.titleTime * 0.8;
+    }
+
+    // Subtle title/gameplay drifting snow/spore ambient particles + gentle chimney smoke from cabins
+    if (this.theme.index === 0 && Math.random() < realDt * 2.5) {
+      for (const r of this.layout.rooms) {
+        if (r.index !== this.currentRoomIndex) continue;
+        for (const obs of r.obstacles) {
+          if (obs.kind === 'cabin' && Math.random() < 0.45) {
+            this.spawnParticles(obs.x - obs.w * 0.25, obs.h + 0.95, obs.z - obs.d * 0.15, 0xf8fafc, 1, 'smoke');
+          }
+        }
+      }
+    }
+    this.updateAmbientParticles(realDt);
+    this.updateParticlesAndFx(realDt);
+    this.vignetteEl.style.opacity = '0.22';
+    this.bleedEl.style.opacity = '0';
+    this.canvas.style.filter = 'none';
+    this.audio.update(realDt, 0.72, 0, false);
+  }
+
+  private updatePlaying(realDt: number): void {
+    this.elapsedSeconds += realDt;
+    this.sectorElapsed += realDt;
+
+    // Hitstop freeze frame for juicy deflects & heavy impacts!
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer -= realDt;
+      this.flashAlpha = Math.max(0, this.flashAlpha - realDt * 4.5);
+      this.flashEl.style.opacity = this.flashAlpha.toFixed(2);
+      return;
+    }
+
+    const coop = this.persistence.state.coopMode === '2P_COOP';
+    const mouse = this.input.mouseNdc;
+    const mouseWorld = mouse.active ? this.cameraRig.raycastGround(mouse.x, mouse.y) : null;
+
+    // Step player inputs & Kinematic Static activity calculation
+    const activities: number[] = [];
+    let maxBleed = 0;
+    for (let i = 0; i < this.players.length; i++) {
+      const p = this.players[i];
+      if (!p.downed) {
+        const snap = this.input.samplePlayer(i as 0 | 1, coop, mouseWorld);
+        this.updatePlayer(p, snap, realDt);
+        activities.push(p.activity);
+        if (p.bleedStacks > maxBleed) maxBleed = p.bleedStacks;
+      } else {
+        p.activity = 0;
+        activities.push(0);
+      }
+    }
+
+    // 2P Co-op Revive Ring logic
+    if (coop && this.players.length === 2) {
+      this.updateCoopRevive(realDt);
+    }
+
+    // KINEMATIC STATIC — global world time smoothly eases 0.05x .. 1.0x!
+    const targetScale = computeTargetTimeScale(activities);
+    this.worldTimeScale = stepWorldTimeScale(this.worldTimeScale, targetScale, realDt);
+    const dt = realDt * this.worldTimeScale;
+
+    // Visual & Audio feedback for Kinematic Static
+    const slowFactor = 1 - clamp((this.worldTimeScale - 0.05) / 0.95, 0, 1);
+    this.vignetteEl.style.opacity = (0.24 + slowFactor * 0.38).toFixed(2);
+    this.canvas.style.filter =
+      slowFactor > 0.15 ? `saturate(${(1 - slowFactor * 0.28).toFixed(2)})` : 'none';
+    this.flashAlpha = Math.max(0, this.flashAlpha - realDt * 4.2);
+    this.flashEl.style.opacity = this.flashAlpha.toFixed(2);
+
+    // Subtle warm edge pulse during Thermal-Static Bleed
+    if (maxBleed > 0) {
+      const pulse = 0.22 + maxBleed * 0.14 + Math.sin(this.elapsedSeconds * (4.5 + maxBleed * 1.5)) * 0.12;
+      this.bleedEl.style.opacity = clamp(pulse, 0, 0.72).toFixed(2);
+    } else {
+      this.bleedEl.style.opacity = '0';
+    }
+
+    // Combo decay
+    if (this.comboTimer > 0) {
+      this.comboTimer -= dt;
+      if (this.comboTimer <= 0) this.combo = 1;
+    }
+
+    // Track current active room & check door unlocks
+    this.updateRoomProgression(realDt);
+    const activeRoom = this.layout.rooms[this.currentRoomIndex];
+    const activeObstacles = this.getActiveObstacles();
+
+    // Update KESTREL-4 Tactical Bot
+    if (this.bot && this.botRig && this.players[0]) {
+      const loadout = this.getActiveLoadout();
+      updateKestrelBot(this.bot, {
+        dt,
+        behavior: loadout.bot,
+        player: this.players[0],
+        enemies: this.enemies.filter((e) => e.roomIndex === this.currentRoomIndex && e.hp > 0),
+        projectiles: this.projectiles,
+        obstacles: activeObstacles,
+        spawnSuppressionPing: (x, z, vx, vz) => {
+          this.spawnProjectile({
+            x,
+            z,
+            vx,
+            vz,
+            kind: 'bot_ping',
+            damage: 6,
+            owner: 'bot',
+            color: getBotBehavior(loadout.bot).lensColor,
+            radius: 0.15,
+          });
+        },
+        onInterceptProjectile: (proj) => {
+          this.spawnParticles(proj.x, 0.75, proj.z, 0x38bdf8, 8, 'spark');
+          this.removeProjectile(proj);
+        },
+        onSiphonPulse: () => {
+          const p0 = this.players[0];
+          if (p0 && p0.bleedStacks > 0) {
+            p0.bleedStacks = Math.max(0, p0.bleedStacks - 1);
+            p0.hp = Math.min(p0.maxHp, p0.hp + 6);
+            this.totalBleedPurged++;
+            this.spawnShockwave(this.bot!.x, this.bot!.z, 2.8, 0x34d399, 0.35);
+            this.spawnFloatingLabel(p0.x, 1.9, p0.z, 'RELAY +6', '#34d399');
+          }
+        },
+      });
+      this.syncBotVisual(realDt);
+    }
+
+    // Update enemies in active room
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (e.roomIndex !== this.currentRoomIndex) continue;
+      const room = this.layout.rooms[e.roomIndex];
+      updateEnemy(e, {
+        dt,
+        sectorIndex: this.sectorIndex,
+        players: this.players,
+        room,
+        obstacles: activeObstacles,
+        spawnProjectile: (opts) => this.spawnProjectile(opts),
+        onMeleeHit: (pl, dmg, fx, fz) => this.damagePlayer(pl, dmg, fx, fz, 1),
+        onTelegraphTick: () => this.audio.playTelegraphTick(),
+        onFireSfx: (kind) => this.audio.playEnemyFire(kind),
+      });
+
+      // Wall-slam bonus damage when shoved hard into cover/walls!
+      const speed = Math.hypot(e.vx, e.vz);
+      if (e.staggerTimer > 0 && speed > 7.2 && e.wallSlamCooldown <= 0) {
+        for (const obs of activeObstacles) {
+          if (!obs.blocksMovement) continue;
+          const res = resolveCircleVsAABB(e.x, e.z, e.radius + 0.14, obs.x, obs.z, obs.w, obs.d);
+          if (res.collided) {
+            e.wallSlamCooldown = 0.45;
+            this.damageEnemy(e, 18, false, this.players[0]);
+            this.spawnFloatingLabel(e.x, 1.7, e.z, 'SLAM 18', '#fbbf24');
+            this.spawnParticles(e.x, 0.8, e.z, 0xfbbf24, 10, 'spark');
+            this.cameraRig.addShake(0.28, -res.normalX, -res.normalZ);
+            break;
+          }
+        }
+      }
+
+      if (e.hp <= 0) {
+        this.killEnemy(e, i, this.players[0], false);
+      } else {
+        this.syncEnemyVisual(e);
+      }
+    }
+
+    // Update Boss in Boss Arena
+    if (this.boss && !this.boss.defeated && this.currentRoomIndex === this.layout.bossArenaIndex) {
+      if (!this.boss.active) {
+        this.boss.active = true;
+        this.audio.playBossHorn();
+        this.audio.setMusicIntensity(0.95);
+        this.spawnFloatingLabel(this.boss.x, 2.8, this.boss.z, this.boss.name, '#fbbf24');
+      }
+      updateBoss(this.boss, {
+        dt,
+        room: this.layout.rooms[this.layout.bossArenaIndex],
+        players: this.players,
+        obstacles: activeObstacles,
+        spawnProjectile: (opts) => this.spawnProjectile(opts),
+        spawnHazard: (opts) => this.spawnHazard(opts),
+        spawnParasite: (x, z) => {
+          if (this.enemies.filter((e) => e.roomIndex === this.layout.bossArenaIndex).length >= 5) return;
+          const pEnemy = createEnemyFromSpawn(
+            {
+              id: `par_${Math.random().toString(36).slice(2, 8)}`,
+              archetype: 'parasite',
+              x,
+              z,
+              facing: 0,
+              roomIndex: this.layout.bossArenaIndex,
+            },
+            this.sectorIndex
+          );
+          this.enemies.push(pEnemy);
+          const rig = this.meshFactory.buildEnemyRig('parasite');
+          this.entityGroup.add(rig.root);
+          this.enemyRigs.set(pEnemy.id, rig);
+        },
+        onBossSfx: (k) => {
+          if (k === 'horn') this.audio.playBossHorn();
+          else if (k === 'rail') this.audio.playEnemyFire('rail');
+          else if (k === 'heavy') this.audio.playEnemyFire('heavy');
+          else if (k === 'mortar') this.audio.playExplosion();
+          else if (k === 'slash') this.audio.playStrike(1);
+          else if (k === 'blackout') this.audio.playBossHorn();
+        },
+        onShake: (mag, dx, dz) => this.cameraRig.addShake(mag, dx, dz),
+        onPlayerMeleeHit: (pl, dmg, fx, fz) => this.damagePlayer(pl, dmg, fx, fz, 1),
+        onFloatingText: (x, z, text, color) => this.spawnFloatingLabel(x, 2.4, z, text, color),
+      });
+
+      this.syncBossVisual(dt);
+    } else {
+      this.flareLight.intensity = Math.max(0, this.flareLight.intensity - realDt * 4);
+    }
+
+    // Update projectiles, hazards, thermal vents, barrels, radar dishes
+    this.updateProjectiles(dt, activeObstacles);
+    this.updateHazards(dt);
+    this.updateThermalVents(dt, realDt);
+    this.updateParticlesAndFx(realDt);
+    this.updateAmbientParticles(dt + realDt * 0.15);
+
+    for (const d of this.radarDishes) {
+      d.rotation.y += dt * 0.55;
+    }
+
+    // Update Dynamic Camera (Exploration aim-bias vs Boss Arena full-frame vs 2P Co-op midpoint)
+    this.updateCameraFocus(activeRoom);
+
+    // Music intensity
+    const inCombat = this.enemies.some((e) => e.roomIndex === this.currentRoomIndex);
+    if (this.boss?.active && !this.boss.defeated) {
+      this.audio.setMusicIntensity(1.0);
+    } else if (inCombat) {
+      this.audio.setMusicIntensity(0.72);
+    } else {
+      this.audio.setMusicIntensity(0.32);
+    }
+    this.audio.update(realDt, this.worldTimeScale, maxBleed, true);
+
+    // Check Defeat (all active players hit 0 HP / downed)
+    if (this.players.every((p) => p.downed || p.hp <= 0)) {
+      this.finishRun(false);
+    }
+  }
+
+  private updatePlayer(
+    p: PlayerEntity,
+    input: ReturnType<InputManager['samplePlayer']>,
+    realDt: number
+  ): void {
+    const loadout = this.getActiveLoadout();
+    const vane = getVaneVariant(loadout.vane);
+    const perkStamina = loadout.perk === 'field_battery' ? 1.2 : 1.0;
+    const perkBleed = loadout.perk === 'phase_liner' ? 0.85 : 1.0;
+    const perkDeflectDmg = loadout.perk === 'acoustic_lens' ? 1.15 : 1.0;
+
+    // Input activity drives Kinematic Static!
+    const moveMag = Math.hypot(input.moveX, input.moveZ);
+    if (moveMag > 0.15) this.tutorialStatus.moved = true;
+
+    const worldMove = this.cameraRig.screenMoveToWorld(input.moveX, input.moveZ);
+    const moveLen = Math.hypot(worldMove.x, worldMove.z);
+    if (moveLen > 0.08) {
+      p.lastMoveDirX = worldMove.x / moveLen;
+      p.lastMoveDirZ = worldMove.z / moveLen;
+    }
+
+    // Aim resolution (Pointer raycast vs Gamepad Right Stick vs smart KB-only auto-facing)
+    let aimTargetDelta = 0;
+    if (input.aimActive) {
+      const targetAngle = Math.atan2(input.aimDirZ, input.aimDirX);
+      aimTargetDelta = Math.abs(angleDiff(targetAngle, p.aimAngle));
+      p.aimAngle = lerpAngle(p.aimAngle, targetAngle, 1 - Math.exp(-22 * realDt));
+    } else if (input.hasPointerAim) {
+      const targetAngle = Math.atan2(input.aimWorldZ - p.z, input.aimWorldX - p.x);
+      aimTargetDelta = Math.abs(angleDiff(targetAngle, p.aimAngle));
+      p.aimAngle = lerpAngle(p.aimAngle, targetAngle, 1 - Math.exp(-24 * realDt));
+    } else {
+      // KB-only smart facing: snap gently toward nearest incoming projectile or enemy in front cone
+      let snapAngle: number | null = null;
+      let bestDist = 8.5;
+      for (const proj of this.projectiles) {
+        if (proj.owner === 'player' || proj.owner === 'bot' || proj.deflected) continue;
+        const d = Math.hypot(proj.x - p.x, proj.z - p.z);
+        if (d < bestDist) {
+          bestDist = d;
+          snapAngle = Math.atan2(proj.z - p.z, proj.x - p.x);
+        }
+      }
+      if (snapAngle === null && moveLen > 0.15) {
+        snapAngle = Math.atan2(p.lastMoveDirZ, p.lastMoveDirX);
+      } else if (snapAngle === null) {
+        let bestEnemyDist = 11;
+        for (const e of this.enemies) {
+          if (e.roomIndex !== this.currentRoomIndex) continue;
+          const d = Math.hypot(e.x - p.x, e.z - p.z);
+          if (d < bestEnemyDist) {
+            bestEnemyDist = d;
+            snapAngle = Math.atan2(e.z - p.z, e.x - p.x);
+          }
+        }
+      }
+      if (snapAngle !== null) {
+        p.aimAngle = lerpAngle(p.aimAngle, snapAngle, 1 - Math.exp(-16 * realDt));
+      }
+    }
+
+    // Cooldowns & timers (scaled softly so responsive player actions never feel sluggish in slow-mo!)
+    const playerDt = realDt * Math.max(0.55, this.worldTimeScale);
+    p.invulnTimer = Math.max(0, p.invulnTimer - playerDt);
+    p.flashTimer = Math.max(0, p.flashTimer - realDt);
+    p.strikeCooldown = Math.max(0, p.strikeCooldown - playerDt);
+    p.strikeTimer = Math.max(0, p.strikeTimer - playerDt);
+    p.strikeFollowupTimer = Math.max(0, p.strikeFollowupTimer - playerDt);
+    p.guardBreakTimer = Math.max(0, p.guardBreakTimer - playerDt);
+    p.dashIframeTimer = Math.max(0, p.dashIframeTimer - playerDt);
+    p.deflectChainTimer = Math.max(0, p.deflectChainTimer - playerDt);
+    if (p.deflectChainTimer <= 0) p.deflectChain = 0;
+
+    // Dash charge recharge
+    if (p.dashCharges < p.maxDashCharges) {
+      p.dashRechargeTimer += playerDt * perkStamina;
+      if (p.dashRechargeTimer >= 1.15) {
+        p.dashRechargeTimer = 0;
+        p.dashCharges++;
+      }
+    }
+
+    // Stamina regen when not actively holding guard
+    if (!p.guarding) {
+      p.stamina = Math.min(
+        p.maxStamina,
+        p.stamina + 34 * this.mods.staminaRegenMult * perkStamina * playerDt
+      );
+    }
+
+    // Dash activation (with i-frames, ghost trail & optional Phase Surge shockwave!)
+    if (input.dashPressed && p.dashCharges > 0 && p.dashActiveTimer <= 0) {
+      this.tutorialStatus.dashed = true;
+      p.dashCharges--;
+      p.dashActiveTimer = 0.16;
+      p.dashIframeTimer = 0.24;
+      p.dashDirX = moveLen > 0.15 ? p.lastMoveDirX : Math.cos(p.aimAngle);
+      p.dashDirZ = moveLen > 0.15 ? p.lastMoveDirZ : Math.sin(p.aimAngle);
+      p.actionImpulse = 1.0;
+      p.squash = 1.32;
+      this.audio.playDash();
+      this.spawnDecal(p.x, p.z, 0.55, 'skid', Math.atan2(p.dashDirZ, p.dashDirX));
+
+      if (this.mods.phaseSurgeLevel > 0) {
+        this.emitShockwaveAttack(p, 2.7 + this.mods.phaseSurgeLevel * 0.5, 16 * this.mods.phaseSurgeLevel, 0xf59e0b);
+      }
+    }
+
+    // Deflect / Guard state (Resonance Vane mirror-face!)
+    const wasGuarding = p.guarding;
+    p.guarding =
+      p.guardBreakTimer <= 0 &&
+      p.dashActiveTimer <= 0 &&
+      (input.deflectHeld || input.deflectPressed) &&
+      p.stamina > 6;
+
+    if (p.guarding) {
+      if (!wasGuarding || input.deflectPressed) {
+        p.perfectWindowTimer =
+          WORLD_CONSTANTS.PERFECT_DEFLECT_WINDOW +
+          vane.perfectWindowDelta +
+          this.mods.perfectWindowBonus;
+        p.actionImpulse = 1.0;
+        p.guardTimer = 0;
+      } else {
+        p.guardTimer += realDt;
+        p.perfectWindowTimer = Math.max(0, p.perfectWindowTimer - realDt);
+        // Holding guard slowly drains stamina (no effortless infinite camping!)
+        p.stamina = Math.max(0, p.stamina - 18 * realDt);
+      }
+    } else {
+      p.perfectWindowTimer = 0;
+      p.guardTimer = 0;
+    }
+
+    // Check immediate active projectile deflect window if player snapped up Resonance Vane!
+    if (p.guarding) {
+      this.checkPlayerDeflects(p, vane.guardArcMult, vane.deflectDamageMult * perkDeflectDmg);
+    }
+
+    // Strike cleave (Resonance Vane kinetic slash!)
+    if ((input.strikePressed || (input.strikeHeld && p.strikeCooldown <= 0)) && p.strikeCooldown <= 0 && p.dashActiveTimer <= 0) {
+      this.triggerStrike(p, vane, false);
+      if (vane.doubleCleave) {
+        p.strikeFollowupTimer = 0.14;
+      }
+    } else if (p.strikeFollowupTimer > 0 && p.strikeFollowupTimer - playerDt <= 0) {
+      this.triggerStrike(p, vane, true);
+    }
+
+    // Update active movement physics
+    if (p.dashActiveTimer > 0) {
+      p.dashActiveTimer -= realDt;
+      const dashSpeed = 20.5 * vane.dashSpeedMult;
+      p.vx = p.dashDirX * dashSpeed;
+      p.vz = p.dashDirZ * dashSpeed;
+      if (Math.random() < 0.7) {
+        this.spawnParticles(p.x, 0.72, p.z, p.id === 0 ? 0x3b82f6 : 0xf4685b, 1, 'ghost');
+      }
+    } else {
+      const topSpeed = p.guarding ? 3.8 : 7.4;
+      const targetVx = worldMove.x * topSpeed;
+      const targetVz = worldMove.z * topSpeed;
+      const accel = moveLen > 0.08 ? 22 : 18;
+      const alpha = 1 - Math.exp(-accel * realDt);
+      p.vx = lerp(p.vx, targetVx, alpha);
+      p.vz = lerp(p.vz, targetVz, alpha);
+    }
+
+    p.x += p.vx * realDt;
+    p.z += p.vz * realDt;
+
+    // Collide against obstacles + closed blast doors
+    const obstacles = this.getActiveObstacles();
+    for (const obs of obstacles) {
+      if (!obs.blocksMovement) continue;
+      const res = resolveCircleVsAABB(p.x, p.z, WORLD_CONSTANTS.PLAYER_RADIUS, obs.x, obs.z, obs.w, obs.d);
+      if (res.collided) {
+        p.x = res.x;
+        p.z = res.z;
+      }
+    }
+    for (const door of this.doors) {
+      if (door.open) continue;
+      const res = resolveCircleVsAABB(p.x, p.z, WORLD_CONSTANTS.PLAYER_RADIUS, door.def.x, door.def.z, door.def.w, door.def.d);
+      if (res.collided) {
+        p.x = res.x;
+        p.z = res.z;
+      }
+    }
+
+    // Clamp inside circular bore-shaft pit (+ falling tile hazards!)
+    const activeRoom = this.layout.rooms[this.currentRoomIndex];
+    if (activeRoom.shape === 'circle' && activeRoom.radius) {
+      const dx = p.x - activeRoom.centerX;
+      const dz = p.z - activeRoom.centerZ;
+      const dist = Math.hypot(dx, dz);
+      const maxR = activeRoom.radius - WORLD_CONSTANTS.PLAYER_RADIUS - 0.35;
+      if (dist > maxR && dist > 0.001) {
+        p.x = activeRoom.centerX + (dx / dist) * maxR;
+        p.z = activeRoom.centerZ + (dz / dist) * maxR;
+      }
+      // Check gone collapsing tiles -> knock player back safely with minor thermal burn
+      if (this.boss) {
+        for (const tile of this.boss.fallingTiles) {
+          if (tile.state === 'gone') {
+            if (Math.abs(p.x - tile.x) < tile.w * 0.45 && Math.abs(p.z - tile.z) < tile.d * 0.45) {
+              const pullX = activeRoom.centerX - p.x;
+              const pullZ = activeRoom.centerZ - p.z;
+              const pullLen = Math.hypot(pullX, pullZ) || 1;
+              p.x += (pullX / pullLen) * 2.2;
+              p.z += (pullZ / pullLen) * 2.2;
+              this.damagePlayer(p, 14, tile.x, tile.z, 1);
+              this.spawnFloatingLabel(p.x, 1.8, p.z, 'PITFALL!', '#fb923c');
+            }
+          }
+        }
+      }
+    }
+
+    // Soft leash inside camera bounds during 2P co-op
+    if (this.players.length === 2) {
+      const f = this.cameraRig.focus;
+      const hb = this.cameraRig.getVisibleHalfBounds();
+      p.x = clamp(p.x, f.x - hb.halfX + 1.0, f.x + hb.halfX - 1.0);
+      p.z = clamp(p.z, f.z - hb.halfZ + 1.5, f.z + hb.halfZ - 1.5);
+    }
+
+    // Thermal-Static Bleed drain (scaled calmly during 0.05x slow-mo so reading sightlines feels fair!)
+    if (p.bleedStacks > 0) {
+      const drainRate = computeBleedDrainPerSec(p.bleedStacks, this.mods.bleedDrainMult * perkBleed);
+      const bleedScale = Math.max(0.18, this.worldTimeScale);
+      p.hp = Math.max(0, p.hp - drainRate * realDt * bleedScale);
+      if (p.hp <= 0) {
+        this.onPlayerDowned(p);
+      }
+    }
+
+    // Decay action impulse & squash-and-stretch
+    p.actionImpulse = Math.max(0, p.actionImpulse - realDt / WORLD_CONSTANTS.ACTION_IMPULSE_DECAY);
+    const aimNudge = aimTargetDelta > 0.04 ? 0.1 : 0;
+    const guardAct = p.guarding ? 0.25 : 0;
+    p.activity = clamp(Math.max(moveMag, p.actionImpulse, aimNudge, guardAct), 0, 1);
+    p.squash = lerp(p.squash, 1, 1 - Math.exp(-14 * realDt));
+
+    const rig = this.playerRigs[p.id];
+    if (rig) this.syncPlayerVisual(p, rig, realDt);
+  }
+
+  private triggerStrike(
+    p: PlayerEntity,
+    vane: ReturnType<typeof getVaneVariant>,
+    isFollowup: boolean
+  ): void {
+    this.tutorialStatus.struck = true;
+    p.strikeCooldown = isFollowup ? 0.22 : vane.doubleCleave ? 0.34 : 0.28;
+    p.strikeTimer = 0.16;
+    p.strikeSwingDir = -p.strikeSwingDir;
+    p.strikeComboStep = (p.strikeComboStep + 1) % 3;
+    p.actionImpulse = 1.0;
+    p.squash = 1.24;
+    this.audio.playStrike(p.strikeComboStep);
+
+    // Subtle forward lunge feel
+    p.vx += Math.cos(p.aimAngle) * 3.8;
+    p.vz += Math.sin(p.aimAngle) * 3.8;
+
+    const range = 2.65 * vane.strikeReachMult;
+    const halfArc = 1.05 * vane.strikeArcMult;
+    const damage = (isFollowup ? 20 : 28) * vane.strikeDamageMult * this.mods.strikeDamageMult;
+    const shove = 11.8 * this.mods.strikeShoveMult;
+
+    // Hit enemies
+    for (const e of this.enemies) {
+      if (e.roomIndex !== this.currentRoomIndex || e.hp <= 0) continue;
+      if (isPointInCone(p.x, p.z, p.aimAngle, halfArc, range, e.x, e.z, e.radius)) {
+        const back = isBackstab(p.x, p.z, e.x, e.z, e.facing);
+        const finalDmg = back ? damage * 1.45 : damage;
+        const pushX = Math.cos(p.aimAngle) * shove;
+        const pushZ = Math.sin(p.aimAngle) * shove;
+        e.vx = pushX;
+        e.vz = pushZ;
+        e.staggerTimer = 0.35;
+        e.flashTimer = 0.12;
+        if (e.shieldHp > 0 && !back) {
+          e.shieldHp = Math.max(0, e.shieldHp - damage * 1.6);
+          if (e.shieldHp <= 0) {
+            this.spawnFloatingLabel(e.x, 1.9, e.z, 'GUARD BREAK', '#fbbf24');
+          }
+        } else {
+          this.damageEnemy(e, finalDmg, back, p);
+          if (back) this.spawnFloatingLabel(e.x, 1.95, e.z, 'BACKSTAB!', '#34d399');
+        }
+        this.spawnParticles(e.x, 0.85, e.z, vane.bladeColor, 7, 'spark');
+        this.hitstopTimer = Math.max(this.hitstopTimer, 0.032);
+        this.cameraRig.addShake(0.22, Math.cos(p.aimAngle), Math.sin(p.aimAngle));
+      }
+    }
+
+    // Hit Boss or Twin Sniper
+    if (this.boss && this.boss.active && !this.boss.defeated && this.currentRoomIndex === this.layout.bossArenaIndex) {
+      if (isPointInCone(p.x, p.z, p.aimAngle, halfArc, range, this.boss.x, this.boss.z, this.boss.radius)) {
+        const back = isBackstab(p.x, p.z, this.boss.x, this.boss.z, this.boss.facing);
+        const mult = back && this.boss.id === 'gatekeeper_twins' ? 1.85 : this.boss.vulnerableMultiplier;
+        this.damageBoss(damage * mult, p.x, p.z, false);
+        this.hitstopTimer = Math.max(this.hitstopTimer, 0.038);
+        this.cameraRig.addShake(0.26, Math.cos(p.aimAngle), Math.sin(p.aimAngle));
+      }
+    }
+
+    // Shove/detonate barrels
+    for (const b of this.barrels) {
+      if (b.exploded || b.roomIndex !== this.currentRoomIndex) continue;
+      if (isPointInCone(p.x, p.z, p.aimAngle, halfArc, range, b.x, b.z, b.radius)) {
+        this.detonateBarrel(b);
+      }
+    }
+  }
+
+  private checkPlayerDeflects(
+    p: PlayerEntity,
+    guardArcMult: number,
+    deflectDmgBonus: number
+  ): void {
+    const arc = 2.25 * guardArcMult;
+    const isPerfect = p.perfectWindowTimer > 0;
+    const checkRadius = 1.68;
+
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const proj = this.projectiles[i];
+      if (proj.owner === 'player' || proj.owner === 'bot' || proj.deflected) continue;
+      const dist = Math.hypot(proj.x - p.x, proj.z - p.z);
+      if (dist > checkRadius + proj.radius) continue;
+
+      // Find firing source for subtle magnetic reflection assist
+      let sourcePos: { x: number; z: number } | null = null;
+      if (proj.sourceEnemyId) {
+        const e = this.enemies.find((en) => en.id === proj.sourceEnemyId);
+        if (e) sourcePos = { x: e.x, z: e.z };
+        else if (this.boss && proj.sourceEnemyId === this.boss.id) {
+          sourcePos = { x: this.boss.x, z: this.boss.z };
+        } else if (this.boss?.partner && proj.sourceEnemyId === this.boss.partner.id) {
+          sourcePos = { x: this.boss.partner.x, z: this.boss.partner.z };
+        }
+      }
+
+      const res = evaluateDeflect(
+        p.aimAngle,
+        arc,
+        isPerfect,
+        proj,
+        { x: p.x, z: p.z },
+        sourcePos,
+        deflectDmgBonus * this.mods.deflectDamageMult
+      );
+      if (res.outcome === 'miss') continue;
+
+      proj.deflected = true;
+      proj.owner = 'player';
+      proj.vx = res.reflectVx;
+      proj.vz = res.reflectVz;
+      proj.damage *= res.damageMultiplier;
+      proj.life = proj.maxLife;
+      proj.chainLeft = this.mods.ricochetChains;
+
+      if (res.outcome === 'perfect') {
+        this.tutorialStatus.deflected = true;
+        proj.perfectDeflected = true;
+        proj.color = 0xfef08a;
+        p.deflectChain++;
+        p.deflectChainTimer = 4.2;
+        p.perfectWindowTimer = 0.14; // Chain forgiveness!
+        p.dashCharges = Math.min(p.maxDashCharges, p.dashCharges + 1);
+        const purged = applyPerfectDeflectRecovery(p, this.mods.perfectHealBonus);
+        this.totalPerfectDeflects++;
+        this.totalBleedPurged += purged;
+        if (p.deflectChain > this.maxDeflectChain) this.maxDeflectChain = p.deflectChain;
+        this.addScore(150 * p.deflectChain);
+        this.hitstopTimer = 0.055;
+        this.flashAlpha = 0.42;
+        this.cameraRig.addShake(0.42, Math.cos(p.aimAngle), Math.sin(p.aimAngle));
+        this.audio.playPerfectDeflect(p.deflectChain);
+        this.input.rumble(0.75, 0.45, 110);
+        this.spawnParticles(proj.x, 0.78, proj.z, 0xfef08a, 18, 'spark');
+        this.spawnShockwave(p.x, p.z, 3.2, 0xfbbf24, 0.28);
+        this.spawnFloatingLabel(
+          p.x,
+          2.1,
+          p.z,
+          p.deflectChain > 1 ? `PARRY ×${p.deflectChain}` : 'PERFECT!',
+          '#fbbf24'
+        );
+
+        // Sector 5 Volkov Blackout Flare!
+        if (this.boss?.id === 'director_volkov' && this.boss.blackoutActive) {
+          this.boss.blackoutLightTimer = 5.4;
+          this.flareLight.position.set(p.x, 5.2, p.z);
+          this.flareLight.intensity = 5.5;
+          this.spawnShockwave(p.x, p.z, 18, 0xfde68a, 0.75);
+          this.spawnFloatingLabel(this.boss.x, 2.7, this.boss.z, 'ARENA FLARED!', '#fef08a');
+        }
+
+        if (this.mods.counterPulseLevel > 0) {
+          this.emitShockwaveAttack(p, 3.6, 18 * this.mods.counterPulseLevel, 0x2dd4bf);
+        }
+      } else {
+        // Standard Guard block
+        const stamCost = proj.kind === 'rail' ? 42 : 18;
+        p.stamina = Math.max(0, p.stamina - stamCost);
+        if (p.stamina <= 0) {
+          p.guardBreakTimer = 0.9;
+          this.spawnFloatingLabel(p.x, 1.9, p.z, 'GUARD BROKEN', '#ef4444');
+        }
+        proj.color = 0x38bdf8;
+        this.audio.playGuardBlock();
+        this.cameraRig.addShake(0.16);
+        this.spawnParticles(proj.x, 0.75, proj.z, 0x38bdf8, 8, 'spark');
+      }
+
+      // Sync projectile mesh tint
+      const pMesh = this.projMeshes.get(proj.id);
+      if (pMesh) {
+        (pMesh.material as THREE.MeshBasicMaterial).color.setHex(proj.color);
+      }
+    }
+  }
+
+  private emitShockwaveAttack(p: PlayerEntity, radius: number, damage: number, color: number): void {
+    this.spawnShockwave(p.x, p.z, radius, color, 0.34);
+    for (const e of this.enemies) {
+      if (e.roomIndex !== this.currentRoomIndex || e.hp <= 0) continue;
+      const dx = e.x - p.x;
+      const dz = e.z - p.z;
+      const d = Math.hypot(dx, dz) || 0.01;
+      if (d <= radius + e.radius) {
+        e.vx = (dx / d) * 10.5;
+        e.vz = (dz / d) * 10.5;
+        e.staggerTimer = 0.55;
+        this.damageEnemy(e, damage, false, p);
+      }
+    }
+  }
+
+  private damagePlayer(
+    p: PlayerEntity,
+    rawDmg: number,
+    fromX: number,
+    fromZ: number,
+    bleedStacks = 1
+  ): void {
+    if (p.downed || p.invulnTimer > 0 || p.dashIframeTimer > 0) return;
+    p.invulnTimer = 0.52;
+    p.flashTimer = 0.24;
+    p.deflectChain = 0;
+    this.combo = 1;
+    applyBleedHit(p, rawDmg, bleedStacks);
+    this.totalDamageTaken += rawDmg;
+
+    const dx = p.x - fromX;
+    const dz = p.z - fromZ;
+    const len = Math.hypot(dx, dz) || 1;
+    p.vx += (dx / len) * 6.5;
+    p.vz += (dz / len) * 6.5;
+
+    this.audio.playHit(true);
+    this.input.rumble(0.85, 0.65, 160);
+    this.cameraRig.addShake(0.46, dx / len, dz / len);
+    this.spawnParticles(p.x, 0.85, p.z, 0xef4444, 14, 'spark');
+    this.spawnFloatingLabel(p.x, 1.95, p.z, `-${Math.round(rawDmg)} BLEED`, '#f87171');
+
+    if (p.hp <= 0) {
+      this.onPlayerDowned(p);
+    }
+  }
+
+  private onPlayerDowned(p: PlayerEntity): void {
+    p.hp = 0;
+    p.downed = true;
+    p.reviveProgress = 0;
+    p.bleedStacks = 0;
+    this.spawnParticles(p.x, 0.8, p.z, 0xf87171, 20, 'shard');
+    this.spawnFloatingLabel(p.x, 2.0, p.z, `${p.label} DOWN`, '#ef4444');
+  }
+
+  private updateCoopRevive(realDt: number): void {
+    for (let i = 0; i < 2; i++) {
+      const target = this.players[i];
+      const rescuer = this.players[1 - i];
+      if (!target.downed || rescuer.downed) continue;
+      if (Math.hypot(rescuer.x - target.x, rescuer.z - target.z) < 1.85) {
+        target.reviveProgress += realDt * 0.48;
+        if (target.reviveProgress >= 1) {
+          target.downed = false;
+          target.hp = Math.round(target.maxHp * 0.45);
+          target.bleedStacks = 0;
+          target.invulnTimer = 1.4;
+          target.reviveProgress = 0;
+          this.spawnShockwave(target.x, target.z, 2.6, 0x34d399, 0.4);
+          this.spawnFloatingLabel(target.x, 2.0, target.z, 'REVIVED!', '#34d399');
+          this.audio.playVentPurge();
+        }
+      } else {
+        target.reviveProgress = Math.max(0, target.reviveProgress - realDt * 0.15);
+      }
+    }
+  }
+
+  private damageEnemy(
+    e: EnemyEntity,
+    dmg: number,
+    backstab: boolean,
+    attacker?: PlayerEntity
+  ): void {
+    e.hp -= dmg;
+    e.flashTimer = 0.14;
+    e.alerted = true;
+    this.audio.playHit(dmg > 32);
+    this.spawnFloatingLabel(
+      e.x + (Math.random() - 0.5) * 0.55,
+      2.38,
+      e.z,
+      `${Math.round(dmg)}`,
+      backstab ? '#34d399' : '#f8fafc'
+    );
+    if (e.hp <= 0 && attacker) {
+      const idx = this.enemies.indexOf(e);
+      if (idx >= 0) this.killEnemy(e, idx, attacker, backstab);
+    }
+  }
+
+  private killEnemy(e: EnemyEntity, index: number, killer: PlayerEntity, backstab: boolean): void {
+    this.enemies.splice(index, 1);
+    const rig = this.enemyRigs.get(e.id);
+    if (rig) {
+      this.entityGroup.remove(rig.root);
+      this.enemyRigs.delete(e.id);
+    }
+    this.totalKills++;
+    this.combo = Math.min(12, this.combo + 1);
+    this.comboTimer = 4.2;
+    this.addScore(120);
+
+    // Clean Kill siphon mitigates Thermal-Static Bleed!
+    const purged = applyCleanKillSiphon(killer, backstab, this.mods.killSiphonBonus);
+    this.totalBleedPurged += purged;
+    this.spawnParticles(e.x, 0.72, e.z, 0xfbbf24, 16, 'shard');
+    this.spawnDecal(e.x, e.z, 0.75, 'scorch', Math.random() * Math.PI * 2);
+    this.spawnShockwave(e.x, e.z, 1.8, 0xf97316, 0.25);
+  }
+
+  private damageBoss(dmg: number, fromX: number, fromZ: number, isPerfectReflect: boolean): void {
+    if (!this.boss || this.boss.defeated) return;
+    let mult = this.boss.vulnerableMultiplier;
+
+    // Mimic-Host Regen Interrupt on deflected spore dart!
+    if (this.boss.id === 'mimic_host' && this.boss.state === 'regen' && isPerfectReflect) {
+      this.boss.state = 'recover';
+      this.boss.stateTimer = 2.0;
+      this.boss.staggerTimer = 1.6;
+      mult = 2.2;
+      this.spawnFloatingLabel(this.boss.x, 2.7, this.boss.z, 'REGEN BROKEN!', '#34d399');
+      this.spawnShockwave(this.boss.x, this.boss.z, 4.2, 0x34d399, 0.45);
+    }
+
+    // Dam Gatekeeper Bruiser front armor reduction unless broken or flank!
+    if (this.boss.id === 'gatekeeper_twins' && this.boss.shieldBrokenTimer <= 0) {
+      const fromAng = Math.atan2(fromZ - this.boss.z, fromX - this.boss.x);
+      if (Math.abs(angleDiff(fromAng, this.boss.facing)) < 1.15) {
+        if (isPerfectReflect) {
+          this.boss.shieldBrokenTimer = 4.6;
+          this.boss.staggerTimer = 1.4;
+          mult = 2.0;
+          this.spawnFloatingLabel(this.boss.x, 2.8, this.boss.z, 'ARMOR SHATTERED!', '#ffb347');
+        } else {
+          mult *= 0.45;
+        }
+      }
+    }
+
+    const finalDmg = dmg * mult;
+    this.boss.hp = Math.max(0, this.boss.hp - finalDmg);
+    this.boss.flashTimer = 0.14;
+    this.audio.playHit(isPerfectReflect);
+    this.spawnFloatingLabel(
+      this.boss.x,
+      2.3,
+      this.boss.z,
+      `${Math.round(finalDmg)}`,
+      isPerfectReflect ? '#fbbf24' : '#f8fafc'
+    );
+
+    if (this.boss.hp <= 0) {
+      this.onBossDefeated();
+    }
+  }
+
+  private onBossDefeated(): void {
+    if (!this.boss) return;
+    this.boss.defeated = true;
+    this.boss.active = false;
+    this.addScore(1000 + this.sectorIndex * 450);
+    this.audio.playExplosion();
+    this.hitstopTimer = 0.08;
+    this.flashAlpha = 0.6;
+    this.cameraRig.addShake(0.95);
+    this.spawnShockwave(this.boss.x, this.boss.z, 8.5, 0xfbbf24, 0.72);
+    this.spawnParticles(this.boss.x, 1.4, this.boss.z, 0xf59e0b, 38, 'shard');
+    if (this.bossRig) {
+      this.bossRig.root.visible = false;
+      if (this.bossRig.partnerGroup) this.bossRig.partnerGroup.visible = false;
+    }
+
+    // Clear leftover threats
+    for (const p of [...this.projectiles]) this.removeProjectile(p);
+
+    if (this.sectorIndex >= WORLD_CONSTANTS.MAX_SECTORS - 1) {
+      this.finishRun(true);
+    } else if (this.persistence.state.runMode === 'STANDARD') {
+      this.upgradeChoices = rollUpgradeChoices(this.upgradeStacks, this.rng, 3);
+      if (this.upgradeChoices.length > 0) {
+        this.sm.transition('UPGRADE');
+        this.touchControls.setVisible(false);
+        this.hud.showUpgradeModal(this.upgradeChoices, this.sectorIndex + 1);
+      } else {
+        this.openSectorClearCard();
+      }
+    } else {
+      this.openSectorClearCard();
+    }
+  }
+
+  private pickUpgrade(id: UpgradeId): void {
+    this.upgradeStacks[id] = (this.upgradeStacks[id] ?? 0) + 1;
+    this.mods = computeUpgradeModifiers(this.upgradeStacks);
+    for (const p of this.players) {
+      const nextMaxHp = 100 + this.mods.maxHpBonus;
+      const diff = nextMaxHp - p.maxHp;
+      p.maxHp = nextMaxHp;
+      if (diff > 0) p.hp += diff;
+      p.maxDashCharges = 2 + this.mods.extraDashCharges;
+      p.dashCharges = p.maxDashCharges;
+    }
+    this.openSectorClearCard();
+  }
+
+  private openSectorClearCard(): void {
+    const nextTheme = getSectorTheme(this.sectorIndex + 1);
+    this.sm.transition('SECTOR_CLEAR');
+    this.touchControls.setVisible(false);
+    this.hud.showSectorClearModal(this.sectorIndex + 1, nextTheme.name, nextTheme.radioLog);
+  }
+
+  private advanceToNextSector(): void {
+    this.hud.hideModal();
+    this.loadSector(this.sectorIndex + 1, this.runSeed, false);
+    this.sm.transition('PLAYING');
+    this.touchControls.setVisible(true);
+    this.hud.showRadioLog(this.theme.code, this.theme.name, this.theme.radioLog);
+  }
+
+  private finishRun(victory: boolean): void {
+    this.sm.force(victory ? 'VICTORY' : 'GAMEOVER');
+    this.touchControls.setVisible(false);
+    this.input.clearAll();
+
+    const stats: RunStats = {
+      seedCode: this.seedCode,
+      seedNumber: this.runSeed,
+      score: Math.round(this.score),
+      sectorReached: this.sectorIndex + 1,
+      elapsedSeconds: this.elapsedSeconds,
+      kills: this.totalKills,
+      perfectDeflects: this.totalPerfectDeflects,
+      maxDeflectChain: this.maxDeflectChain,
+      damageTaken: Math.round(this.totalDamageTaken),
+      bleedPurged: this.totalBleedPurged,
+      coopMode: this.persistence.state.coopMode,
+      runMode: this.persistence.state.runMode,
+      victory,
+    };
+
+    const board = this.persistence.recordRun(stats);
+    const existing = new Set(this.persistence.state.unlocks);
+    const newlyEarned = evaluateNewUnlocks(stats, existing);
+    if (newlyEarned.length > 0) {
+      this.persistence.addUnlocks(newlyEarned.map((u) => u.unlockId));
+    }
+
+    this.hud.showEndModal(stats, newlyEarned, board);
+  }
+
+  private addScore(points: number): void {
+    this.score += points * this.combo;
+  }
+
+  private getActiveObstacles(): ObstacleBox[] {
+    const list: ObstacleBox[] = [];
+    for (const r of this.layout.rooms) {
+      for (const o of r.obstacles) {
+        if (o.dynamicY !== undefined && o.dynamicY < -0.7) continue;
+        list.push(o);
+      }
+    }
+    return list;
+  }
+
+  private updateRoomProgression(realDt: number): void {
+    const lead = this.players.find((p) => !p.downed) ?? this.players[0];
+    if (!lead) return;
+
+    // Detect room player is currently inside
+    for (const room of this.layout.rooms) {
+      if (isInsideRoom(room, lead.x, lead.z, 0.2)) {
+        if (room.index !== this.currentRoomIndex) {
+          this.currentRoomIndex = room.index;
+        }
+        break;
+      }
+    }
+
+    // Check if current room enemies are cleared -> unlock next blast door!
+    if (this.currentRoomIndex < this.layout.bossArenaIndex) {
+      const alive = this.enemies.some((e) => e.roomIndex === this.currentRoomIndex && e.hp > 0);
+      if (!alive && !this.clearedRooms.has(this.currentRoomIndex)) {
+        this.clearedRooms.add(this.currentRoomIndex);
+        const door = this.doors.find((d) => d.def.fromRoom === this.currentRoomIndex);
+        if (door && !door.open) {
+          door.open = true;
+          door.stripMat.color.setHex(0x34d399);
+          this.audio.playDoorOpen();
+          this.spawnFloatingLabel(door.def.x, 2.5, door.def.z, 'SECTOR OPEN', '#34d399');
+        }
+      }
+    }
+
+    // Animate blast doors sliding smoothly open
+    for (const d of this.doors) {
+      const target = d.open ? 1 : 0;
+      d.openAnim = lerp(d.openAnim, target, 1 - Math.exp(-5.5 * realDt));
+      d.leftLeaf.position.x = -d.def.w * 0.25 - d.openAnim * d.def.w * 0.48;
+      d.rightLeaf.position.x = d.def.w * 0.25 + d.openAnim * d.def.w * 0.48;
+    }
+
+    // Update diegetic floor wayfinding chevron
+    if (this.beaconChevron) {
+      const openDoor = this.doors.find((d) => d.def.fromRoom === this.currentRoomIndex && d.open);
+      if (openDoor) {
+        this.beaconChevron.visible = true;
+        const bob = Math.sin(this.elapsedSeconds * 5) * 0.45;
+        this.beaconChevron.position.set(openDoor.def.x, 0.25, openDoor.def.z + 2.6 + bob);
+      } else {
+        this.beaconChevron.visible = false;
+      }
+    }
+  }
+
+  private updateCameraFocus(activeRoom: RoomDef): void {
+    const alive = this.players.filter((p) => !p.downed);
+    const activeSet = alive.length > 0 ? alive : this.players;
+    let avgX = 0;
+    let avgZ = 0;
+    let maxDist = 0;
+    for (const p of activeSet) {
+      avgX += p.x;
+      avgZ += p.z;
+    }
+    avgX /= activeSet.length;
+    avgZ /= activeSet.length;
+    if (activeSet.length === 2) {
+      maxDist = Math.hypot(activeSet[0].x - activeSet[1].x, activeSet[0].z - activeSet[1].z);
+    }
+
+    if (activeRoom.kind === 'boss') {
+      // Smoothly pull back to frame entire miniature boss diorama room cleanly!
+      const zoom = activeRoom.shape === 'circle' ? 14.2 : 12.8;
+      this.cameraRig.setTarget(activeRoom.centerX, activeRoom.centerZ - 0.5, zoom);
+    } else {
+      // Sightline look-ahead biased slightly toward P1's aim direction
+      const p0 = this.players[0];
+      const aimBiasX = Math.cos(p0.aimAngle) * 1.45;
+      const aimBiasZ = Math.sin(p0.aimAngle) * 1.45;
+      const halfH = clamp(10.5 + maxDist * 0.28, 10.5, 13.8);
+      this.cameraRig.setTarget(avgX + aimBiasX, avgZ + aimBiasZ, halfH);
+    }
+  }
+
+  private spawnProjectile(opts: {
+    x: number;
+    z: number;
+    vx: number;
+    vz: number;
+    kind: ProjectileEntity['kind'];
+    damage: number;
+    owner: ProjectileEntity['owner'];
+    sourceEnemyId?: string;
+    radius?: number;
+    bouncesLeft?: number;
+    color?: number;
+  }): void {
+    const id = `proj_${++this.projCounter}`;
+    const color = opts.color ?? (opts.owner === 'player' ? 0x38bdf8 : 0xf43f5e);
+    const proj: ProjectileEntity = {
+      id,
+      kind: opts.kind,
+      x: opts.x,
+      z: opts.z,
+      prevX: opts.x,
+      prevZ: opts.z,
+      vx: opts.vx,
+      vz: opts.vz,
+      radius: opts.radius ?? 0.2,
+      damage: opts.damage,
+      owner: opts.owner,
+      sourceEnemyId: opts.sourceEnemyId,
+      life: opts.kind === 'rail' ? 2.4 : 4.2,
+      maxLife: opts.kind === 'rail' ? 2.4 : 4.2,
+      deflected: false,
+      perfectDeflected: false,
+      bouncesLeft: opts.bouncesLeft ?? 0,
+      chainLeft: 0,
+      color,
+    };
+    this.projectiles.push(proj);
+
+    const geo =
+      opts.kind === 'rail'
+        ? this.projRailGeo
+        : opts.kind === 'wave'
+          ? this.projWaveGeo
+          : this.projSphereGeo;
+    const mat = new THREE.MeshBasicMaterial({ color });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(opts.x, 0.78, opts.z);
+    mesh.rotation.y = -Math.atan2(opts.vz, opts.vx);
+    this.projGroup.add(mesh);
+    this.projMeshes.set(id, mesh);
+
+    // Trajectory hairline visible during Kinematic Static slow-time!
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(),
+      new THREE.Vector3(1, 0, 0),
+    ]);
+    const lineMat = new THREE.LineBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0,
+    });
+    const line = new THREE.Line(lineGeo, lineMat);
+    line.position.y = 0.76;
+    this.fxGroup.add(line);
+    this.projLines.set(id, line);
+  }
+
+  private removeProjectile(proj: ProjectileEntity): void {
+    const idx = this.projectiles.indexOf(proj);
+    if (idx >= 0) this.projectiles.splice(idx, 1);
+    const mesh = this.projMeshes.get(proj.id);
+    if (mesh) {
+      this.projGroup.remove(mesh);
+      (mesh.material as THREE.Material).dispose();
+      this.projMeshes.delete(proj.id);
+    }
+    const line = this.projLines.get(proj.id);
+    if (line) {
+      this.fxGroup.remove(line);
+      line.geometry.dispose();
+      (line.material as THREE.Material).dispose();
+      this.projLines.delete(proj.id);
+    }
+  }
+
+  private updateProjectiles(dt: number, obstacles: readonly ObstacleBox[]): void {
+    const slowHairline = clamp((0.72 - this.worldTimeScale) / 0.65, 0, 0.68);
+    if (this.calloutChevron) this.calloutChevron.visible = false;
+
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const proj = this.projectiles[i];
+      proj.prevX = proj.x;
+      proj.prevZ = proj.z;
+      proj.x += proj.vx * dt;
+      proj.z += proj.vz * dt;
+      proj.life -= dt;
+
+      let alive = proj.life > 0;
+
+      // Obstacle collisions & bouncing spore darts!
+      if (alive) {
+        for (const obs of obstacles) {
+          if (!obs.blocksProjectiles) continue;
+          const res = resolveCircleVsAABB(proj.x, proj.z, proj.radius, obs.x, obs.z, obs.w, obs.d);
+          if (res.collided) {
+            if (proj.bouncesLeft > 0) {
+              proj.bouncesLeft--;
+              proj.x = res.x;
+              proj.z = res.z;
+              const dot = proj.vx * res.normalX + proj.vz * res.normalZ;
+              proj.vx -= 2 * dot * res.normalX;
+              proj.vz -= 2 * dot * res.normalZ;
+              this.spawnParticles(proj.x, 0.78, proj.z, proj.color, 5, 'spark');
+            } else {
+              this.spawnParticles(proj.x, 0.78, proj.z, proj.color, 6, 'spark');
+              alive = false;
+            }
+            break;
+          }
+        }
+      }
+
+      // Check barrel hits
+      if (alive) {
+        for (const b of this.barrels) {
+          if (b.exploded || b.roomIndex !== this.currentRoomIndex) continue;
+          if (Math.hypot(proj.x - b.x, proj.z - b.z) < b.radius + proj.radius) {
+            this.detonateBarrel(b);
+            alive = false;
+            break;
+          }
+        }
+      }
+
+      // Hits against players
+      if (alive && (proj.owner === 'enemy' || proj.owner === 'boss')) {
+        for (const p of this.players) {
+          if (p.downed) continue;
+          if (Math.hypot(proj.x - p.x, proj.z - p.z) < WORLD_CONSTANTS.PLAYER_HURT_RADIUS + proj.radius) {
+            this.damagePlayer(p, proj.damage, proj.prevX, proj.prevZ, 1);
+            alive = false;
+            break;
+          }
+        }
+      }
+
+      // Hits against enemies (player deflected shots or KESTREL suppression pings)
+      if (alive && (proj.owner === 'player' || proj.owner === 'bot')) {
+        for (const e of this.enemies) {
+          if (e.roomIndex !== this.currentRoomIndex || e.hp <= 0) continue;
+          if (Math.hypot(proj.x - e.x, proj.z - e.z) < e.radius + proj.radius) {
+            this.damageEnemy(e, proj.damage, proj.perfectDeflected, this.players[0]);
+            this.spawnParticles(proj.x, 0.8, proj.z, proj.color, 10, 'spark');
+            if (proj.chainLeft > 0) {
+              proj.chainLeft--;
+              const next = this.enemies.find(
+                (o) => o.id !== e.id && o.roomIndex === this.currentRoomIndex && o.hp > 0 && Math.hypot(o.x - e.x, o.z - e.z) < 9
+              );
+              if (next) {
+                const spd = Math.hypot(proj.vx, proj.vz);
+                const ang = Math.atan2(next.z - proj.z, next.x - proj.x);
+                proj.vx = Math.cos(ang) * spd;
+                proj.vz = Math.sin(ang) * spd;
+                break;
+              }
+            }
+            alive = false;
+            break;
+          }
+        }
+
+        // Hits against Boss or Twin Sniper
+        if (alive && this.boss && this.boss.active && !this.boss.defeated && this.currentRoomIndex === this.layout.bossArenaIndex) {
+          if (Math.hypot(proj.x - this.boss.x, proj.z - this.boss.z) < this.boss.radius + proj.radius) {
+            this.damageBoss(proj.damage, proj.prevX, proj.prevZ, proj.perfectDeflected);
+            this.spawnParticles(proj.x, 1.0, proj.z, proj.color, 12, 'spark');
+            alive = false;
+          } else if (
+            this.boss.partner &&
+            this.boss.partner.hp > 0 &&
+            Math.hypot(proj.x - this.boss.partner.x, proj.z - this.boss.partner.z) < 1.15
+          ) {
+            this.boss.partner.hp = Math.max(0, this.boss.partner.hp - proj.damage);
+            this.boss.partner.flashTimer = 0.16;
+            this.spawnFloatingLabel(this.boss.partner.x, 2.5, this.boss.partner.z, `${Math.round(proj.damage)}`, '#ffb347');
+            if (this.boss.partner.hp <= 0) {
+              this.spawnShockwave(this.boss.partner.x, this.boss.partner.z, 3.8, 0xfbbf24, 0.45);
+              this.audio.playExplosion();
+            }
+            alive = false;
+          }
+        }
+      }
+
+      if (!alive) {
+        this.removeProjectile(proj);
+        continue;
+      }
+
+      const mesh = this.projMeshes.get(proj.id);
+      if (mesh) {
+        mesh.position.set(proj.x, 0.78, proj.z);
+        mesh.rotation.y = -Math.atan2(proj.vz, proj.vx);
+      }
+
+      const line = this.projLines.get(proj.id);
+      if (line) {
+        const speed = Math.hypot(proj.vx, proj.vz) || 1;
+        const dx = (proj.vx / speed) * 4.2;
+        const dz = (proj.vz / speed) * 4.2;
+        const pos = line.geometry.attributes.position as THREE.BufferAttribute;
+        pos.setXYZ(0, proj.x, 0, proj.z);
+        pos.setXYZ(1, proj.x + dx, 0, proj.z + dz);
+        pos.needsUpdate = true;
+        (line.material as THREE.LineBasicMaterial).opacity =
+          proj.owner === 'enemy' || proj.owner === 'boss' ? slowHairline : 0;
+      }
+
+      if (this.calloutChevron && this.bot?.calloutProjId === proj.id) {
+        this.calloutChevron.visible = true;
+        this.calloutChevron.position.set(proj.x, 1.48, proj.z);
+        this.calloutChevron.rotation.y += 0.12;
+      }
+    }
+  }
+
+  private spawnHazard(opts: {
+    x: number;
+    z: number;
+    radius: number;
+    duration: number;
+    damage: number;
+    kind: HazardRingEntity['kind'];
+  }): void {
+    const id = `haz_${Math.random().toString(36).slice(2, 9)}`;
+    const haz: HazardRingEntity = {
+      id,
+      x: opts.x,
+      z: opts.z,
+      radius: opts.radius,
+      timer: opts.duration,
+      duration: opts.duration,
+      damage: opts.damage,
+      kind: opts.kind,
+      resolved: false,
+    };
+    this.hazards.push(haz);
+
+    const color = opts.kind === 'cryo' ? 0x38bdf8 : 0xf43f5e;
+    const ringGeo = new THREE.RingGeometry(opts.radius * 0.9, opts.radius, 32);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.position.set(opts.x, 0.06, opts.z);
+
+    const fillGeo = new THREE.CircleGeometry(opts.radius * 0.92, 32);
+    fillGeo.rotateX(-Math.PI / 2);
+    const fillMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.28, side: THREE.DoubleSide });
+    const fill = new THREE.Mesh(fillGeo, fillMat);
+    fill.position.set(opts.x, 0.05, opts.z);
+    fill.scale.set(0.01, 0.01, 1);
+
+    this.fxGroup.add(ring, fill);
+    this.hazardMeshes.set(id, { fill, ring });
+  }
+
+  private updateHazards(dt: number): void {
+    for (let i = this.hazards.length - 1; i >= 0; i--) {
+      const h = this.hazards[i];
+      h.timer -= dt;
+      const progress = clamp(1 - h.timer / h.duration, 0, 1);
+      const vis = this.hazardMeshes.get(h.id);
+      if (vis) {
+        vis.fill.scale.set(progress, progress, 1);
+      }
+
+      if (h.timer <= 0) {
+        this.spawnShockwave(h.x, h.z, h.radius, h.kind === 'cryo' ? 0x38bdf8 : 0xf97316, 0.35);
+        this.spawnParticles(h.x, 0.45, h.z, h.kind === 'cryo' ? 0x7dd3fc : 0xf59e0b, 16, 'spark');
+        this.spawnDecal(h.x, h.z, h.radius * 0.65, h.kind === 'cryo' ? 'frost' : 'scorch', 0);
+        this.audio.playExplosion();
+        this.cameraRig.addShake(0.38);
+        for (const p of this.players) {
+          if (p.downed) continue;
+          if (Math.hypot(p.x - h.x, p.z - h.z) <= h.radius) {
+            this.damagePlayer(p, h.damage, h.x, h.z, 1);
+          }
+        }
+        if (vis) {
+          this.fxGroup.remove(vis.fill, vis.ring);
+          vis.fill.geometry.dispose();
+          vis.ring.geometry.dispose();
+          (vis.fill.material as THREE.Material).dispose();
+          (vis.ring.material as THREE.Material).dispose();
+          this.hazardMeshes.delete(h.id);
+        }
+        this.hazards.splice(i, 1);
+      }
+    }
+  }
+
+  private detonateBarrel(b: BarrelEntity): void {
+    if (b.exploded) return;
+    b.exploded = true;
+    const mesh = this.barrelMeshes.get(b.id);
+    if (mesh) mesh.visible = false;
+
+    const radius = 3.8;
+    const color = b.kind === 'cryo' ? 0x38bdf8 : 0xf97316;
+    this.audio.playExplosion();
+    this.cameraRig.addShake(0.55);
+    this.spawnShockwave(b.x, b.z, radius, color, 0.38);
+    this.spawnParticles(b.x, 0.7, b.z, color, 24, 'shard');
+    this.spawnDecal(b.x, b.z, 1.85, b.kind === 'cryo' ? 'frost' : 'scorch', 0);
+
+    for (const e of [...this.enemies]) {
+      if (e.roomIndex !== b.roomIndex || e.hp <= 0) continue;
+      if (Math.hypot(e.x - b.x, e.z - b.z) <= radius + e.radius) {
+        this.damageEnemy(e, b.kind === 'cryo' ? 42 : 68, false, this.players[0]);
+        e.staggerTimer = 0.75;
+      }
+    }
+    if (this.boss && this.boss.active && !this.boss.defeated && b.roomIndex === this.layout.bossArenaIndex) {
+      if (Math.hypot(this.boss.x - b.x, this.boss.z - b.z) <= radius + this.boss.radius) {
+        this.damageBoss(55, b.x, b.z, false);
+      }
+    }
+  }
+
+  private updateThermalVents(dt: number, realDt: number): void {
+    for (const v of this.vents) {
+      v.cooldown = Math.max(0, v.cooldown - dt);
+      const vis = this.ventMeshes.get(v.id);
+      if (!vis) continue;
+      const ready = v.cooldown <= 0;
+      vis.mat.opacity = ready ? 0.72 + Math.sin(this.elapsedSeconds * 5) * 0.2 : 0.14;
+      vis.mat.color.setHex(ready ? this.theme.ventColor : 0x475569);
+
+      if (ready && v.roomIndex === this.currentRoomIndex && Math.random() < realDt * 4.2) {
+        this.spawnParticles(
+          v.x + (Math.random() - 0.5) * 1.1,
+          0.35,
+          v.z + (Math.random() - 0.5) * 1.1,
+          0xfef3c7,
+          1,
+          'smoke'
+        );
+      }
+
+      if (!ready) {
+        vis.fill.scale.set(0.01, 0.01, 1);
+        continue;
+      }
+
+      let highestProg = 0;
+      for (const p of this.players) {
+        if (p.downed) continue;
+        if (Math.hypot(p.x - v.x, p.z - v.z) <= v.radius + 0.3) {
+          p.ventProgress += realDt * 1.65 * this.mods.ventSpeedMult;
+          highestProg = Math.max(highestProg, p.ventProgress);
+          if (p.ventProgress >= 1) {
+            p.ventProgress = 0;
+            v.cooldown = v.maxCooldown;
+            const purged = applyThermalVentPurge(p);
+            this.totalBleedPurged += purged;
+            this.audio.playVentPurge();
+            this.spawnShockwave(v.x, v.z, 3.0, 0x34d399, 0.45);
+            this.spawnParticles(v.x, 0.4, v.z, 0x6ee7b7, 16, 'smoke');
+            this.spawnFloatingLabel(p.x, 2.0, p.z, 'STABILIZED +24', '#34d399');
+          }
+        } else if (p.onVentId === v.id) {
+          p.ventProgress = 0;
+        }
+        if (Math.hypot(p.x - v.x, p.z - v.z) <= v.radius + 0.3) {
+          p.onVentId = v.id;
+        }
+      }
+      const s = Math.max(0.01, clamp(highestProg, 0, 1));
+      vis.fill.scale.set(s, s, 1);
+    }
+  }
+
+  private syncPlayerVisual(p: PlayerEntity, rig: PlayerRig, _dt: number): void {
+    rig.root.position.set(p.x, 0, p.z);
+    rig.body.rotation.y = -p.aimAngle;
+    rig.body.scale.set(p.squash, 1 / Math.sqrt(Math.max(0.6, p.squash)), p.squash);
+    rig.root.visible = true;
+
+    if (p.downed) {
+      rig.body.rotation.z = Math.PI * 0.46;
+      rig.body.position.y = 0.25;
+      rig.reviveRing.visible = true;
+      rig.reviveRing.scale.setScalar(0.85 + Math.sin(this.elapsedSeconds * 6) * 0.08);
+      return;
+    }
+    rig.body.rotation.z = 0;
+    rig.body.position.y = 0;
+    rig.reviveRing.visible = false;
+
+    rig.coatMat.emissive.setHex(p.flashTimer > 0 ? 0xef4444 : 0x000000);
+    rig.coatMat.emissiveIntensity = p.flashTimer > 0 ? 0.85 : 0;
+
+    // Resonance Vane position (raises squarely in front during Guard/Deflect!)
+    if (p.guarding) {
+      rig.vanePivot.rotation.y = 0;
+      rig.vanePivot.position.set(0.32, 0.72, 0);
+      rig.shieldArcMat.opacity = p.perfectWindowTimer > 0 ? 0.72 : 0.44;
+      rig.shieldArcMat.color.setHex(p.perfectWindowTimer > 0 ? 0xfef08a : getVaneVariant(this.getActiveLoadout().vane).bladeColor);
+      rig.shieldRimMat.opacity = p.perfectWindowTimer > 0 ? 0.98 : 0.78;
+      rig.shieldRimMat.color.setHex(p.perfectWindowTimer > 0 ? 0xfde047 : 0x0284c7);
+      rig.vaneBevelMat.emissiveIntensity = p.perfectWindowTimer > 0 ? 2.1 : 0.85;
+    } else if (p.strikeTimer > 0) {
+      const t = 1 - p.strikeTimer / 0.16;
+      rig.vanePivot.rotation.y = (t * 2 - 1) * 1.4 * p.strikeSwingDir;
+      rig.vanePivot.position.set(0.18, 0.72, 0.12);
+      rig.shieldArcMat.opacity = 0;
+      rig.shieldRimMat.opacity = 0;
+      rig.vaneBevelMat.emissiveIntensity = 1.4;
+    } else {
+      rig.vanePivot.rotation.y = -0.35;
+      rig.vanePivot.position.set(0.12, 0.68, 0.28);
+      rig.shieldArcMat.opacity = 0;
+      rig.shieldRimMat.opacity = 0;
+      rig.vaneBevelMat.emissiveIntensity = 0.55;
+    }
+
+    // Strike slash arc visual
+    rig.slashMat.opacity = p.strikeTimer > 0 ? (p.strikeTimer / 0.16) * 0.78 : 0;
+
+    // Diegetic HP ring scale & tint
+    const hpRatio = clamp(p.hp / p.maxHp, 0, 1);
+    rig.hpArcMesh.scale.setScalar(0.88 + hpRatio * 0.12);
+    rig.hpArcMat.opacity = hpRatio > 0 ? 0.75 : 0.1;
+    rig.hpArcMat.color.setHex(hpRatio < 0.3 ? 0xef4444 : p.id === 0 ? 0x38bdf8 : 0xfb7185);
+
+    // Diegetic Bleed ring pulse
+    if (p.bleedStacks > 0) {
+      rig.bleedRingMat.opacity = 0.4 + Math.sin(this.elapsedSeconds * 10) * 0.35;
+      rig.bleedRingMesh.scale.setScalar(1.0 + Math.sin(this.elapsedSeconds * 8) * 0.08);
+    } else {
+      rig.bleedRingMat.opacity = 0;
+    }
+
+    // Dash pips
+    for (let i = 0; i < rig.dashPips.length; i++) {
+      rig.dashPips[i].visible = i < p.maxDashCharges;
+      (rig.dashPips[i].material as THREE.MeshBasicMaterial).opacity =
+        i < p.dashCharges ? 0.92 : 0.22;
+    }
+  }
+
+  private syncBotVisual(realDt: number): void {
+    if (!this.bot || !this.botRig) return;
+    this.botRig.root.position.set(this.bot.x, Math.sin(this.bot.hoverPhase) * 0.16, this.bot.z);
+    this.botRig.cube.rotation.y = -this.bot.aimAngle;
+    this.botRig.lensMat.color.setHex(
+      this.bot.state === 'disabled'
+        ? 0x64748b
+        : getBotBehavior(this.getActiveLoadout().bot).lensColor
+    );
+
+    if (this.botAimLine) {
+      const target = this.bot.targetEnemyId
+        ? this.enemies.find((e) => e.id === this.bot!.targetEnemyId)
+        : null;
+      if (target && this.bot.state !== 'disabled') {
+        this.botAimLine.visible = true;
+        const pos = this.botAimLine.geometry.attributes.position as THREE.BufferAttribute;
+        pos.setXYZ(0, this.bot.x, 1.4, this.bot.z);
+        pos.setXYZ(1, target.x, 0.9, target.z);
+        pos.needsUpdate = true;
+      } else {
+        this.botAimLine.visible = false;
+      }
+    }
+    void realDt;
+  }
+
+  private syncEnemyVisual(e: EnemyEntity): void {
+    const rig = this.enemyRigs.get(e.id);
+    if (!rig) return;
+    rig.root.position.set(e.x, e.y, e.z);
+    rig.body.rotation.y = -e.facing;
+    rig.primaryMat.emissive.setHex(e.flashTimer > 0 ? 0xffffff : 0x000000);
+    rig.primaryMat.emissiveIntensity = e.flashTimer > 0 ? 0.85 : 0;
+
+    if (rig.shieldMesh) {
+      rig.shieldMesh.visible = e.shieldHp > 0;
+    }
+
+    if (e.state === 'telegraph') {
+      rig.telegraphLine.rotation.y = -e.telegraphAngle;
+      rig.telegraphMat.opacity = 0.48 + Math.sin(this.elapsedSeconds * 28) * 0.25;
+    } else {
+      rig.telegraphMat.opacity = 0;
+    }
+
+    rig.paintReticle.visible = e.paintedTimer > 0;
+
+    if (e.hp < e.maxHp) {
+      rig.hpBarGroup.visible = true;
+      rig.hpBarGroup.lookAt(this.cameraRig.camera.position);
+      const r = clamp(e.hp / e.maxHp, 0, 1);
+      rig.hpBarFill.scale.x = Math.max(0.01, r);
+      rig.hpBarFill.position.x = -(1 - r) * 0.42;
+    } else {
+      rig.hpBarGroup.visible = false;
+    }
+  }
+
+  private syncBossVisual(dt: number): void {
+    if (!this.boss || !this.bossRig) return;
+    this.bossRig.root.position.set(this.boss.x, 0, this.boss.z);
+    this.bossRig.body.rotation.y = -this.boss.facing;
+    if (this.bossRig.turret) {
+      this.bossRig.turret.rotation.y = Math.sin(this.elapsedSeconds * 2) * 0.08;
+    }
+
+    // Blackout dim in Sector 5 Phase 3!
+    if (this.boss.id === 'director_volkov' && this.boss.blackoutActive) {
+      const lit = this.boss.blackoutLightTimer > 0;
+      this.sunLight.intensity = lerp(this.sunLight.intensity, lit ? 1.4 : 0.14, 1 - Math.exp(-5 * dt));
+      this.hemiLight.intensity = lerp(this.hemiLight.intensity, lit ? 0.65 : 0.18, 1 - Math.exp(-5 * dt));
+      this.flareLight.intensity = lit ? clamp(this.boss.blackoutLightTimer * 1.4, 0, 5.5) : 0;
+      if (!this.bossRig.primaryMat.transparent) {
+        this.bossRig.primaryMat.transparent = true;
+        this.bossRig.primaryMat.needsUpdate = true;
+      }
+      this.bossRig.primaryMat.opacity = lit ? 1 : 0.28;
+    }
+
+    this.bossRig.primaryMat.emissive.setHex(
+      this.boss.flashTimer > 0 ? 0xffffff : this.boss.state === 'regen' ? 0x34d399 : 0x000000
+    );
+    this.bossRig.primaryMat.emissiveIntensity =
+      this.boss.flashTimer > 0 ? 0.9 : this.boss.state === 'regen' ? 0.5 : 0;
+
+    if (this.boss.state === 'telegraph') {
+      this.bossRig.telegraphCone.rotation.y = -this.boss.telegraphAngle;
+      this.bossRig.telegraphMat.opacity = 0.55 + Math.sin(this.elapsedSeconds * 24) * 0.25;
+    } else {
+      this.bossRig.telegraphMat.opacity = 0;
+    }
+
+    // Twin sniper visual
+    if (this.boss.partner && this.bossRig.partnerGroup) {
+      const sn = this.boss.partner;
+      this.bossRig.partnerGroup.visible = sn.hp > 0;
+      this.bossRig.partnerGroup.position.set(sn.x, sn.y, sn.z);
+      this.bossRig.partnerGroup.rotation.y = -sn.facing;
+      if (this.bossRig.partnerMat) {
+        this.bossRig.partnerMat.emissive.setHex(sn.flashTimer > 0 ? 0xffffff : 0x000000);
+        this.bossRig.partnerMat.emissiveIntensity = sn.flashTimer > 0 ? 0.9 : 0;
+      }
+      if (this.bossRig.partnerLineMat && this.bossRig.partnerLine) {
+        this.bossRig.partnerLineMat.opacity =
+          sn.state === 'telegraph' ? 0.6 + Math.sin(this.elapsedSeconds * 30) * 0.25 : 0;
+      }
+    }
+
+    // Dynamic vertical pillars (Sector 5 Volkov)
+    for (const p of this.boss.dynamicPillars) {
+      const mesh = this.obstacleMeshes.get(p.id);
+      if (mesh && p.dynamicY !== undefined) {
+        mesh.position.y = p.dynamicY;
+      }
+    }
+
+    // Collapsing edge tiles (Sector 4 Cryo-Shaft Leviathan)
+    for (const tile of this.boss.fallingTiles) {
+      const mesh = this.fallingTileMeshes.get(tile.id);
+      if (!mesh) continue;
+      mesh.position.y = -0.35 + tile.yOffset;
+      mesh.visible = tile.state !== 'gone';
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      if (tile.state === 'warning') {
+        mat.color.setHex(Math.floor(this.elapsedSeconds * 12) % 2 === 0 ? 0xf59e0b : 0xef4444);
+      } else {
+        mat.color.setHex(0x3a465c);
+      }
+    }
+
+    // Echoing doppelgänger clones (Sector 5 Volkov)
+    const activeIds = new Set(this.boss.clones.map((c) => c.id));
+    for (const [id, mesh] of this.bossCloneMeshes) {
+      if (!activeIds.has(id)) {
+        this.fxGroup.remove(mesh);
+        (mesh.material as THREE.Material).dispose();
+        this.bossCloneMeshes.delete(id);
+      }
+    }
+    for (const c of this.boss.clones) {
+      let mesh = this.bossCloneMeshes.get(c.id);
+      if (!mesh) {
+        const geo = new THREE.BoxGeometry(0.95, 1.85, 0.95);
+        const mat = new THREE.MeshBasicMaterial({
+          color: 0xf43f5e,
+          transparent: true,
+          opacity: 0.45,
+          wireframe: false,
+        });
+        mesh = new THREE.Mesh(geo, mat);
+        this.fxGroup.add(mesh);
+        this.bossCloneMeshes.set(c.id, mesh);
+      }
+      mesh.position.set(c.x, 0.92, c.z);
+      mesh.rotation.y = -c.angle;
+      (mesh.material as THREE.MeshBasicMaterial).opacity = c.telegraphTimer > 0 ? 0.35 : 0.85;
+    }
+  }
+
+  private spawnParticles(
+    x: number,
+    y: number,
+    z: number,
+    color: number,
+    count: number,
+    kind: ActiveParticle['kind']
+  ): void {
+    for (let i = 0; i < count; i++) {
+      if (this.particles.length >= MAX_PARTICLES) {
+        const old = this.particles.shift()!;
+        this.fxGroup.remove(old.mesh);
+        (old.mesh.material as THREE.Material).dispose();
+      }
+      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92 });
+      const mesh = new THREE.Mesh(this.sparkGeo, mat);
+      const scale0 = kind === 'shard' ? 1.4 : kind === 'ghost' ? 2.4 : kind === 'smoke' ? 2.0 : 0.9;
+      mesh.scale.setScalar(scale0);
+      mesh.position.set(x, y, z);
+      this.fxGroup.add(mesh);
+
+      const ang = Math.random() * Math.PI * 2;
+      const spd = kind === 'ghost' ? 0.1 : kind === 'smoke' ? 0.8 + Math.random() * 1.2 : 2.5 + Math.random() * 5.8;
+      this.particles.push({
+        mesh,
+        vx: Math.cos(ang) * spd,
+        vy: kind === 'smoke' ? 2.4 : kind === 'ghost' ? 0.4 : 2.2 + Math.random() * 4.5,
+        vz: Math.sin(ang) * spd,
+        life: kind === 'ghost' ? 0.22 : kind === 'smoke' ? 0.6 : 0.38 + Math.random() * 0.2,
+        maxLife: kind === 'ghost' ? 0.22 : kind === 'smoke' ? 0.6 : 0.55,
+        gravity: kind === 'smoke' || kind === 'ghost' ? 0 : 16,
+        scale0,
+        kind,
+      });
+    }
+  }
+
+  private spawnShockwave(x: number, z: number, maxRadius: number, color: number, duration: number): void {
+    const mat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(this.shockGeo, mat);
+    mesh.position.set(x, 0.12, z);
+    mesh.scale.setScalar(0.2);
+    this.fxGroup.add(mesh);
+    this.shockwaves.push({ mesh, life: duration, maxLife: duration, maxRadius });
+  }
+
+  private spawnDecal(x: number, z: number, radius: number, kind: 'scorch' | 'skid' | 'frost', angle: number): void {
+    if (this.decals.length >= MAX_DECALS) {
+      const old = this.decals.shift()!;
+      this.decalGroup.remove(old.mesh);
+      (old.mesh.material as THREE.Material).dispose();
+    }
+    const color = kind === 'frost' ? 0xbae6fd : kind === 'skid' ? 0x334155 : 0x1e1b18;
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: kind === 'skid' ? 0.25 : 0.38, depthWrite: false });
+    const mesh = new THREE.Mesh(this.decalGeo, mat);
+    mesh.position.set(x, 0.02, z);
+    mesh.scale.set(radius, radius * (kind === 'skid' ? 0.45 : 1), 1);
+    mesh.rotation.z = angle;
+    this.decalGroup.add(mesh);
+    this.decals.push({ mesh });
+  }
+
+  private spawnFloatingLabel(x: number, y: number, z: number, text: string, color: string): void {
+    const el = document.createElement('div');
+    el.textContent = text;
+    el.style.cssText = `position:absolute;font-family:var(--font-mono);font-size:11px;font-weight:900;letter-spacing:0.08em;color:${color};text-shadow:0 2px 6px rgba(0,0,0,0.75);white-space:nowrap;transform:translate(-50%,-50%);`;
+    this.tickLayer.appendChild(el);
+    this.floatingLabels.push({ el, x, y, z, life: 0.85, maxLife: 0.85 });
+  }
+
+  private updateAmbientParticles(dt: number): void {
+    if (Math.random() < (this.theme.index === 0 ? 0.45 : 0.25) && this.particles.length < MAX_PARTICLES - 20) {
+      const f = this.cameraRig.focus;
+      const mat = new THREE.MeshBasicMaterial({
+        color: this.theme.ambientParticleColor,
+        transparent: true,
+        opacity: 0.72,
+      });
+      const mesh = new THREE.Mesh(this.sparkGeo, mat);
+      const isRising = this.theme.ambientParticleKind === 'steam' || this.theme.ambientParticleKind === 'ember';
+      const x = f.x + (Math.random() - 0.5) * 32;
+      const z = f.z + (Math.random() - 0.5) * 24;
+      const y = isRising ? 0.2 : 11;
+      mesh.position.set(x, y, z);
+      mesh.scale.setScalar(0.65 + Math.random() * 0.5);
+      this.fxGroup.add(mesh);
+      this.particles.push({
+        mesh,
+        vx: -0.9 + Math.random() * 0.6,
+        vy: isRising ? 1.8 + Math.random() * 1.4 : -2.6 - Math.random() * 1.2,
+        vz: 0.5 + Math.random() * 0.6,
+        life: 3.4,
+        maxLife: 3.4,
+        gravity: 0,
+        scale0: 0.75,
+        kind: 'ambient',
+      });
+    }
+    void dt;
+  }
+
+  private updateParticlesAndFx(dt: number): void {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        this.fxGroup.remove(p.mesh);
+        (p.mesh.material as THREE.Material).dispose();
+        this.particles.splice(i, 1);
+        continue;
+      }
+      p.vy -= p.gravity * dt;
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y = Math.max(0.05, p.mesh.position.y + p.vy * dt);
+      p.mesh.position.z += p.vz * dt;
+      const r = p.life / p.maxLife;
+      (p.mesh.material as THREE.MeshBasicMaterial).opacity = r * (p.kind === 'ambient' ? 0.68 : 0.92);
+      p.mesh.scale.setScalar(p.scale0 * (p.kind === 'smoke' ? 1.6 - r * 0.6 : r));
+    }
+
+    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+      const sw = this.shockwaves[i];
+      sw.life -= dt;
+      if (sw.life <= 0) {
+        this.fxGroup.remove(sw.mesh);
+        (sw.mesh.material as THREE.Material).dispose();
+        this.shockwaves.splice(i, 1);
+        continue;
+      }
+      const p = 1 - sw.life / sw.maxLife;
+      sw.mesh.scale.setScalar(0.2 + p * sw.maxRadius);
+      (sw.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - p) * 0.9;
+    }
+
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    for (let i = this.floatingLabels.length - 1; i >= 0; i--) {
+      const fl = this.floatingLabels[i];
+      fl.life -= dt;
+      fl.y += dt * 1.15;
+      if (fl.life <= 0) {
+        fl.el.remove();
+        this.floatingLabels.splice(i, 1);
+        continue;
+      }
+      this.tmpVec.set(fl.x, fl.y, fl.z).project(this.cameraRig.camera);
+      fl.el.style.left = `${(this.tmpVec.x * 0.5 + 0.5) * w}px`;
+      fl.el.style.top = `${(-this.tmpVec.y * 0.5 + 0.5) * h}px`;
+      fl.el.style.opacity = Math.min(1, (fl.life / fl.maxLife) * 1.6).toFixed(2);
+    }
+  }
+}

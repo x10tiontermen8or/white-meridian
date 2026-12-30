@@ -1,0 +1,235 @@
+import type { CoopMode, LoadoutSelection, RunMode } from '../core/types';
+import {
+  BOT_BEHAVIORS,
+  STARTING_PERKS,
+  VANE_VARIANTS,
+} from '../gameplay/Unlocks';
+import type { Persistence } from '../gameplay/Persistence';
+import { UI_ICONS } from './SvgIcons';
+
+export interface TitleOverlayCallbacks {
+  onDeploy: () => void;
+  onCoopChange: (mode: CoopMode) => void;
+  onRunModeChange: (mode: RunMode) => void;
+  onLoadoutChange: (loadout: LoadoutSelection) => void;
+  onToggleMute: () => void;
+}
+
+export class TitleOverlay {
+  private root: HTMLDivElement;
+  private loadoutBackdrop: HTMLDivElement;
+  private loadoutPanel: HTMLDivElement;
+  private muteBtn: HTMLButtonElement;
+  private persistence: Persistence;
+  private cb: TitleOverlayCallbacks;
+  private loadoutOpen = false;
+
+  constructor(parent: HTMLElement, persistence: Persistence, cb: TitleOverlayCallbacks) {
+    this.persistence = persistence;
+    this.cb = cb;
+
+    this.root = document.createElement('div');
+    this.root.className = 'title-overlay';
+
+    this.loadoutBackdrop = document.createElement('div');
+    this.loadoutBackdrop.className = 'loadout-backdrop hidden ui-interactive';
+    this.loadoutBackdrop.onclick = (e) => {
+      if (e.target === this.loadoutBackdrop) {
+        this.loadoutOpen = false;
+        this.loadoutBackdrop.classList.add('hidden');
+      }
+    };
+    this.loadoutPanel = document.createElement('div');
+    this.loadoutPanel.className = 'loadout-modal ui-interactive';
+
+    this.muteBtn = document.createElement('button');
+    this.muteBtn.type = 'button';
+    this.muteBtn.className = 'icon-btn ui-interactive';
+    this.muteBtn.setAttribute('aria-label', 'Toggle audio mute');
+
+    this.render();
+    parent.appendChild(this.root);
+  }
+
+  setVisible(visible: boolean): void {
+    this.root.classList.toggle('hidden', !visible);
+    if (visible) {
+      this.loadoutOpen = false;
+      this.render();
+    }
+  }
+
+  updateMuteIcon(): void {
+    this.muteBtn.innerHTML = this.persistence.state.muted ? UI_ICONS.soundOff : UI_ICONS.soundOn;
+  }
+
+  private render(): void {
+    const state = this.persistence.state;
+    const best = this.persistence.getBestScore(state.runMode);
+
+    this.root.innerHTML = '';
+
+    const topBar = document.createElement('div');
+    topBar.className = 'title-top-bar';
+
+    const bestPill = document.createElement('div');
+    bestPill.className = 'best-pill';
+    bestPill.innerHTML = best > 0 ? `${UI_ICONS.trophy}<span>${best.toLocaleString()}</span>` : `<span>SECTOR 01 · RIDGE 04</span>`;
+
+    const topActions = document.createElement('div');
+    topActions.className = 'title-top-actions';
+
+    const unlockBtn = document.createElement('button');
+    unlockBtn.type = 'button';
+    unlockBtn.className = 'icon-btn ui-interactive';
+    unlockBtn.setAttribute('aria-label', 'Loadout and unlocks');
+    unlockBtn.title = 'Loadout & Unlocks';
+    unlockBtn.innerHTML = UI_ICONS.unlock;
+    unlockBtn.onclick = () => {
+      this.loadoutOpen = !this.loadoutOpen;
+      this.renderLoadout();
+      this.loadoutBackdrop.classList.toggle('hidden', !this.loadoutOpen);
+    };
+
+    this.updateMuteIcon();
+    this.muteBtn.onclick = () => {
+      this.cb.onToggleMute();
+      this.updateMuteIcon();
+    };
+
+    topActions.append(unlockBtn, this.muteBtn);
+    topBar.append(bestPill, topActions);
+
+    const hero = document.createElement('div');
+    hero.className = 'title-hero';
+    hero.innerHTML = `
+      <div class="title-eyebrow">DECOMMISSIONED LISTENING STATION</div>
+      <h1 class="title-wordmark">WHITE<br/><span>MERIDIAN</span></h1>
+    `;
+
+    const dock = document.createElement('div');
+    dock.className = 'title-dock ui-interactive';
+
+    const coopRow = document.createElement('div');
+    coopRow.className = 'pill-group';
+    const coopOpts: Array<{ id: CoopMode; label: string }> = [
+      { id: '1P_BOT', label: '1P + BOT' },
+      { id: '1P_SOLO', label: '1P SOLO' },
+      { id: '2P_COOP', label: '2P CO-OP' },
+    ];
+    for (const opt of coopOpts) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `pill-btn ${state.coopMode === opt.id ? 'selected' : ''}`;
+      btn.textContent = opt.label;
+      btn.onclick = () => {
+        this.cb.onCoopChange(opt.id);
+        this.render();
+      };
+      coopRow.appendChild(btn);
+    }
+
+    const modeRow = document.createElement('div');
+    modeRow.className = 'pill-group';
+    const runOpts: Array<{ id: RunMode; label: string }> = [
+      { id: 'STANDARD', label: 'STANDARD' },
+      { id: 'PURE_SKILL', label: 'PURE SKILL' },
+    ];
+    for (const opt of runOpts) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `pill-btn ${state.runMode === opt.id ? 'selected' : ''}`;
+      btn.textContent = opt.label;
+      btn.onclick = () => {
+        this.cb.onRunModeChange(opt.id);
+        this.render();
+      };
+      modeRow.appendChild(btn);
+    }
+
+    const deployBtn = document.createElement('button');
+    deployBtn.type = 'button';
+    deployBtn.className = 'deploy-btn';
+    deployBtn.innerHTML = `<span>DEPLOY</span>${UI_ICONS.play}`;
+    deployBtn.onclick = () => this.cb.onDeploy();
+
+    dock.append(coopRow, modeRow, deployBtn);
+
+    const hint = document.createElement('div');
+    hint.className = 'title-hint';
+    hint.textContent = 'WASD MOVE · LMB STRIKE · RMB DEFLECT · SPACE DASH';
+
+    this.renderLoadout();
+    this.loadoutBackdrop.classList.toggle('hidden', !this.loadoutOpen);
+
+    this.root.append(topBar, hero, dock, hint);
+    this.loadoutBackdrop.appendChild(this.loadoutPanel);
+    this.root.appendChild(this.loadoutBackdrop);
+  }
+
+  private renderLoadout(): void {
+    const state = this.persistence.state;
+    const isPure = state.runMode === 'PURE_SKILL';
+    this.loadoutPanel.innerHTML = '';
+
+    const header = document.createElement('div');
+    header.className = 'loadout-header';
+    header.innerHTML = `<span>FIELD LOADOUT${isPure ? ' · LOCKED IN PURE SKILL' : ''}</span>`;
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'pill-btn';
+    closeBtn.textContent = 'DONE';
+    closeBtn.onclick = () => {
+      this.loadoutOpen = false;
+      this.loadoutBackdrop.classList.add('hidden');
+    };
+    header.appendChild(closeBtn);
+    this.loadoutPanel.appendChild(header);
+
+    const makeSection = <T extends string>(
+      title: string,
+      items: readonly { id: T; name: string; tagline: string; unlockHint: string }[],
+      prefix: string,
+      currentId: T,
+      onPick: (id: T) => void
+    ) => {
+      const sec = document.createElement('div');
+      sec.className = 'loadout-section';
+      sec.innerHTML = `<div class="loadout-label">${title}</div>`;
+      const row = document.createElement('div');
+      row.className = `loadout-cards ${items.length === 4 ? 'grid-2' : 'grid-3'}`;
+      for (const item of items) {
+        const unlocked = this.persistence.hasUnlock(`${prefix}:${item.id}`);
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.disabled = !unlocked || isPure;
+        card.className = `loadout-card ${currentId === item.id ? 'selected' : ''} ${!unlocked ? 'locked' : ''}`;
+        card.innerHTML = `
+          <div class="lc-title">${unlocked ? '' : UI_ICONS.lock}${item.name}</div>
+          <div class="lc-desc">${unlocked ? item.tagline : item.unlockHint}</div>
+        `;
+        card.onclick = () => {
+          onPick(item.id);
+          this.renderLoadout();
+        };
+        row.appendChild(card);
+      }
+      sec.appendChild(row);
+      this.loadoutPanel.appendChild(sec);
+    };
+
+    makeSection('RESONANCE VANE', VANE_VARIANTS, 'vane', state.loadout.vane, (id) => {
+      this.cb.onLoadoutChange({ ...state.loadout, vane: id });
+    });
+    makeSection('KESTREL-4 AI', BOT_BEHAVIORS, 'bot', state.loadout.bot, (id) => {
+      this.cb.onLoadoutChange({ ...state.loadout, bot: id });
+    });
+    makeSection('UTILITY PERK', STARTING_PERKS, 'perk', state.loadout.perk, (id) => {
+      this.cb.onLoadoutChange({ ...state.loadout, perk: id });
+    });
+  }
+
+  dispose(): void {
+    this.root.remove();
+  }
+}

@@ -1,0 +1,337 @@
+import type { GameState, RunMode, RunStats } from '../core/types';
+import type { UnlockEvaluation } from '../gameplay/Unlocks';
+import type { UpgradeDef } from '../gameplay/Upgrades';
+import type { LeaderboardEntry } from '../gameplay/Persistence';
+import { getUpgradeIcon, UI_ICONS } from './SvgIcons';
+
+export interface HudCallbacks {
+  onPauseToggle: () => void;
+  onMuteToggle: () => void;
+  onRestart: () => void;
+  onReturnTitle: () => void;
+  onSelectUpgrade: (id: UpgradeDef['id']) => void;
+  onNextSector: () => void;
+}
+
+export class HudController {
+  private root: HTMLDivElement;
+  private topHud: HTMLDivElement;
+  private sectorBadge: HTMLDivElement;
+  private vitalStrip: HTMLDivElement;
+  private lastVitalKey = '';
+  private scoreText: HTMLSpanElement;
+  private comboText: HTMLSpanElement;
+  private bestText: HTMLSpanElement;
+  private muteBtn: HTMLButtonElement;
+  private seedPauseLabel: HTMLSpanElement;
+
+  private bossBarWrap: HTMLDivElement;
+  private bossNameEl: HTMLDivElement;
+  private bossSubEl: HTMLDivElement;
+  private bossFillEl: HTMLDivElement;
+
+  private radioToast: HTMLDivElement;
+  private radioTimer = 0;
+
+  private modalLayer: HTMLDivElement;
+  private modalState: GameState | null = null;
+  private cb: HudCallbacks;
+
+  constructor(parent: HTMLElement, cb: HudCallbacks) {
+    this.cb = cb;
+    this.root = document.createElement('div');
+    this.root.className = 'hud-root';
+
+    // Top minimal screen-edge HUD
+    this.topHud = document.createElement('div');
+    this.topHud.className = 'hud-top hidden';
+
+    const left = document.createElement('div');
+    left.className = 'hud-corner left';
+    this.sectorBadge = document.createElement('div');
+    this.sectorBadge.className = 'hud-sector';
+    this.sectorBadge.textContent = 'S01';
+
+    this.vitalStrip = document.createElement('div');
+    this.vitalStrip.className = 'hud-vital-strip';
+
+    const scoreWrap = document.createElement('div');
+    scoreWrap.className = 'hud-score-wrap';
+    this.scoreText = document.createElement('span');
+    this.scoreText.className = 'hud-score';
+    this.scoreText.textContent = '0';
+    this.comboText = document.createElement('span');
+    this.comboText.className = 'hud-combo';
+    this.comboText.textContent = '';
+    scoreWrap.append(this.scoreText, this.comboText);
+    left.append(this.sectorBadge, this.vitalStrip, scoreWrap);
+
+    const right = document.createElement('div');
+    right.className = 'hud-corner right';
+    const bestPill = document.createElement('div');
+    bestPill.className = 'hud-best';
+    this.bestText = document.createElement('span');
+    this.bestText.textContent = '0';
+    bestPill.innerHTML = `<span class="lbl">BEST</span>`;
+    bestPill.appendChild(this.bestText);
+
+    this.muteBtn = document.createElement('button');
+    this.muteBtn.type = 'button';
+    this.muteBtn.className = 'icon-btn sm ui-interactive';
+    this.muteBtn.setAttribute('aria-label', 'Mute audio');
+    this.muteBtn.innerHTML = UI_ICONS.soundOn;
+    this.muteBtn.onclick = () => this.cb.onMuteToggle();
+
+    const pauseBtn = document.createElement('button');
+    pauseBtn.type = 'button';
+    pauseBtn.className = 'icon-btn sm ui-interactive';
+    pauseBtn.setAttribute('aria-label', 'Pause game');
+    pauseBtn.innerHTML = UI_ICONS.pause;
+    pauseBtn.onclick = () => this.cb.onPauseToggle();
+
+    right.append(bestPill, this.muteBtn, pauseBtn);
+    this.topHud.append(left, right);
+
+    // Razor-thin bottom center boss HP bar
+    this.bossBarWrap = document.createElement('div');
+    this.bossBarWrap.className = 'boss-bar hidden';
+    this.bossNameEl = document.createElement('div');
+    this.bossNameEl.className = 'boss-name';
+    this.bossSubEl = document.createElement('div');
+    this.bossSubEl.className = 'boss-sub';
+    const track = document.createElement('div');
+    track.className = 'boss-track';
+    this.bossFillEl = document.createElement('div');
+    this.bossFillEl.className = 'boss-fill';
+    track.appendChild(this.bossFillEl);
+    this.bossBarWrap.append(this.bossNameEl, track, this.bossSubEl);
+
+    // Concise 1-line radio log toast
+    this.radioToast = document.createElement('div');
+    this.radioToast.className = 'radio-toast hidden';
+
+    // Modal overlay container (Pause / Upgrade / Sector Clear / Game Over / Victory)
+    this.modalLayer = document.createElement('div');
+    this.modalLayer.className = 'modal-layer hidden';
+
+    this.seedPauseLabel = document.createElement('span');
+
+    this.root.append(this.topHud, this.bossBarWrap, this.radioToast, this.modalLayer);
+    parent.appendChild(this.root);
+  }
+
+  setMuteIcon(muted: boolean): void {
+    this.muteBtn.innerHTML = muted ? UI_ICONS.soundOff : UI_ICONS.soundOn;
+  }
+
+  updateHud(opts: {
+    state: GameState;
+    sectorIndex: number;
+    score: number;
+    combo: number;
+    bestScore: number;
+    isDarkSector: boolean;
+    realDt: number;
+    players?: Array<{
+      label: string;
+      hpRatio: number;
+      bleedStacks: number;
+      dashCharges: number;
+      maxDashCharges: number;
+      isP2: boolean;
+    }>;
+    boss?: { active: boolean; name: string; subtitle: string; hpRatio: number; phase: number };
+  }): void {
+    const showTop = opts.state !== 'TITLE';
+    this.topHud.classList.toggle('hidden', !showTop);
+    this.topHud.classList.toggle('dark-theme', opts.isDarkSector);
+
+    this.sectorBadge.textContent = `S0${opts.sectorIndex + 1}`;
+    this.scoreText.textContent = Math.round(opts.score).toLocaleString();
+    this.comboText.textContent = opts.combo > 1 ? `×${opts.combo}` : '';
+    this.bestText.textContent = Math.round(Math.max(opts.bestScore, opts.score)).toLocaleString();
+
+    if (opts.players && opts.players.length > 0 && showTop) {
+      const key = opts.players
+        .map((pl) => `${pl.label}:${Math.round(pl.hpRatio * 100)}:${pl.bleedStacks}:${pl.dashCharges}:${pl.maxDashCharges}`)
+        .join('|');
+      if (key !== this.lastVitalKey) {
+        this.lastVitalKey = key;
+        this.vitalStrip.innerHTML = opts.players
+          .map((pl) => {
+            const pct = Math.max(0, Math.min(100, pl.hpRatio * 100)).toFixed(0);
+            const pips = Array.from({ length: pl.maxDashCharges })
+              .map((_, idx) => `<span class="dash-pip ${idx < pl.dashCharges ? 'filled' : ''}"></span>`)
+              .join('');
+            const fillCls = `vital-fill ${pl.isP2 ? 'p2' : ''} ${pl.bleedStacks > 0 ? 'bleed' : ''}`;
+            return `
+              <div class="vital-row">
+                <span class="vital-tag">${pl.label}</span>
+                <div class="vital-bar"><div class="${fillCls}" style="width:${pct}%"></div></div>
+              </div>
+              <div class="dash-pip-row">${pips}</div>
+            `;
+          })
+          .join('');
+      }
+      this.vitalStrip.classList.remove('hidden');
+    } else {
+      this.vitalStrip.classList.add('hidden');
+    }
+
+    if (opts.state === 'PLAYING' && opts.boss?.active) {
+      this.bossBarWrap.classList.remove('hidden');
+      this.bossNameEl.textContent = `${opts.boss.name}${opts.boss.phase > 1 ? ` · P${opts.boss.phase}` : ''}`;
+      this.bossSubEl.textContent = opts.boss.subtitle;
+      this.bossFillEl.style.width = `${Math.max(0, Math.min(100, opts.boss.hpRatio * 100)).toFixed(1)}%`;
+    } else {
+      this.bossBarWrap.classList.add('hidden');
+    }
+
+    if (this.radioTimer > 0) {
+      this.radioTimer -= opts.realDt;
+      if (this.radioTimer <= 0) {
+        this.radioToast.classList.add('hidden');
+      }
+    }
+  }
+
+  showRadioLog(code: string, title: string, line: string): void {
+    this.radioToast.innerHTML = `
+      <div class="rt-code">${code} — ${title}</div>
+      <div class="rt-line">“${line}”</div>
+    `;
+    this.radioToast.classList.remove('hidden');
+    this.radioTimer = 4.6;
+  }
+
+  hideModal(): void {
+    this.modalState = null;
+    this.modalLayer.classList.add('hidden');
+    this.modalLayer.innerHTML = '';
+  }
+
+  showPauseModal(seedCode: string, runMode: RunMode): void {
+    this.modalState = 'PAUSED';
+    this.modalLayer.classList.remove('hidden');
+    this.seedPauseLabel.textContent = seedCode;
+    this.modalLayer.innerHTML = `
+      <div class="modal-card compact ui-interactive">
+        <div class="modal-eyebrow">${runMode === 'PURE_SKILL' ? 'PURE SKILL' : 'STANDARD'} · SEED ${seedCode}</div>
+        <h2 class="modal-title">PAUSED</h2>
+        <div class="modal-actions">
+          <button type="button" class="primary-btn" id="btn-resume">RESUME</button>
+          <button type="button" class="ghost-btn" id="btn-restart-p">RESTART</button>
+          <button type="button" class="ghost-btn" id="btn-title-p">TITLE</button>
+        </div>
+      </div>
+    `;
+    this.modalLayer.querySelector('#btn-resume')?.addEventListener('click', () => this.cb.onPauseToggle());
+    this.modalLayer.querySelector('#btn-restart-p')?.addEventListener('click', () => this.cb.onRestart());
+    this.modalLayer.querySelector('#btn-title-p')?.addEventListener('click', () => this.cb.onReturnTitle());
+  }
+
+  showUpgradeModal(choices: UpgradeDef[], sectorCleared: number): void {
+    this.modalState = 'UPGRADE';
+    this.modalLayer.classList.remove('hidden');
+    const cardsHtml = choices
+      .map(
+        (c) => `
+      <button type="button" class="upgrade-card" data-upg="${c.id}" style="--accent:${c.accent}">
+        <div class="upg-icon">${getUpgradeIcon(c.icon)}</div>
+        <div class="upg-name">${c.name}</div>
+        <div class="upg-tag">${c.tagline}</div>
+      </button>
+    `
+      )
+      .join('');
+    this.modalLayer.innerHTML = `
+      <div class="modal-card wide ui-interactive">
+        <div class="modal-eyebrow">SECTOR 0${sectorCleared} CLEARED · SELECT AUGMENT</div>
+        <h2 class="modal-title">SIGNAL SALVAGE</h2>
+        <div class="upgrade-grid">${cardsHtml}</div>
+      </div>
+    `;
+    this.modalLayer.querySelectorAll<HTMLButtonElement>('[data-upg]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.upg as UpgradeDef['id'];
+        this.cb.onSelectUpgrade(id);
+      });
+    });
+  }
+
+  showSectorClearModal(sectorCleared: number, nextSectorName: string, radioLog: string): void {
+    this.modalState = 'SECTOR_CLEAR';
+    this.modalLayer.classList.remove('hidden');
+    this.modalLayer.innerHTML = `
+      <div class="modal-card compact ui-interactive">
+        <div class="modal-eyebrow">SECTOR 0${sectorCleared} SECURED</div>
+        <h2 class="modal-title">${nextSectorName}</h2>
+        <div class="modal-log">“${radioLog}”</div>
+        <div class="modal-actions">
+          <button type="button" class="primary-btn" id="btn-next-sector">DESCEND</button>
+        </div>
+      </div>
+    `;
+    this.modalLayer.querySelector('#btn-next-sector')?.addEventListener('click', () => this.cb.onNextSector());
+  }
+
+  showEndModal(
+    stats: RunStats,
+    newUnlocks: UnlockEvaluation[],
+    board: LeaderboardEntry[]
+  ): void {
+    this.modalState = stats.victory ? 'VICTORY' : 'GAMEOVER';
+    this.modalLayer.classList.remove('hidden');
+    const mins = Math.floor(stats.elapsedSeconds / 60);
+    const secs = Math.floor(stats.elapsedSeconds % 60).toString().padStart(2, '0');
+
+    const unlockHtml =
+      newUnlocks.length > 0
+        ? `<div class="unlock-strip">${newUnlocks.map((u) => `<span>★ ${u.label}</span>`).join('')}</div>`
+        : '';
+
+    const boardRows = board
+      .slice(0, 4)
+      .map(
+        (e, i) => `
+      <div class="lb-row">
+        <span>#${i + 1}</span>
+        <span>${e.victory ? 'CLEAR' : `S0${e.sectorReached}`}</span>
+        <span>${e.seedCode}</span>
+        <span>${e.score.toLocaleString()}</span>
+      </div>
+    `
+      )
+      .join('');
+
+    this.modalLayer.innerHTML = `
+      <div class="modal-card wide ui-interactive">
+        <div class="modal-eyebrow">${stats.runMode === 'PURE_SKILL' ? 'PURE SKILL' : 'STANDARD'} · SEED ${stats.seedCode}</div>
+        <h2 class="modal-title ${stats.victory ? 'victory-tint' : ''}">${stats.victory ? 'BROADCAST TERMINATED' : 'SIGNAL LOST'}</h2>
+        <div class="stats-grid">
+          <div class="stat"><span>SCORE</span><strong>${Math.round(stats.score).toLocaleString()}</strong></div>
+          <div class="stat"><span>SECTOR</span><strong>0${stats.sectorReached}/05</strong></div>
+          <div class="stat"><span>TIME</span><strong>${mins}:${secs}</strong></div>
+          <div class="stat"><span>PARRIES</span><strong>${stats.perfectDeflects} (${stats.maxDeflectChain}×)</strong></div>
+        </div>
+        ${unlockHtml}
+        ${board.length > 0 ? `<div class="lb-list">${boardRows}</div>` : ''}
+        <div class="modal-actions">
+          <button type="button" class="primary-btn" id="btn-retry">${stats.victory ? 'PLAY AGAIN' : 'RETRY [R]'}</button>
+          <button type="button" class="ghost-btn" id="btn-end-title">TITLE</button>
+        </div>
+      </div>
+    `;
+    this.modalLayer.querySelector('#btn-retry')?.addEventListener('click', () => this.cb.onRestart());
+    this.modalLayer.querySelector('#btn-end-title')?.addEventListener('click', () => this.cb.onReturnTitle());
+  }
+
+  get activeModal(): GameState | null {
+    return this.modalState;
+  }
+
+  dispose(): void {
+    this.root.remove();
+  }
+}

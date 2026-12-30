@@ -1,0 +1,165 @@
+import type { TouchInputState } from '../core/InputManager';
+import { WORLD_CONSTANTS } from '../core/types';
+import { UI_ICONS } from './SvgIcons';
+
+/**
+ * Auto-detected mobile/tablet touch controls. Hidden completely on desktop pointer devices.
+ */
+export class TouchControls {
+  private root: HTMLDivElement;
+  private knob: HTMLDivElement;
+  private joyZone: HTMLDivElement;
+  private state: TouchInputState;
+  private joyTouchId: number | null = null;
+  private originX = 0;
+  private originY = 0;
+  private enabled = false;
+
+  constructor(parent: HTMLElement, state: TouchInputState, onGesture: () => void) {
+    this.state = state;
+    this.root = document.createElement('div');
+    this.root.className = 'touch-controls hidden';
+
+    this.joyZone = document.createElement('div');
+    this.joyZone.className = 'touch-joystick';
+    const base = document.createElement('div');
+    base.className = 'joy-base';
+    this.knob = document.createElement('div');
+    this.knob.className = 'joy-knob';
+    base.appendChild(this.knob);
+    this.joyZone.appendChild(base);
+
+    const cluster = document.createElement('div');
+    cluster.className = 'touch-buttons';
+
+    const deflectBtn = this.makeBtn('touch-btn deflect', UI_ICONS.shield, 'DEFLECT');
+    const strikeBtn = this.makeBtn('touch-btn strike', UI_ICONS.strike, 'STRIKE');
+    const dashBtn = this.makeBtn('touch-btn dash', UI_ICONS.dash, 'DASH');
+
+    cluster.append(deflectBtn, dashBtn, strikeBtn);
+    this.root.append(this.joyZone, cluster);
+    parent.appendChild(this.root);
+
+    this.joyZone.addEventListener('touchstart', (e) => {
+      onGesture();
+      if (this.joyTouchId !== null) return;
+      const t = e.changedTouches[0];
+      this.joyTouchId = t.identifier;
+      const rect = this.joyZone.getBoundingClientRect();
+      this.originX = rect.left + rect.width * 0.5;
+      this.originY = rect.top + rect.height * 0.5;
+      this.updateKnob(t.clientX, t.clientY);
+      e.preventDefault();
+    }, { passive: false });
+
+    this.joyZone.addEventListener('touchmove', (e) => {
+      for (const t of Array.from(e.changedTouches)) {
+        if (t.identifier === this.joyTouchId) {
+          this.updateKnob(t.clientX, t.clientY);
+          e.preventDefault();
+          break;
+        }
+      }
+    }, { passive: false });
+
+    const endJoy = (e: TouchEvent) => {
+      for (const t of Array.from(e.changedTouches)) {
+        if (t.identifier === this.joyTouchId) {
+          this.joyTouchId = null;
+          this.state.moveX = 0;
+          this.state.moveZ = 0;
+          this.knob.style.transform = 'translate(0px, 0px)';
+          break;
+        }
+      }
+    };
+    this.joyZone.addEventListener('touchend', endJoy);
+    this.joyZone.addEventListener('touchcancel', endJoy);
+
+    this.bindActionBtn(dashBtn, () => {
+      onGesture();
+      this.state.dashBuffered = WORLD_CONSTANTS.INPUT_BUFFER_SECONDS;
+    }, () => {});
+    this.bindActionBtn(strikeBtn, () => {
+      onGesture();
+      this.state.strikeBuffered = WORLD_CONSTANTS.INPUT_BUFFER_SECONDS;
+      this.state.strikeHeld = true;
+    }, () => {
+      this.state.strikeHeld = false;
+    });
+    this.bindActionBtn(deflectBtn, () => {
+      onGesture();
+      this.state.deflectBuffered = WORLD_CONSTANTS.INPUT_BUFFER_SECONDS;
+      this.state.deflectHeld = true;
+    }, () => {
+      this.state.deflectHeld = false;
+    });
+
+    const isCoarse =
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(pointer: coarse)').matches ||
+        ('ontouchstart' in window && navigator.maxTouchPoints > 0 && window.innerWidth <= 1024));
+    this.setTouchDevice(Boolean(isCoarse));
+
+    window.addEventListener('touchstart', this.detectTouchOnce, { passive: true, once: true });
+  }
+
+  private detectTouchOnce = (): void => {
+    this.setTouchDevice(true);
+  };
+
+  setTouchDevice(isTouch: boolean): void {
+    this.enabled = isTouch;
+    this.state.active = isTouch;
+  }
+
+  get isTouchActive(): boolean {
+    return this.enabled;
+  }
+
+  setVisible(playing: boolean): void {
+    this.root.classList.toggle('hidden', !(this.enabled && playing));
+  }
+
+  private updateKnob(clientX: number, clientY: number): void {
+    const maxR = 42;
+    let dx = clientX - this.originX;
+    let dy = clientY - this.originY;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
+    }
+    this.knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    this.state.moveX = dx / maxR;
+    this.state.moveZ = dy / maxR;
+  }
+
+  private makeBtn(cls: string, icon: string, label: string): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `${cls} ui-interactive`;
+    btn.setAttribute('aria-label', label);
+    btn.innerHTML = `${icon}<span>${label}</span>`;
+    return btn;
+  }
+
+  private bindActionBtn(btn: HTMLButtonElement, onDown: () => void, onUp: () => void): void {
+    btn.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      btn.classList.add('active');
+      onDown();
+    }, { passive: false });
+    const up = () => {
+      btn.classList.remove('active');
+      onUp();
+    };
+    btn.addEventListener('touchend', up);
+    btn.addEventListener('touchcancel', up);
+  }
+
+  dispose(): void {
+    window.removeEventListener('touchstart', this.detectTouchOnce);
+    this.root.remove();
+  }
+}
