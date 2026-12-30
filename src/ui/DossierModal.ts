@@ -213,7 +213,7 @@ export class DossierModal {
                   <div class="dos-log" style="display:flex;justify-content:space-between;align-items:center;gap:10px;${h.victory ? 'border-left:3px solid #34d399' : ''}">
                     <div>
                       <div class="dos-head"><strong>${h.victory ? 'CLEAR' : `S0${h.sectorReached}`} · ${h.score.toLocaleString()}</strong><span>${h.peakStyleRank} · ${m}:${s}</span></div>
-                      <div class="dos-meta">${h.runMode === 'PURE_SKILL' ? 'PURE SKILL' : 'STANDARD'} · SEED ${h.seedCode}</div>
+                      <div class="dos-meta">${h.runMode === 'PURE_SKILL' ? 'PURE SKILL' : 'STANDARD'}${h.ascension ? ` · A${h.ascension}` : ''}${h.pactMultiplier && h.pactMultiplier > 1 ? ` · ×${h.pactMultiplier.toFixed(2)}` : ''} · SEED ${h.seedCode}</div>
                     </div>
                     <button type="button" class="pill-btn" data-replay-seed="${h.seedCode}" data-replay-mode="${h.runMode}">REPLAY</button>
                   </div>

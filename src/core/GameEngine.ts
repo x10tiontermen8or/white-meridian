@@ -1711,6 +1711,10 @@ export class GameEngine {
         bleedStacks: p.bleedStacks,
         dashCharges: p.dashCharges,
         maxDashCharges: p.maxDashCharges,
+        dashRechargeFrac:
+          p.dashCharges < p.maxDashCharges
+            ? clamp(p.dashRechargeTimer / Math.max(0.25, 1.15 * this.mods.dashCooldownMult), 0, 1)
+            : 1,
         resonanceCharge: p.resonanceCharge,
         isP2: p.id === 1,
       })),
@@ -2652,7 +2656,11 @@ export class GameEngine {
         this.spawnParticles(p.x, 0.2, p.z, kickCol, 2, 'smoke');
       }
     } else {
-      const topSpeed = (p.guarding ? 3.8 : 7.4) * overSpeed * ((p.chilledTimer ?? 0) > 0 ? 0.8 : 1.0);
+      const feverMult = this.combo >= 8 ? 1.1 : 1.0;
+      const topSpeed = (p.guarding ? 3.8 : 7.4) * overSpeed * feverMult * ((p.chilledTimer ?? 0) > 0 ? 0.8 : 1.0);
+      if (this.combo >= 8 && moveLen > 0.25 && Math.random() < realDt * 7) {
+        this.spawnParticles(p.x, 0.35, p.z, 0xfde047, 1, 'spark');
+      }
       const targetVx = worldMove.x * topSpeed;
       const targetVz = worldMove.z * topSpeed;
       const accel = moveLen > 0.08 ? 22 : 18;
@@ -5104,6 +5112,7 @@ export class GameEngine {
             e.shieldHp = 0;
             e.staggerTimer = Math.max(e.staggerTimer, 2.4);
             e.flashTimer = 0.25;
+            this.spawnParticles(e.x, 1.05, e.z, 0x38bdf8, 8, 'spark');
             this.damageEnemy(e, 18, false, p0);
           }
         }

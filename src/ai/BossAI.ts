@@ -72,17 +72,17 @@ export function createBossEntity(
 
   const fallingTiles: FallingTileEntity[] = [];
   if (bossId === 'cryo_leviathan') {
-    // 8 collapsing outer-ring tiles around the circular bore-shaft diorama!
+    // 8 collapsing outer-ring tiles kept cleanly inside the circular amber bore-shaft rim!
     const count = 8;
+    const dist = Math.min(7.8, Math.max(5.5, (room.radius ?? 12.2) - 4.0));
     for (let i = 0; i < count; i++) {
       const ang = (i / count) * Math.PI * 2;
-      const dist = 9.2;
       fallingTiles.push({
         id: `ft_${i}`,
         x: room.centerX + Math.cos(ang) * dist,
         z: room.centerZ + Math.sin(ang) * dist,
-        w: 4.0,
-        d: 4.0,
+        w: 3.2,
+        d: 3.2,
         state: 'solid',
         timer: 0,
         yOffset: 0,

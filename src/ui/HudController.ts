@@ -191,6 +191,7 @@ export class HudController {
       bleedStacks: number;
       dashCharges: number;
       maxDashCharges: number;
+      dashRechargeFrac?: number;
       resonanceCharge?: number;
       isP2: boolean;
     }>;
@@ -256,7 +257,7 @@ export class HudController {
       const key = opts.players
         .map(
           (pl) =>
-            `${pl.label}:${Math.round(pl.hpRatio * 100)}:${pl.bleedStacks}:${pl.dashCharges}:${pl.maxDashCharges}:${Math.floor((pl.resonanceCharge ?? 0) / 5)}`
+            `${pl.label}:${Math.round(pl.hpRatio * 100)}:${pl.bleedStacks}:${pl.dashCharges}:${pl.maxDashCharges}:${Math.floor((pl.dashRechargeFrac ?? 0) * 10)}:${Math.floor((pl.resonanceCharge ?? 0) / 5)}`
         )
         .join('|');
       if (key !== this.lastVitalKey) {
@@ -266,7 +267,13 @@ export class HudController {
             const pct = Math.max(0, Math.min(100, pl.hpRatio * 100)).toFixed(0);
             const res = Math.max(0, Math.min(100, pl.resonanceCharge ?? 0));
             const pips = Array.from({ length: pl.maxDashCharges })
-              .map((_, idx) => `<span class="dash-pip ${idx < pl.dashCharges ? 'filled' : ''}"></span>`)
+              .map((_, idx) => {
+                if (idx < pl.dashCharges) return `<span class="dash-pip filled"></span>`;
+                if (idx === pl.dashCharges && (pl.dashRechargeFrac ?? 0) > 0.04) {
+                  return `<span class="dash-pip"><span class="dash-pip-fill" style="width:${Math.min(100, Math.round((pl.dashRechargeFrac ?? 0) * 100))}%"></span></span>`;
+                }
+                return `<span class="dash-pip"></span>`;
+              })
               .join('');
             const fillCls = `vital-fill ${pl.isP2 ? 'p2' : ''} ${pl.bleedStacks > 0 ? 'bleed' : ''}`;
             const resHtml = !pl.isP2

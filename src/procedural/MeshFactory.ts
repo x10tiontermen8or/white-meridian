@@ -548,6 +548,15 @@ export class MeshFactory {
       cab.position.set(-obs.w * 0.12, 0.72, 0);
       cab.castShadow = true;
       g.add(cab);
+      // Soft warm snowcat headlight beam glow pools across the snow ahead
+      const beamGeo = this.g(new THREE.CircleGeometry(0.95, 16, -0.45, 0.9));
+      beamGeo.rotateX(-Math.PI / 2);
+      const beamMat = this.m(
+        new THREE.MeshBasicMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.26, depthWrite: false })
+      );
+      const beam = new THREE.Mesh(beamGeo, beamMat);
+      beam.position.set(obs.w * 0.48, 0.04, 0);
+      g.add(beam);
 
       const winMat = this.m(new THREE.MeshStandardMaterial({ color: 0x263445, roughness: 0.2, metalness: 0.6 }));
       const winGeo = this.g(new THREE.BoxGeometry(obs.w * 0.5, obs.h * 0.22, obs.d * 0.58));
@@ -652,6 +661,15 @@ export class MeshFactory {
       const scr = new THREE.Mesh(scrGeo, scrMat);
       scr.position.set(-0.25, obs.h * 0.85 + 0.24, 0.24);
       g.add(scr);
+      // Soft ambient CRT bounce glow pool onto birch desk surface
+      const crtGlowGeo = this.g(new THREE.CircleGeometry(0.48, 12));
+      crtGlowGeo.rotateX(-Math.PI / 2);
+      const crtGlow = new THREE.Mesh(
+        crtGlowGeo,
+        this.m(new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.22, depthWrite: false }))
+      );
+      crtGlow.position.set(-0.25, obs.h * 0.85 + 0.02, 0.44);
+      g.add(crtGlow);
     } else if (obs.kind === 'ledge') {
       // Elevated sniper platform with hazard trim
       const geo = this.g(makeChamferedBoxGeometry(obs.w, obs.h, obs.d, 0.06, 0.08));

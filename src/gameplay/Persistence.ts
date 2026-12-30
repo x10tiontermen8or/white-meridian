@@ -29,6 +29,8 @@ export interface RunHistoryEntry {
   seedCode: string;
   runMode: RunMode;
   peakStyleRank: string;
+  pactMultiplier?: number;
+  ascension?: AscensionTier;
   victory: boolean;
   timestamp: number;
 }
@@ -461,6 +463,8 @@ export class Persistence {
       seedCode: entry.seedCode,
       runMode: stats.runMode,
       peakStyleRank: stats.peakStyleRank ?? 'D',
+      pactMultiplier: stats.pactMultiplier,
+      ascension: this.data.ascension,
       victory: entry.victory,
       timestamp: entry.timestamp,
     });
