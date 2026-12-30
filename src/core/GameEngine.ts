@@ -16,6 +16,8 @@ import { getDailyChallenge, parseChallengeParams } from '../gameplay/DailyChalle
 import { DestructibleSystem } from '../procedural/DestructibleSystem';
 import { EnvironmentalSignage } from '../procedural/EnvironmentalSignage';
 import { DioramaPropsEnhancer } from '../procedural/DioramaPropsEnhancer';
+import { FootprintSystem } from '../procedural/FootprintSystem';
+import { WeaponSlashFX } from '../procedural/WeaponSlashFX';
 import { ProjectileTrailSystem } from '../procedural/ProjectileTrailSystem';
 import { animateBossRig } from '../procedural/BossAnimator';
 import { createSignalSurgeState, stepSignalSurge } from '../gameplay/SignalSurge';
@@ -206,6 +208,8 @@ export class GameEngine {
   private destructibles: DestructibleSystem;
   private signage: EnvironmentalSignage;
   private dioramaProps: DioramaPropsEnhancer;
+  private footprints: FootprintSystem;
+  private slashFx: WeaponSlashFX;
   private projTrails: ProjectileTrailSystem;
   private signalSurge = createSignalSurgeState();
   private parryGlintCooldown = 0;
@@ -384,6 +388,10 @@ export class GameEngine {
     this.scene.add(this.signage.group);
     this.dioramaProps = new DioramaPropsEnhancer();
     this.scene.add(this.dioramaProps.group);
+    this.footprints = new FootprintSystem();
+    this.scene.add(this.footprints.group);
+    this.slashFx = new WeaponSlashFX();
+    this.scene.add(this.slashFx.group);
     this.projTrails = new ProjectileTrailSystem();
     this.scene.add(this.projTrails.group);
 
@@ -661,6 +669,8 @@ export class GameEngine {
     this.destructibles.dispose();
     this.signage.clear();
     this.dioramaProps.clear();
+    this.footprints.dispose();
+    this.slashFx.dispose();
     this.projTrails.clear();
     this.ghostMesh.geometry.dispose();
     (this.ghostMesh.material as THREE.Material).dispose();
@@ -992,6 +1002,8 @@ export class GameEngine {
     this.destructibles.clear();
     this.signage.clear();
     this.dioramaProps.clear();
+    this.footprints.clear();
+    this.slashFx.clear();
     this.projTrails.clear();
     this.meshFactory.dispose();
     this.texFactory.dispose();
@@ -1329,6 +1341,7 @@ export class GameEngine {
     this.atmosphere.build(this.theme, this.texFactory, sp0.x, sp0.z);
     this.signage.build(this.layout.rooms, this.theme);
     this.dioramaProps.build(this.layout.rooms, this.theme);
+    this.footprints.setSector(this.theme.index);
     this.signalSurge = createSignalSurgeState();
 
     // Apply Daily Mutator effects
@@ -1720,6 +1733,16 @@ export class GameEngine {
 
     this.atmosphere.update(dt, realDt, this.cameraRig.focus.x, this.cameraRig.focus.z);
     this.dioramaProps.update(realDt, this.boss?.active ? 0.55 + this.boss.phase * 0.25 : 0.35);
+    this.footprints.update(dt);
+    this.slashFx.update(realDt);
+    for (const pl of this.players) {
+      if (!pl.downed && pl.hp > 0) {
+        this.footprints.trackEntity(`p_${pl.id}`, pl.x, pl.z, pl.vx, pl.vz, 1.0, 0.72);
+      }
+    }
+    if (this.boss?.active && !this.boss.defeated && this.boss.id !== 'cryo_leviathan') {
+      this.footprints.trackEntity('boss', this.boss.x, this.boss.z, this.boss.vx, this.boss.vz, 1.85, 1.35);
+    }
     this.parryGlintCooldown = Math.max(0, this.parryGlintCooldown - realDt);
     const surge = stepSignalSurge(this.signalSurge, dt, this.sectorIndex);
     if (surge.enteredWarning) {
@@ -1892,6 +1915,24 @@ export class GameEngine {
         telegraphSlowMult: 1 + this.mods.jammerLevel * 0.16,
       });
 
+      if (e.hp > 0 && e.staggerTimer > 0 && !e.elevated) {
+        for (const v of this.vents) {
+          if (v.cooldown <= 0 && v.roomIndex === this.currentRoomIndex && Math.hypot(e.x - v.x, e.z - v.z) <= v.radius + e.radius + 0.35) {
+            v.cooldown = 12;
+            this.damageEnemy(e, 45, true, this.players[0]);
+            this.spawnShockwave(v.x, v.z, 4.2, 0x38bdf8, 0.45);
+            this.spawnParticles(v.x, 0.85, v.z, 0xe0f2fe, 18, 'smoke');
+            this.spawnFloatingLabel(v.x, 2.75, v.z, 'VENT BLAST! 45', '#38bdf8');
+            this.audio.playVentPurge();
+            this.shake(0.36);
+            if (this.players[0]) {
+              this.players[0].bleedStacks = Math.max(0, this.players[0].bleedStacks - 1);
+              this.players[0].hp = Math.min(this.players[0].maxHp, this.players[0].hp + 8);
+            }
+            break;
+          }
+        }
+      }
       if (e.hp <= 0) {
         this.killEnemy(e, i, this.players[0], false);
       } else {
@@ -2329,18 +2370,29 @@ export class GameEngine {
     p.strikeTimer = 0.16;
     p.strikeSwingDir = -p.strikeSwingDir;
     p.strikeComboStep = (p.strikeComboStep + 1) % 3;
+    const isFinisher = !isFollowup && p.strikeComboStep === 2;
     p.actionImpulse = 1.0;
-    p.squash = 1.24;
+    p.squash = isFinisher ? 1.32 : 1.24;
     this.audio.playStrike(p.strikeComboStep);
 
     // Subtle forward lunge feel
-    p.vx += Math.cos(p.aimAngle) * 3.8;
-    p.vz += Math.sin(p.aimAngle) * 3.8;
+    p.vx += Math.cos(p.aimAngle) * (isFinisher ? 5.2 : 3.8);
+    p.vz += Math.sin(p.aimAngle) * (isFinisher ? 5.2 : 3.8);
 
-    const range = 2.65 * vane.strikeReachMult;
-    const halfArc = 1.05 * vane.strikeArcMult;
-    const damage = (isFollowup ? 20 : 28) * vane.strikeDamageMult * this.mods.strikeDamageMult;
-    const shove = 11.8 * this.mods.strikeShoveMult;
+    const range = 2.65 * vane.strikeReachMult * (isFinisher ? 1.18 : 1.0);
+    const halfArc = 1.05 * vane.strikeArcMult * (isFinisher ? 1.12 : 1.0);
+    const damage =
+      (isFollowup ? 20 : 28) *
+      vane.strikeDamageMult *
+      this.mods.strikeDamageMult *
+      (isFinisher ? 1.35 : 1.0);
+    const shove = 11.8 * this.mods.strikeShoveMult * (isFinisher ? 1.32 : 1.0);
+
+    // Spawn curved GLSL kinetic slash ribbon arc!
+    this.slashFx.spawn(p.x, p.z, p.aimAngle, range, p.strikeSwingDir, isFollowup ? 1 : p.strikeComboStep);
+    if (isFinisher) {
+      this.spawnShockwave(p.x + Math.cos(p.aimAngle) * 1.1, p.z + Math.sin(p.aimAngle) * 1.1, 2.8, 0xfbbf24, 0.28);
+    }
 
     // SONIC LANCE synergy fires a forward acoustic wave blade on every strike!
     if (!isFollowup && this.mods.synergies.has('sonic_lance')) {
@@ -2390,9 +2442,10 @@ export class GameEngine {
             this.spawnFloatingLabel(e.x, 2.55, e.z, 'BACKSTAB!', '#34d399');
           }
         }
-        this.spawnParticles(e.x, 0.85, e.z, vane.bladeColor, 7, 'spark');
-        this.hitstopTimer = Math.max(this.hitstopTimer, 0.032);
-        this.shake(0.22, Math.cos(p.aimAngle), Math.sin(p.aimAngle));
+        this.spawnParticles(e.x, 0.85, e.z, isFinisher ? 0xfbbf24 : vane.bladeColor, isFinisher ? 12 : 7, 'spark');
+        if (isFinisher) this.spawnFloatingLabel(e.x, 2.75, e.z, 'FINISHER!', '#fde047');
+        this.hitstopTimer = Math.max(this.hitstopTimer, isFinisher ? 0.048 : 0.032);
+        this.shake(isFinisher ? 0.34 : 0.22, Math.cos(p.aimAngle), Math.sin(p.aimAngle));
       }
     }
 
