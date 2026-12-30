@@ -1,0 +1,477 @@
+import type { BossId } from '../core/types';
+
+export type SpeakerId = 'vera' | 'kova' | 'kestrel' | 'volkov';
+export type MoodId = 'calm' | 'alert' | 'strained' | 'resolute' | 'corrupted';
+export type EndingId = 'white_silence' | 'two_voices' | 'second_broadcast';
+
+export interface CommsBeat {
+  id: string;
+  speaker: SpeakerId;
+  mood: MoodId;
+  line: string;
+  durationSec?: number;
+}
+
+export interface StoryChoiceOption {
+  id: string;
+  label: string;
+  hint: string;
+  resolveDelta: number;
+  bondDelta: number;
+  driftDelta: number;
+  bonus?: 'heal_15' | 'pulse_25' | 'chain_start';
+  reply: CommsBeat;
+}
+
+export interface StoryChoiceDef {
+  afterSector: number; // 0 = after S01, 1 = after S02, 2 = after S03, 3 = after S04
+  prompt: string;
+  options: [StoryChoiceOption, StoryChoiceOption];
+}
+
+export interface NarrativeState {
+  resolve: number; // 0..100 human conviction
+  bond: number; // 0..100 trust with partner & KESTREL-4
+  signalDrift: number; // 0..100 attunement to The Signal
+  choicesMade: string[];
+  beatsSeen: string[];
+}
+
+export interface EndingDef {
+  id: EndingId;
+  code: string;
+  title: string;
+  speaker: SpeakerId;
+  mood: MoodId;
+  accent: string;
+  epilogue: string;
+}
+
+export const SPEAKER_META: Record<
+  SpeakerId,
+  { name: string; role: string; accent: string; freqHz: number }
+> = {
+  vera: {
+    name: 'VERA',
+    role: 'ACOUSTIC LEAD',
+    accent: '#38bdf8',
+    freqHz: 460,
+  },
+  kova: {
+    name: 'KOVA',
+    role: 'BREACH ENG.',
+    accent: '#fb7185',
+    freqHz: 290,
+  },
+  kestrel: {
+    name: 'KESTREL-4',
+    role: 'DRONE UNIT',
+    accent: '#34d399',
+    freqHz: 780,
+  },
+  volkov: {
+    name: 'VOLKOV',
+    role: 'STATION DIR.',
+    accent: '#f59e0b',
+    freqHz: 185,
+  },
+};
+
+export function createInitialNarrativeState(): NarrativeState {
+  return {
+    resolve: 35,
+    bond: 30,
+    signalDrift: 10,
+    choicesMade: [],
+    beatsSeen: [],
+  };
+}
+
+function clamp100(v: number): number {
+  return Math.max(0, Math.min(100, Math.round(v)));
+}
+
+export function applyNarrativeDelta(
+  state: NarrativeState,
+  resolveDelta: number,
+  bondDelta: number,
+  driftDelta: number
+): void {
+  state.resolve = clamp100(state.resolve + resolveDelta);
+  state.bond = clamp100(state.bond + bondDelta);
+  state.signalDrift = clamp100(state.signalDrift + driftDelta);
+}
+
+export function getPrologueBeats(lead: 'vera' | 'kova', hasBot: boolean): CommsBeat[] {
+  const partner: SpeakerId = lead === 'vera' ? 'kova' : 'vera';
+  if (lead === 'vera') {
+    return [
+      {
+        id: 'pro_vera_1',
+        speaker: 'vera',
+        mood: 'calm',
+        line: 'Ridge 04 is awake. Seven years dark, and every dish points straight down.',
+        durationSec: 4.4,
+      },
+      {
+        id: 'pro_kestrel_1',
+        speaker: hasBot ? 'kestrel' : partner,
+        mood: 'alert',
+        line: hasBot
+          ? 'Acoustic sweep nominal. Warning: carrier matches the 2019 distress loop.'
+          : 'Try not to let the static chew through your seal again, Vera.',
+        durationSec: 4.2,
+      },
+      {
+        id: 'pro_volkov_1',
+        speaker: 'volkov',
+        mood: 'corrupted',
+        line: 'Still carrying that tungsten tuning slab? Come down. Hear who stayed.',
+        durationSec: 4.6,
+      },
+    ];
+  }
+  return [
+    {
+      id: 'pro_kova_1',
+      speaker: 'kova',
+      mood: 'strained',
+      line: 'I welded the spillway shut in 2019. Something inside just unlatched it.',
+      durationSec: 4.4,
+    },
+    {
+      id: 'pro_kova_2',
+      speaker: hasBot ? 'kestrel' : partner,
+      mood: 'calm',
+      line: hasBot
+        ? 'Structural seal integrity dropping. I will mark hostile sightlines, Tomasz.'
+        : 'Keep your shoulders square, Kova. We finish the lock together.',
+      durationSec: 4.2,
+    },
+    {
+      id: 'pro_volkov_1',
+      speaker: 'volkov',
+      mood: 'corrupted',
+      line: 'Ah, the engineer returns. You sealed the concrete—never the voices.',
+      durationSec: 4.6,
+    },
+  ];
+}
+
+export const SECTOR_CHOICES: readonly StoryChoiceDef[] = [
+  {
+    afterSector: 0,
+    prompt: 'A half-frozen 2019 blackbox hums beside the helipad hatch.',
+    options: [
+      {
+        id: 'c1_blackbox',
+        label: 'SYNC BLACKBOX TO KESTREL',
+        hint: '+15 RESOLVE · +15 BOND · +15 HP',
+        resolveDelta: 15,
+        bondDelta: 15,
+        driftDelta: 0,
+        bonus: 'heal_15',
+        reply: {
+          id: 'r_c1_a',
+          speaker: 'kestrel',
+          mood: 'calm',
+          line: 'Memory indexed. There is a laugh at the end of the tape. I saved it.',
+        },
+      },
+      {
+        id: 'c1_capacitor',
+        label: 'SIPHON THE RELAY CAPACITOR',
+        hint: '+18 DRIFT · +25% PULSE CHARGE',
+        resolveDelta: -5,
+        bondDelta: 0,
+        driftDelta: 18,
+        bonus: 'pulse_25',
+        reply: {
+          id: 'r_c1_b',
+          speaker: 'volkov',
+          mood: 'corrupted',
+          line: 'Good. Feel how warm the wire is when you stop fighting it.',
+        },
+      },
+    ],
+  },
+  {
+    afterSector: 1,
+    prompt: 'The conservatory spores mimic the crew’s last shift whistle in B Dorian.',
+    options: [
+      {
+        id: 'c2_purge',
+        label: 'BURN THE SPORE RELAY',
+        hint: '+18 RESOLVE · +10 BOND · +15 HP',
+        resolveDelta: 18,
+        bondDelta: 10,
+        driftDelta: -5,
+        bonus: 'heal_15',
+        reply: {
+          id: 'r_c2_a',
+          speaker: 'vera',
+          mood: 'resolute',
+          line: 'Let them rest quiet. Nobody deserves to sing forever in a glass box.',
+        },
+      },
+      {
+        id: 'c2_archive',
+        label: 'LET KESTREL KEEP THE SONG',
+        hint: '+20 BOND · +20 DRIFT · +25% PULSE',
+        resolveDelta: -5,
+        bondDelta: 20,
+        driftDelta: 20,
+        bonus: 'pulse_25',
+        reply: {
+          id: 'r_c2_b',
+          speaker: 'kestrel',
+          mood: 'corrupted',
+          line: 'Archived. For 0.4 seconds I understood why humans miss each other.',
+        },
+      },
+    ],
+  },
+  {
+    afterSector: 2,
+    prompt: 'Chalk marks on the spillway bulkhead still read KOVA — SEALED.',
+    options: [
+      {
+        id: 'c3_forgive',
+        label: 'SCRATCH OUT THE FAULT LINE',
+        hint: '+20 RESOLVE · +18 BOND · +15 HP',
+        resolveDelta: 20,
+        bondDelta: 18,
+        driftDelta: -5,
+        bonus: 'heal_15',
+        reply: {
+          id: 'r_c3_a',
+          speaker: 'kova',
+          mood: 'resolute',
+          line: 'I did what kept the valley standing. Now I finish what I started.',
+        },
+      },
+      {
+        id: 'c3_listen',
+        label: 'OPEN VOLKOV’S PRIVATE BAND',
+        hint: '+25 DRIFT · START WITH PARRY CHARGE',
+        resolveDelta: -8,
+        bondDelta: 0,
+        driftDelta: 25,
+        bonus: 'chain_start',
+        reply: {
+          id: 'r_c3_b',
+          speaker: 'volkov',
+          mood: 'alert',
+          line: 'Listen closely: I wasn’t locking a monster in. I was keeping winter out.',
+        },
+      },
+    ],
+  },
+  {
+    afterSector: 3,
+    prompt: 'The elevator drops past 300 meters into the obsidian vault.',
+    options: [
+      {
+        id: 'c4_promise',
+        label: 'VOW TO END THE BROADCAST',
+        hint: '+25 RESOLVE · +15 BOND · +15 HP',
+        resolveDelta: 25,
+        bondDelta: 15,
+        driftDelta: -8,
+        bonus: 'heal_15',
+        reply: {
+          id: 'r_c4_a',
+          speaker: 'kestrel',
+          mood: 'resolute',
+          line: 'Promise logged. Whatever waits below, my lens stays on your six.',
+        },
+      },
+      {
+        id: 'c4_vessel',
+        label: 'OFFER YOUR SUIT AS CARRIER',
+        hint: '+28 DRIFT · +25% PULSE CHARGE',
+        resolveDelta: -10,
+        bondDelta: 10,
+        driftDelta: 28,
+        bonus: 'pulse_25',
+        reply: {
+          id: 'r_c4_b',
+          speaker: 'volkov',
+          mood: 'corrupted',
+          line: 'Then step into the dark. Let us see how brightly a new beacon rings.',
+        },
+      },
+    ],
+  },
+];
+
+export function getChoiceAfterSector(sectorIndex: number): StoryChoiceDef | null {
+  return SECTOR_CHOICES.find((c) => c.afterSector === sectorIndex) ?? null;
+}
+
+export function getBossMidBeat(bossId: BossId, state: NarrativeState): CommsBeat {
+  const highDrift = state.signalDrift >= 45;
+  switch (bossId) {
+    case 'relay_walker':
+      return {
+        id: 'boss_relay_mid',
+        speaker: 'volkov',
+        mood: 'alert',
+        line: 'Good reflexes. Every volley you deflect writes your pulse into the dish.',
+      };
+    case 'mimic_host':
+      return {
+        id: 'boss_mimic_mid',
+        speaker: 'kestrel',
+        mood: highDrift ? 'corrupted' : 'strained',
+        line: highDrift
+          ? 'It is using the station doctors’ cadence. I almost answered back.'
+          : 'Biomass matches the greenhouse crew manifest. Keep the vane raised.',
+      };
+    case 'gatekeeper_twins':
+      return {
+        id: 'boss_twins_mid',
+        speaker: 'volkov',
+        mood: 'strained',
+        line: 'We locked those doors with bare hands. You break them with echoes.',
+      };
+    case 'cryo_leviathan':
+      return {
+        id: 'boss_cryo_mid',
+        speaker: 'vera',
+        mood: 'resolute',
+        line: 'The floor is breathing! Stay off the blinking plates and break its core.',
+      };
+    case 'director_volkov':
+      return highDrift
+        ? {
+            id: 'boss_volkov_mid_d',
+            speaker: 'volkov',
+            mood: 'corrupted',
+            line: 'You already hear them humming in your ribs! Strike me and take the mic!',
+          }
+        : {
+            id: 'boss_volkov_mid_r',
+            speaker: 'volkov',
+            mood: 'strained',
+            line: 'If you silence this room, their last sunrise dies with me!',
+          };
+  }
+}
+
+export function getEventCommsBeat(
+  event: 'first_bleed' | 'first_overclock' | 'first_log' | 'volkov_blackout',
+  lead: 'vera' | 'kova',
+  state: NarrativeState
+): CommsBeat | null {
+  switch (event) {
+    case 'first_bleed':
+      return {
+        id: 'evt_bleed',
+        speaker: lead === 'vera' ? 'kestrel' : 'vera',
+        mood: 'strained',
+        line: 'Phase-seal cracked! Hiding feeds the cold—parry or hit a Thermal Vent now.',
+      };
+    case 'first_overclock':
+      return {
+        id: 'evt_oc',
+        speaker: lead,
+        mood: 'resolute',
+        line: lead === 'vera' ? 'Right on the resonant crest. I can hear every shot coming.' : 'Ha! Steel sings when you time it clean!',
+      };
+    case 'first_log':
+      return {
+        id: 'evt_log',
+        speaker: 'kestrel',
+        mood: state.signalDrift >= 35 ? 'corrupted' : 'calm',
+        line: state.signalDrift >= 35
+          ? 'Tape recovered. Funny… the voice on this reel sounds a little like you.'
+          : 'Old reel decrypted. Storing in the ridge dossier—the crew deserved witnesses.',
+      };
+    case 'volkov_blackout':
+      return {
+        id: 'evt_blackout',
+        speaker: 'kestrel',
+        mood: 'alert',
+        line: 'Optics blind! Deflect into the dark—the spark flares Volkov wide open!',
+      };
+  }
+}
+
+export const ENDINGS: Record<EndingId, EndingDef> = {
+  white_silence: {
+    id: 'white_silence',
+    code: 'ENDING I / III',
+    title: 'WHITE SILENCE',
+    speaker: 'vera',
+    mood: 'resolute',
+    accent: '#38bdf8',
+    epilogue:
+      'The First Broadcast flattens to pure alpine wind. At dawn, Vera and Kova walk back out onto clean snow with KESTREL-4 tucked quiet under one arm—and every 2019 name inked back on the tower plaque.',
+  },
+  two_voices: {
+    id: 'two_voices',
+    code: 'ENDING II / III',
+    title: 'TWO VOICES',
+    speaker: 'kestrel',
+    mood: 'calm',
+    accent: '#34d399',
+    epilogue:
+      'KESTREL-4 bridges the tungsten vane to the core ring, turning the screaming signal into a soft single-note lullaby. Station 04 stays silent to the world below—yet every night, the dish answers in peace.',
+  },
+  second_broadcast: {
+    id: 'second_broadcast',
+    code: 'ENDING III / III',
+    title: 'THE SECOND BROADCAST',
+    speaker: 'volkov',
+    mood: 'corrupted',
+    accent: '#f59e0b',
+    epilogue:
+      'You never ride the elevator back to the snow. Volkov smiles as the obsidian ring warms around your collar—and high above, a fresh rescue beacon starts pinging another pair of sweepers down.',
+  },
+};
+
+export function resolveEnding(state: NarrativeState): EndingDef {
+  if (state.signalDrift >= 65 && state.signalDrift > state.resolve) {
+    return ENDINGS.second_broadcast;
+  }
+  if (state.bond >= 75) {
+    return ENDINGS.two_voices;
+  }
+  return ENDINGS.white_silence;
+}
+
+export function getDefeatLine(sectorIndex: number, state: NarrativeState): CommsBeat {
+  if (state.signalDrift >= 55) {
+    return {
+      id: 'def_drift',
+      speaker: 'volkov',
+      mood: 'corrupted',
+      line: 'Rest easy. The static keeps warm seats for everyone who comes this far.',
+    };
+  }
+  if (sectorIndex >= 3) {
+    return {
+      id: 'def_deep',
+      speaker: 'kestrel',
+      mood: 'strained',
+      line: 'So close to the vault floor. Re-routing emergency rewind… try once more.',
+    };
+  }
+  return {
+    id: 'def_early',
+    speaker: 'vera',
+    mood: 'alert',
+    line: 'Ridge 04 doesn’t forgive stillness. Time the parry and keep your blood moving.',
+  };
+}
+
+export function getBondMemoryLine(bond: number, victories: number): string {
+  if (victories >= 1 && bond >= 70) {
+    return 'KESTREL-4 hums a tiny B-Dorian chord whenever you step near the edge.';
+  }
+  if (bond >= 50) {
+    return 'KESTREL-4 trusts your timing—it now syncs lens flickers to your breathing.';
+  }
+  return 'Recover tapes and stand beside your crew to deepen their field bond.';
+}

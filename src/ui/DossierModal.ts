@@ -14,6 +14,8 @@ import { SYNERGY_EVOLUTIONS, UPGRADE_POOL } from '../gameplay/Upgrades';
 import type { RunHistoryEntry } from '../gameplay/Persistence';
 import type { RunMode } from '../core/types';
 import { UI_ICONS } from './SvgIcons';
+import { ENDINGS, getBondMemoryLine } from '../gameplay/StoryEngine';
+import { renderCharacterPortraitSvg } from './CharacterPortraits';
 
 export interface DossierCallbacks {
   onSelectSkin: (id: SuitSkinId) => void;
@@ -68,6 +70,10 @@ export class DossierModal {
     bossRushBest?: number;
     endlessBestWave?: number;
     runHistory?: readonly RunHistoryEntry[];
+    endingsSeen?: readonly string[];
+    bestBond?: number;
+    bestResolve?: number;
+    maxDrift?: number;
   }): void {
     this.render(data);
     this.backdrop.classList.remove('hidden');
@@ -90,6 +96,10 @@ export class DossierModal {
     bossRushBest?: number;
     endlessBestWave?: number;
     runHistory?: readonly RunHistoryEntry[];
+    endingsSeen?: readonly string[];
+    bestBond?: number;
+    bestResolve?: number;
+    maxDrift?: number;
   }): void {
     const rank = computeMasteryRank(data.stats, data.collectedLogs.length);
     const achList = data.achievements ?? [];
@@ -109,14 +119,38 @@ export class DossierModal {
       const leadId = data.leadSweeper ?? 'vera';
       const bios = SWEEPER_BIOS.map(
         (b) => `
-        <button type="button" class="dos-card dos-bio-btn ${leadId === b.id ? 'selected' : ''}" data-lead="${b.id}" style="border-left:3px solid ${b.accent};text-align:left;cursor:pointer;">
-          <div class="dos-head"><strong>${b.callsign}</strong><span>${leadId === b.id ? 'ACTIVE LEAD' : b.role}</span></div>
-          <div class="dos-sub">${b.fullName}</div>
-          <p class="dos-p">${b.bio}</p>
-          <div class="dos-meta">SPECIALTY: ${b.specialty}</div>
+        <button type="button" class="dos-card dos-bio-btn ${leadId === b.id ? 'selected' : ''}" data-lead="${b.id}" style="border-left:3px solid ${b.accent};text-align:left;cursor:pointer;display:flex;gap:10px;align-items:flex-start;">
+          <div style="width:46px;height:46px;flex-shrink:0">${renderCharacterPortraitSvg(b.id, leadId === b.id ? 'resolute' : 'calm')}</div>
+          <div>
+            <div class="dos-head"><strong>${b.callsign}</strong><span>${leadId === b.id ? 'ACTIVE LEAD' : b.role}</span></div>
+            <div class="dos-sub">${b.fullName}</div>
+            <p class="dos-p">${b.bio}</p>
+            <div class="dos-meta">SPECIALTY: ${b.specialty}</div>
+          </div>
         </button>
       `
       ).join('');
+      const seenEnds = data.endingsSeen ?? [];
+      const bBond = data.bestBond ?? 0;
+      const bRes = data.bestResolve ?? 0;
+      const mDrift = data.maxDrift ?? 0;
+      const endingsHtml = Object.values(ENDINGS)
+        .map((ed) => {
+          const got = seenEnds.includes(ed.id);
+          return `<span class="end-chip ${got ? 'seen' : ''}" style="${got ? `border-color:${ed.accent};color:${ed.accent}` : ''}">${got ? '★ ' : '○ '}${ed.title}</span>`;
+        })
+        .join('');
+      const arcBox = `
+        <div class="dos-log" style="margin-top:10px;display:flex;gap:10px;align-items:center">
+          <div style="width:42px;height:42px;flex-shrink:0">${renderCharacterPortraitSvg('kestrel', mDrift >= 60 ? 'corrupted' : bBond >= 50 ? 'resolute' : 'calm')}</div>
+          <div style="flex:1">
+            <div class="dos-head"><strong>CHARACTER ARCS & ENDINGS</strong><span>${seenEnds.length}/3 DISCOVERED</span></div>
+            <div class="dos-meta" style="margin-bottom:4px">PEAK RESOLVE ${bRes} · KESTREL BOND ${bBond} · MAX DRIFT ${mDrift}</div>
+            <p class="dos-p" style="margin:0 0 6px">${getBondMemoryLine(bBond, data.stats.victories)}</p>
+            <div class="ending-chips">${endingsHtml}</div>
+          </div>
+        </div>
+      `;
       const br = data.bossRushBest ? `${Math.floor(data.bossRushBest / 60)}:${String(data.bossRushBest % 60).padStart(2, '0')}` : '—';
       const ew = data.endlessBestWave && data.endlessBestWave > 0 ? `W${String(data.endlessBestWave).padStart(2, '0')}` : '—';
       const winRate = data.stats.totalRuns > 0 ? `${Math.round((data.stats.victories / data.stats.totalRuns) * 100)}%` : '—';
@@ -137,6 +171,7 @@ export class DossierModal {
           <div><span>ENDLESS</span><strong>${ew}</strong></div>
         </div>
         <div class="dos-grid">${bios}</div>
+        ${arcBox}
         <div class="dos-log" style="margin-top:10px">
           <div class="dos-head"><strong>CONTROLS MATRIX</strong><span>KBM · CO-OP · PAD</span></div>
           <div class="dos-meta" style="line-height:1.55">

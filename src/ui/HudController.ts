@@ -9,6 +9,14 @@ import { getUpgradeIcon, UI_ICONS } from './SvgIcons';
 import { buildDescentMapHtml } from './DioramaDescentView';
 import { copyChallengeLink, copyEmojiShareGrid, exportRunCardPng } from './RunCardExporter';
 import { buildContextualRunTip } from '../gameplay/RunTips';
+import {
+  SPEAKER_META,
+  type CommsBeat,
+  type EndingDef,
+  type NarrativeState,
+  type StoryChoiceDef,
+} from '../gameplay/StoryEngine';
+import { renderCharacterPortraitSvg } from './CharacterPortraits';
 
 export interface HudCallbacks {
   onPauseToggle: () => void;
@@ -17,6 +25,7 @@ export interface HudCallbacks {
   onReturnTitle: () => void;
   onSelectUpgrade: (id: UpgradeDef['id']) => void;
   onNextSector: () => void;
+  onStoryChoice?: (optionId: string) => void;
   onVolumeChange?: (musicVol: number, sfxVol: number) => void;
   onSettingsChange?: (next: Partial<AccessibilitySettings>) => void;
   onOpenDossier?: () => void;
@@ -552,29 +561,75 @@ export class HudController {
     window.addEventListener('keydown', this.modalKeyHandler);
   }
 
-  showSectorClearModal(sectorCleared: number, nextSectorName: string, radioLog: string): void {
+  showSectorClearModal(
+    sectorCleared: number,
+    nextSectorName: string,
+    radioLog: string,
+    storyChoice: StoryChoiceDef | null = null,
+    narrative?: NarrativeState
+  ): void {
     this.clearModalKeyHandler();
     this.modalState = 'SECTOR_CLEAR';
     this.modalLayer.classList.remove('hidden');
+    const arcHtml = narrative
+      ? `<div class="arc-meters">
+          <span><i>RESOLVE</i><b style="width:${narrative.resolve}%;background:#38bdf8"></b><em>${narrative.resolve}</em></span>
+          <span><i>BOND</i><b style="width:${narrative.bond}%;background:#34d399"></b><em>${narrative.bond}</em></span>
+          <span><i>DRIFT</i><b style="width:${narrative.signalDrift}%;background:#f59e0b"></b><em>${narrative.signalDrift}</em></span>
+        </div>`
+      : '';
+    const choiceHtml = storyChoice
+      ? `<div class="choice-prompt">${storyChoice.prompt}</div>
+         <div class="choice-grid">
+           ${storyChoice.options
+             .map(
+               (opt, idx) => `
+             <button type="button" class="choice-card ${idx === 1 ? 'drift' : ''}" data-choice="${opt.id}">
+               <span class="choice-key">${idx === 0 ? 'A / 1' : 'B / 2'}</span>
+               <div class="choice-lbl">${opt.label}</div>
+               <div class="choice-hint">${opt.hint}</div>
+             </button>`
+             )
+             .join('')}
+         </div>`
+      : `<div class="modal-actions"><button type="button" class="primary-btn" id="btn-next-sector">DESCEND [ENTER]</button></div>`;
     this.modalLayer.innerHTML = `
       <div class="modal-card wide ui-interactive">
         <div class="modal-eyebrow">SECTOR 0${sectorCleared} SECURED · DESCENDING</div>
         <h2 class="modal-title">${nextSectorName}</h2>
         ${buildDescentMapHtml(sectorCleared)}
+        ${arcHtml}
         <div class="modal-log">“${radioLog}”</div>
-        <div class="modal-actions">
-          <button type="button" class="primary-btn" id="btn-next-sector">DESCEND [ENTER]</button>
-        </div>
+        ${choiceHtml}
       </div>
     `;
-    this.modalLayer.querySelector('#btn-next-sector')?.addEventListener('click', () => this.cb.onNextSector());
-    this.modalKeyHandler = (e: KeyboardEvent) => {
-      if (e.repeat || this.modalState !== 'SECTOR_CLEAR') return;
-      if (e.key === 'Enter' || e.code === 'Space') {
-        e.preventDefault();
-        this.cb.onNextSector();
-      }
-    };
+    if (storyChoice) {
+      this.modalLayer.querySelectorAll<HTMLButtonElement>('[data-choice]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const cid = btn.dataset.choice!;
+          this.cb.onStoryChoice?.(cid);
+          this.cb.onNextSector();
+        });
+      });
+      this.modalKeyHandler = (e: KeyboardEvent) => {
+        if (e.repeat || this.modalState !== 'SECTOR_CLEAR') return;
+        const pick = e.key === '1' || e.key === 'a' || e.key === 'A' ? 0 : e.key === '2' || e.key === 'b' || e.key === 'B' ? 1 : null;
+        if (pick !== null) {
+          e.preventDefault();
+          this.cb.onStoryChoice?.(storyChoice.options[pick].id);
+          this.cb.onNextSector();
+        }
+      };
+    } else {
+      this.modalLayer.querySelector('#btn-next-sector')?.addEventListener('click', () => this.cb.onNextSector());
+      this.modalKeyHandler = (e: KeyboardEvent) => {
+        if (e.repeat || this.modalState !== 'SECTOR_CLEAR') return;
+        if (e.key === 'Enter' || e.code === 'Space') {
+          e.preventDefault();
+          this.cb.onNextSector();
+        }
+      };
+    }
     window.addEventListener('keydown', this.modalKeyHandler);
   }
 
@@ -584,7 +639,8 @@ export class HudController {
     board: LeaderboardEntry[],
     synergies: Array<{ name: string; accent: string }> = [],
     splitBadges: Array<{ sector: number; timeLabel: string; deltaLabel: string; tone: 'faster' | 'slower' | 'new' }> = [],
-    nextUnlockHint: string | null = null
+    nextUnlockHint: string | null = null,
+    storyOutcome?: { ending?: EndingDef; defeatBeat?: CommsBeat; narrative: NarrativeState; isNewEnding?: boolean }
   ): void {
     this.clearModalKeyHandler();
     this.modalState = stats.victory ? 'VICTORY' : 'GAMEOVER';
@@ -620,12 +676,37 @@ export class HudController {
     const isNewBest =
       stats.score > 0 && board.length > 0 && Math.round(stats.score) >= board[0].score;
     const newBestHtml = isNewBest ? `<div class="new-best-pill">★ NEW BEST SCORE</div>` : '';
+    const epilogueHtml = storyOutcome
+      ? storyOutcome.ending
+        ? `<div class="epilogue-card" style="--ep-accent:${storyOutcome.ending.accent}">
+            <div class="comms-portrait">${renderCharacterPortraitSvg(storyOutcome.ending.speaker, storyOutcome.ending.mood)}</div>
+            <div class="ep-body">
+              <div class="ep-eye">${storyOutcome.ending.code}${storyOutcome.isNewEnding ? ' · NEW' : ''} — ${storyOutcome.ending.title}</div>
+              <p class="ep-text">“${storyOutcome.ending.epilogue}”</p>
+              <div class="arc-meters compact">
+                <span><i>RESOLVE</i><b style="width:${storyOutcome.narrative.resolve}%;background:#38bdf8"></b><em>${storyOutcome.narrative.resolve}</em></span>
+                <span><i>BOND</i><b style="width:${storyOutcome.narrative.bond}%;background:#34d399"></b><em>${storyOutcome.narrative.bond}</em></span>
+                <span><i>DRIFT</i><b style="width:${storyOutcome.narrative.signalDrift}%;background:#f59e0b"></b><em>${storyOutcome.narrative.signalDrift}</em></span>
+              </div>
+            </div>
+          </div>`
+        : storyOutcome.defeatBeat
+          ? `<div class="epilogue-card" style="--ep-accent:${SPEAKER_META[storyOutcome.defeatBeat.speaker].accent}">
+              <div class="comms-portrait">${renderCharacterPortraitSvg(storyOutcome.defeatBeat.speaker, storyOutcome.defeatBeat.mood)}</div>
+              <div class="ep-body">
+                <div class="ep-eye">${SPEAKER_META[storyOutcome.defeatBeat.speaker].name} // LAST TRANSMISSION</div>
+                <p class="ep-text">“${storyOutcome.defeatBeat.line}”</p>
+              </div>
+            </div>`
+          : ''
+      : '';
 
     this.modalLayer.innerHTML = `
       <div class="modal-card wide ui-interactive">
         <div class="modal-eyebrow">${stats.runMode === 'PURE_SKILL' ? 'PURE SKILL' : 'STANDARD'} · SEED ${stats.seedCode}</div>
-        <h2 class="modal-title ${stats.victory ? 'victory-tint' : ''}">${stats.victory ? 'BROADCAST TERMINATED' : 'SIGNAL LOST'}</h2>
+        <h2 class="modal-title ${stats.victory ? 'victory-tint' : ''}">${stats.victory ? (storyOutcome?.ending?.title ?? 'BROADCAST TERMINATED') : 'SIGNAL LOST'}</h2>
         ${newBestHtml}
+        ${epilogueHtml}
         <div class="stats-grid">
           <div class="stat"><span>SCORE</span><strong>${Math.round(stats.score).toLocaleString()}</strong></div>
           <div class="stat"><span>${stats.sessionMode === 'ENDLESS' ? 'WAVE' : 'SECTOR'}</span><strong>${stats.sessionMode === 'ENDLESS' ? `W${String(stats.sectorReached).padStart(2, '0')}` : `0${stats.sectorReached}/05`}</strong></div>

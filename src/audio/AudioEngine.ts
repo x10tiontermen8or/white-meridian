@@ -1042,4 +1042,21 @@ export class AudioEngine {
     osc.start(now);
     osc.stop(now + 0.16);
   }
+
+  playRadioChirp(freqHz: number, corrupted = false): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = corrupted ? 'sawtooth' : 'sine';
+    osc.frequency.setValueAtTime(freqHz, now);
+    osc.frequency.exponentialRampToValueAtTime(freqHz * (corrupted ? 0.72 : 1.18), now + 0.065);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(corrupted ? 0.032 : 0.04, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.1);
+  }
 }

@@ -37,6 +37,19 @@ import { DossierModal } from '../ui/DossierModal';
 import { AchievementToast } from '../ui/AchievementToast';
 import { MiniMapOverlay } from '../ui/MiniMapOverlay';
 import { EnemyHpOverlay, type EnemyBarEntry } from '../ui/EnemyHpOverlay';
+import { CommsOverlay } from '../ui/CommsOverlay';
+import {
+  applyNarrativeDelta,
+  createInitialNarrativeState,
+  getBossMidBeat,
+  getChoiceAfterSector,
+  getDefeatLine,
+  getEventCommsBeat,
+  getPrologueBeats,
+  resolveEnding,
+  type CommsBeat,
+  type NarrativeState,
+} from '../gameplay/StoryEngine';
 import { evaluateAchievements, type AchievementContext } from '../gameplay/Achievements';
 import { evaluateDailyBounties, getDailyBounties } from '../gameplay/Bounties';
 import {
@@ -222,6 +235,9 @@ export class GameEngine {
   private achToast: AchievementToast;
   private miniMap: MiniMapOverlay;
   private enemyHpOverlay: EnemyHpOverlay;
+  private commsOverlay: CommsOverlay;
+  private narrative: NarrativeState = createInitialNarrativeState();
+  private pendingChoiceReply: CommsBeat | null = null;
   private destructibles: DestructibleSystem;
   private signage: EnvironmentalSignage;
   private dioramaProps: DioramaPropsEnhancer;
@@ -605,6 +621,7 @@ export class GameEngine {
       onReturnTitle: () => this.returnToTitle(),
       onSelectUpgrade: (id: UpgradeId) => this.pickUpgrade(id),
       onNextSector: () => this.advanceToNextSector(),
+      onStoryChoice: (optionId: string) => this.applyStoryChoice(optionId),
     });
     this.hud.setMuteIcon(this.persistence.state.muted);
 
@@ -616,6 +633,9 @@ export class GameEngine {
     this.achToast = new AchievementToast(this.uiLayer);
     this.miniMap = new MiniMapOverlay(this.uiLayer);
     this.enemyHpOverlay = new EnemyHpOverlay(this.uiLayer);
+    this.commsOverlay = new CommsOverlay(this.uiLayer, (freqHz, corrupted) => {
+      this.audio.playRadioChirp(freqHz, corrupted);
+    });
 
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleMuteHotkey);
@@ -745,6 +765,7 @@ export class GameEngine {
     this.achToast.dispose();
     this.miniMap.dispose();
     this.enemyHpOverlay.dispose();
+    this.commsOverlay.dispose();
     this.dossierModal.dispose();
     this.destructibles.dispose();
     this.signage.clear();
@@ -818,6 +839,10 @@ export class GameEngine {
       bossRushBest: this.persistence.state.bossRushBest,
       endlessBestWave: this.persistence.state.endlessBestWave ?? 0,
       runHistory: this.persistence.state.runHistory ?? [],
+      endingsSeen: this.persistence.state.endingsSeen ?? [],
+      bestBond: this.persistence.state.bestBond ?? 0,
+      bestResolve: this.persistence.state.bestResolve ?? 0,
+      maxDrift: this.persistence.state.maxDrift ?? 0,
     });
   }
 
@@ -985,6 +1010,15 @@ export class GameEngine {
       this.hud.showRadioLog('RANGE 00', 'DEFLECT CHAMBER', 'Practice Perfect Deflects [RMB/K], Strikes [LMB/J], and Meridian Pulse [Q/E].');
     } else {
       this.cameraRig.triggerSectorIntro();
+      this.narrative = createInitialNarrativeState();
+      this.pendingChoiceReply = null;
+      this.commsOverlay.clear();
+      this.commsOverlay.enqueue(
+        getPrologueBeats(
+          this.persistence.state.leadSweeper ?? 'vera',
+          this.persistence.state.coopMode === '1P_BOT'
+        )
+      );
       this.hud.showRadioLog(
         this.theme.code,
         this.activeMutators.size > 1
@@ -1702,6 +1736,7 @@ export class GameEngine {
       this.players[0]?.aimAngle ?? 0,
       activeContacts
     );
+    this.commsOverlay.update(realDt, this.sm.state === 'PLAYING');
 
     this.hud.updateHud({
       state: this.sm.state,
@@ -2436,8 +2471,17 @@ export class GameEngine {
       this.bossAuraLight.position.set(this.boss.x, 2.3, this.boss.z);
       const blackoutDim = this.boss.blackoutActive && this.boss.blackoutLightTimer <= 0 ? 0.35 : 1.0;
       this.bossAuraLight.intensity = (1.6 + this.boss.phase * 0.75 + Math.sin(this.elapsedSeconds * 5) * 0.4) * blackoutDim;
+      if (this.boss.hp <= this.boss.maxHp * 0.52 && !this.narrative.beatsSeen.includes(`boss_mid_${this.boss.id}`)) {
+        this.narrative.beatsSeen.push(`boss_mid_${this.boss.id}`);
+        this.commsOverlay.enqueue(getBossMidBeat(this.boss.id, this.narrative));
+      }
       if (this.boss.phase !== this.lastBossPhase) {
         this.lastBossPhase = this.boss.phase;
+        if (this.boss.id === 'director_volkov' && this.boss.phase >= 3 && !this.narrative.beatsSeen.includes('evt_blackout')) {
+          this.narrative.beatsSeen.push('evt_blackout');
+          const b = getEventCommsBeat('volkov_blackout', this.persistence.state.leadSweeper ?? 'vera', this.narrative);
+          if (b) this.commsOverlay.enqueue(b);
+        }
         this.hemiLight.intensity = this.theme.hemiIntensity * (this.theme.index <= 1 ? 0.72 : 1.0) * (this.boss.phase >= 2 ? 0.8 : 1.0);
         this.bossAuraLight.intensity += 1.8;
         this.audio.setBossPhaseTempo(this.boss.phase);
@@ -3085,6 +3129,12 @@ export class GameEngine {
           '#fbbf24'
         );
         this.maybeBark(p, p.deflectChain > 1 ? 'chain' : 'parry', '#fde047');
+        if (p.deflectChain >= 3 && !this.narrative.beatsSeen.includes('evt_oc')) {
+          this.narrative.beatsSeen.push('evt_oc');
+          applyNarrativeDelta(this.narrative, 4, 3, 0);
+          const b = getEventCommsBeat('first_overclock', this.persistence.state.leadSweeper ?? 'vera', this.narrative);
+          if (b) this.commsOverlay.enqueue(b);
+        }
 
         // Sector 5 Volkov Blackout Flare!
         if (this.boss?.id === 'director_volkov' && this.boss.blackoutActive) {
@@ -3210,6 +3260,11 @@ export class GameEngine {
     this.hitDirRing.trigger(Math.atan2(-(this.tmpVec2.y - this.tmpVec.y), this.tmpVec2.x - this.tmpVec.x));
     void hitAng;
     this.maybeBark(p, 'bleed', '#fca5a5');
+    if (p.bleedStacks > 0 && !this.narrative.beatsSeen.includes('evt_bleed')) {
+      this.narrative.beatsSeen.push('evt_bleed');
+      const b = getEventCommsBeat('first_bleed', this.persistence.state.leadSweeper ?? 'vera', this.narrative);
+      if (b) this.commsOverlay.enqueue(b);
+    }
 
     this.audio.playHit(true);
     this.input.rumble(0.85, 0.65, 160);
@@ -3650,8 +3705,35 @@ export class GameEngine {
     const nextTheme = getSectorTheme(this.sectorIndex + 1);
     this.sm.transition('SECTOR_CLEAR');
     this.touchControls.setVisible(false);
-    this.hud.showSectorClearModal(this.sectorIndex + 1, nextTheme.name, nextTheme.radioLog);
+    this.hud.showSectorClearModal(
+      this.sectorIndex + 1,
+      nextTheme.name,
+      nextTheme.radioLog,
+      this.sessionMode === 'CAMPAIGN' || this.sessionMode === 'DAILY'
+        ? getChoiceAfterSector(this.sectorIndex)
+        : null,
+      this.narrative
+    );
     this.audio.playSectorClearFanfare();
+  }
+
+  private applyStoryChoice(optionId: string): void {
+    const ch = getChoiceAfterSector(this.sectorIndex);
+    const opt = ch?.options.find((o) => o.id === optionId);
+    if (!opt) return;
+    applyNarrativeDelta(this.narrative, opt.resolveDelta, opt.bondDelta, opt.driftDelta);
+    this.narrative.choicesMade.push(opt.id);
+    this.pendingChoiceReply = opt.reply;
+    const p0 = this.players[0];
+    if (p0) {
+      if (opt.bonus === 'heal_15') {
+        p0.hp = Math.min(p0.maxHp, p0.hp + 15);
+      } else if (opt.bonus === 'pulse_25') {
+        p0.resonanceCharge = Math.min(100, (p0.resonanceCharge ?? 0) + 25);
+      } else if (opt.bonus === 'chain_start') {
+        p0.deflectChain = Math.max(p0.deflectChain, 2);
+      }
+    }
   }
 
   private advanceToNextSector(): void {
@@ -3662,6 +3744,10 @@ export class GameEngine {
     this.sm.transition('PLAYING');
     this.touchControls.setVisible(true);
     this.hud.showRadioLog(this.theme.code, this.theme.name, this.theme.radioLog);
+    if (this.pendingChoiceReply) {
+      this.commsOverlay.enqueue(this.pendingChoiceReply);
+      this.pendingChoiceReply = null;
+    }
     this.motionGraphics.triggerSectorStinger(
       this.sectorIndex,
       this.theme.code,
@@ -3762,13 +3848,28 @@ export class GameEngine {
       this.persistence.addUnlocks(newlyEarned.map((u) => u.unlockId));
     }
 
+    const endingDef = victory ? resolveEnding(this.narrative) : undefined;
+    const isNewEnding = this.persistence.recordNarrativeStats(
+      this.narrative.bond,
+      this.narrative.resolve,
+      this.narrative.signalDrift,
+      endingDef?.id
+    );
+    const defeatBeat = victory ? undefined : getDefeatLine(this.sectorIndex, this.narrative);
+    this.commsOverlay.clear();
     this.hud.showEndModal(
       stats,
       newlyEarned,
       board,
       getActiveSynergies(this.upgradeStacks),
       this.splitBadges,
-      computeNextUnlockHint(stats, new Set(this.persistence.state.unlocks))
+      computeNextUnlockHint(stats, new Set(this.persistence.state.unlocks)),
+      {
+        ending: endingDef,
+        defeatBeat,
+        narrative: this.narrative,
+        isNewEnding,
+      }
     );
   }
 
@@ -5243,6 +5344,12 @@ export class GameEngine {
           this.addScore(250);
           if (entry && isNew) {
             this.hud.showRadioLog(entry.code, `LOG RECOVERED · ${entry.title}`, entry.line);
+            applyNarrativeDelta(this.narrative, 4, 6, 4);
+            if (!this.narrative.beatsSeen.includes('evt_log')) {
+              this.narrative.beatsSeen.push('evt_log');
+              const b = getEventCommsBeat('first_log', this.persistence.state.leadSweeper ?? 'vera', this.narrative);
+              if (b) this.commsOverlay.enqueue(b);
+            }
           }
           this.spawnShockwave(lt.x, lt.z, 3.0, 0xfef08a, 0.45);
         }

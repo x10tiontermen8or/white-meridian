@@ -61,6 +61,10 @@ export interface PersistedData {
   bestSectorSplits?: number[];
   runHistory?: RunHistoryEntry[];
   bestGhost?: GhostSample[];
+  endingsSeen?: string[];
+  bestBond?: number;
+  bestResolve?: number;
+  maxDrift?: number;
 }
 
 export interface StorageLike {
@@ -291,6 +295,12 @@ export class Persistence {
               .slice(0, 10)
           : [],
         bestGhost: Array.isArray(parsed.bestGhost) ? parsed.bestGhost.slice(0, 600) : [],
+        endingsSeen: Array.isArray(parsed.endingsSeen)
+          ? Array.from(new Set(parsed.endingsSeen.filter((x): x is string => typeof x === 'string')))
+          : [],
+        bestBond: typeof parsed.bestBond === 'number' && Number.isFinite(parsed.bestBond) ? Math.max(0, Math.min(100, Math.round(parsed.bestBond))) : 0,
+        bestResolve: typeof parsed.bestResolve === 'number' && Number.isFinite(parsed.bestResolve) ? Math.max(0, Math.min(100, Math.round(parsed.bestResolve))) : 0,
+        maxDrift: typeof parsed.maxDrift === 'number' && Number.isFinite(parsed.maxDrift) ? Math.max(0, Math.min(100, Math.round(parsed.maxDrift))) : 0,
       };
     } catch {
       return fallback;
@@ -534,6 +544,36 @@ export class Persistence {
       this.save();
     }
     return res;
+  }
+
+  recordNarrativeStats(bond: number, resolve: number, drift: number, endingId?: string): boolean {
+    let changed = false;
+    const b = Math.max(0, Math.min(100, Math.round(bond)));
+    const r = Math.max(0, Math.min(100, Math.round(resolve)));
+    const d = Math.max(0, Math.min(100, Math.round(drift)));
+    if (b > (this.data.bestBond ?? 0)) {
+      this.data.bestBond = b;
+      changed = true;
+    }
+    if (r > (this.data.bestResolve ?? 0)) {
+      this.data.bestResolve = r;
+      changed = true;
+    }
+    if (d > (this.data.maxDrift ?? 0)) {
+      this.data.maxDrift = d;
+      changed = true;
+    }
+    let isNewEnding = false;
+    if (endingId) {
+      const seen = (this.data.endingsSeen ??= []);
+      if (!seen.includes(endingId)) {
+        seen.push(endingId);
+        isNewEnding = true;
+        changed = true;
+      }
+    }
+    if (changed) this.save();
+    return isNewEnding;
   }
 
   exportSaveJson(): string {
