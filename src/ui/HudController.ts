@@ -210,12 +210,16 @@ export class HudController {
           ? `W${String(opts.endlessWave ?? 1).padStart(2, '0')}`
           : `S0${opts.sectorIndex + 1}${modeTag}`;
     const rIdx = opts.roomIndex ?? 0;
-    this.roomPipsEl.innerHTML = [0, 1, 2, 3]
-      .map(
-        (idx) =>
-          `<span class="rm-pip ${idx === 3 ? 'boss' : ''} ${idx < rIdx ? 'done' : idx === rIdx ? 'active' : ''}"></span>`
-      )
-      .join('');
+    const hidePips = opts.sessionMode === 'ENDLESS' || opts.sessionMode === 'TRAINING';
+    this.roomPipsEl.style.display = hidePips ? 'none' : '';
+    if (!hidePips) {
+      this.roomPipsEl.innerHTML = [0, 1, 2, 3]
+        .map(
+          (idx) =>
+            `<span class="rm-pip ${idx === 3 ? 'boss' : ''} ${idx < rIdx ? 'done' : idx === rIdx ? 'active' : ''}"></span>`
+        )
+        .join('');
+    }
     this.scoreText.textContent = Math.round(opts.score).toLocaleString();
     this.comboText.textContent = opts.combo > 1 ? `×${opts.combo}` : '';
     const rk = getComboStyleRank(opts.combo);
@@ -363,17 +367,19 @@ export class HudController {
     sfxVol = 0.9,
     buildItems: Array<{ label: string; stacks: number; accent: string }> = [],
     synergies: Array<{ name: string; accent: string }> = [],
-    settings: AccessibilitySettings = { shakeScale: 1, reducedMotion: false, colorblindMode: false }
+    settings: AccessibilitySettings = { shakeScale: 1, reducedMotion: false, colorblindMode: false },
+    nearSynergies: Array<{ name: string; missingLabel: string; accent: string }> = []
   ): void {
     this.clearModalKeyHandler();
     this.modalState = 'PAUSED';
     this.modalLayer.classList.remove('hidden');
     this.seedPauseLabel.textContent = seedCode;
     const buildHtml =
-      buildItems.length > 0 || synergies.length > 0
+      buildItems.length > 0 || synergies.length > 0 || nearSynergies.length > 0
         ? `<div class="pause-build">
             ${synergies.map((s) => `<span class="syn-badge" style="--syn:${s.accent}">◆ ${s.name}</span>`).join('')}
             ${buildItems.map((u) => `<span class="pb-chip" style="border-color:${u.accent}">${u.label}${u.stacks > 1 ? ` ×${u.stacks}` : ''}</span>`).join('')}
+            ${nearSynergies.slice(0, 2).map((n) => `<span class="pb-chip" style="border-style:dashed;border-color:${n.accent};opacity:0.85">NEXT: ${n.name} (+${n.missingLabel})</span>`).join('')}
           </div>`
         : '';
     this.modalLayer.innerHTML = `

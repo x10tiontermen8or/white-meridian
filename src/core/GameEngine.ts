@@ -105,6 +105,7 @@ import {
 import {
   computeUpgradeModifiers,
   getActiveSynergies,
+  getNearSynergies,
   rollUpgradeChoices,
   UPGRADE_POOL,
   type UpgradeDef,
@@ -799,6 +800,7 @@ export class GameEngine {
       leadSweeper: this.persistence.state.leadSweeper,
       unlockedSkins: this.persistence.getUnlockedSkins(),
       bossRushBest: this.persistence.state.bossRushBest,
+      endlessBestWave: this.persistence.state.endlessBestWave ?? 0,
       runHistory: this.persistence.state.runHistory ?? [],
     });
   }
@@ -820,7 +822,8 @@ export class GameEngine {
         this.persistence.state.sfxVol,
         buildItems,
         getActiveSynergies(this.upgradeStacks),
-        { ...this.persistence.state.settings }
+        { ...this.persistence.state.settings },
+        getNearSynergies(this.upgradeStacks)
       );
       this.touchControls.setVisible(false);
     } else if (this.sm.state === 'PAUSED') {
@@ -929,6 +932,16 @@ export class GameEngine {
     } else if (sessionMode === 'ENDLESS') {
       const br = this.layout.rooms[this.layout.bossArenaIndex];
       this.currentRoomIndex = this.layout.bossArenaIndex;
+      // Purge off-arena hallway enemies cleanly for focused framing & FPS!
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const en = this.enemies[i];
+        if (en.roomIndex !== this.layout.bossArenaIndex) {
+          const rig = this.enemyRigs.get(en.id);
+          if (rig) this.entityGroup.remove(rig.root);
+          this.enemyRigs.delete(en.id);
+          this.enemies.splice(i, 1);
+        }
+      }
       if (this.players[0]) {
         this.players[0].x = br.centerX;
         this.players[0].z = br.centerZ + 3.2;
@@ -2550,6 +2563,9 @@ export class GameEngine {
     p.chilledTimer = Math.max(0, (p.chilledTimer ?? 0) - realDt);
     this.overclockTimers[p.id] = Math.max(0, (this.overclockTimers[p.id] ?? 0) - realDt);
     const overSpeed = (this.overclockTimers[p.id] ?? 0) > 0 ? 1.18 : 1.0;
+    if ((this.overclockTimers[p.id] ?? 0) > 0 && Math.random() < realDt * 9) {
+      this.spawnParticles(p.x + (Math.random() - 0.5) * 0.5, 0.7, p.z + (Math.random() - 0.5) * 0.5, 0xfef08a, 1, 'spark');
+    }
     if (p.dashActiveTimer > 0) {
       p.dashActiveTimer -= realDt;
       const chillMult = (p.chilledTimer ?? 0) > 0 ? 0.78 : 1.0;

@@ -66,6 +66,7 @@ export class DossierModal {
     leadSweeper?: 'vera' | 'kova';
     unlockedSkins: readonly string[];
     bossRushBest?: number;
+    endlessBestWave?: number;
     runHistory?: readonly RunHistoryEntry[];
   }): void {
     this.render(data);
@@ -87,6 +88,7 @@ export class DossierModal {
     leadSweeper?: 'vera' | 'kova';
     unlockedSkins: readonly string[];
     bossRushBest?: number;
+    endlessBestWave?: number;
     runHistory?: readonly RunHistoryEntry[];
   }): void {
     const rank = computeMasteryRank(data.stats, data.collectedLogs.length);
@@ -116,18 +118,20 @@ export class DossierModal {
       `
       ).join('');
       const br = data.bossRushBest ? `${Math.floor(data.bossRushBest / 60)}:${String(data.bossRushBest % 60).padStart(2, '0')}` : '—';
+      const ew = data.endlessBestWave && data.endlessBestWave > 0 ? `W${String(data.endlessBestWave).padStart(2, '0')}` : '—';
       bodyHtml = `
         <div class="dos-rank-bar">
           <div><span class="dos-rank-code">${rank.code}</span> <strong>${rank.title}</strong></div>
           <span class="dos-meta">${rank.xp} XP</span>
         </div>
-        <div class="dos-stats">
+        <div class="dos-stats" style="grid-template-columns:repeat(7,1fr)">
           <div><span>RUNS</span><strong>${data.stats.totalRuns}</strong></div>
           <div><span>KILLS</span><strong>${data.stats.totalKills}</strong></div>
           <div><span>PARRIES</span><strong>${data.stats.totalPerfectDeflects}</strong></div>
           <div><span>WINS</span><strong>${data.stats.victories}</strong></div>
           <div><span>CHAIN</span><strong>${data.stats.maxChain}×</strong></div>
           <div><span>RUSH</span><strong>${br}</strong></div>
+          <div><span>ENDLESS</span><strong>${ew}</strong></div>
         </div>
         <div class="dos-grid">${bios}</div>
         <div class="dos-log" style="margin-top:10px">

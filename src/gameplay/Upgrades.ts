@@ -197,6 +197,26 @@ export function getPotentialSynergiesForUpgrade(
   return getActiveSynergies(nextStacks).filter((s) => !activeBefore.has(s.id));
 }
 
+export function getNearSynergies(
+  currentStacks: Record<string, number>
+): Array<{ name: string; missingLabel: string; accent: string }> {
+  const out: Array<{ name: string; missingLabel: string; accent: string }> = [];
+  for (const syn of SYNERGY_EVOLUTIONS) {
+    const has0 = (currentStacks[syn.requires[0]] ?? 0) > 0;
+    const has1 = (currentStacks[syn.requires[1]] ?? 0) > 0;
+    if (has0 !== has1) {
+      const missingId = has0 ? syn.requires[1] : syn.requires[0];
+      const def = UPGRADE_POOL.find((u) => u.id === missingId);
+      out.push({
+        name: syn.name,
+        missingLabel: def?.name ?? missingId.toUpperCase(),
+        accent: syn.accent,
+      });
+    }
+  }
+  return out;
+}
+
 export interface UpgradeModifiers {
   perfectWindowBonus: number;
   deflectDamageMult: number;
