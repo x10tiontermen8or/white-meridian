@@ -349,9 +349,13 @@ export class HudController {
     this.radioTimer = 4.6;
   }
 
-  setFpsReadout(show: boolean, fps: number): void {
+  setFpsReadout(show: boolean, fps: number, drawCalls?: number): void {
     this.fpsPill.classList.toggle('hidden', !show);
-    if (show) this.fpsPill.textContent = `${Math.round(fps)} FPS`;
+    if (show) {
+      const r = Math.round(fps);
+      this.fpsPill.textContent = drawCalls !== undefined ? `${r} FPS · ${drawCalls} DC` : `${r} FPS`;
+      this.fpsPill.style.color = r >= 52 ? '#34d399' : r >= 32 ? '#fbbf24' : '#f43f5e';
+    }
   }
 
   togglePhotoMode(): boolean {
@@ -428,7 +432,7 @@ export class HudController {
           <button type="button" class="pill-btn ${settings.showFps ? 'selected' : ''}" id="opt-fps">FPS</button>
           <button type="button" class="pill-btn" id="opt-photo">PHOTO [H]</button>
         </div>
-        <div class="pause-keys">WASD Move · LMB/J Strike · RMB/K Deflect · Space Dash · Q/E Pulse · C Ping · Tab Map · H Photo</div>
+        <div class="pause-keys">WASD Move · LMB/J Strike · RMB/K Deflect · Space Dash · Q/E Pulse · F3 Dev Stats · H Photo</div>
         <div class="modal-actions">
           <button type="button" class="primary-btn" id="btn-resume">RESUME</button>
           <button type="button" class="ghost-btn" id="btn-dos-p">DOSSIER</button>

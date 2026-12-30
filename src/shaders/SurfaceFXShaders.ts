@@ -212,6 +212,7 @@ export function createDiegeticPlayerRingMaterial(colorHex: number): THREE.Shader
       uHpRatio: { value: 1 },
       uBleed: { value: 0 },
       uOverclock: { value: 0 },
+      uStatic: { value: 0 },
       uAimAngle: { value: 0 },
       uColor: { value: new THREE.Color(colorHex) },
     },
@@ -227,6 +228,7 @@ export function createDiegeticPlayerRingMaterial(colorHex: number): THREE.Shader
       uniform float uHpRatio;
       uniform float uBleed;
       uniform float uOverclock;
+      uniform float uStatic;
       uniform float uAimAngle;
       uniform vec3 uColor;
       varying vec2 vUv;
@@ -260,6 +262,14 @@ export function createDiegeticPlayerRingMaterial(colorHex: number): THREE.Shader
           float bRing = smoothstep(0.80, 0.84, r) * smoothstep(0.97, 0.91, r);
           col = mix(col, vec3(1.0, 0.22, 0.18), bRing);
           alpha = max(alpha, bRing * (0.45 + 0.45 * pulse) * clamp(uBleed * 0.6 + 0.4, 0.0, 1.0));
+        }
+
+        // World-space etched Kinematic Static dial ring (strictly visible while slowed near 0.05x!)
+        if (uStatic > 0.08) {
+          float sBand = smoothstep(0.86, 0.89, r) * smoothstep(0.99, 0.96, r);
+          float ticks = smoothstep(0.86, 0.98, abs(cos(ang * 12.0 + uTime * 0.4)));
+          col = mix(col, vec3(0.45, 0.82, 1.0), sBand * ticks);
+          alpha = max(alpha, sBand * (0.14 + ticks * 0.52) * uStatic);
         }
 
         // Crisp subtle directional aim chevron notch outside ring

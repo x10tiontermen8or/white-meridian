@@ -268,6 +268,7 @@ export class GameEngine {
   private flashTint = 'rgba(255, 255, 255, 0.85)';
   private fpsEma = 60;
   private fpsUiTimer = 0;
+  private devMetricsVisible = false;
   private tetherLines = new Map<string, THREE.Line>();
   private elitesSlain = 0;
   private empOverrides = 0;
@@ -416,12 +417,12 @@ export class GameEngine {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.94;
+    this.renderer.toneMappingExposure = 0.98;
 
     this.scene = new THREE.Scene();
     this.scene.add(this.sectorGroup, this.decalGroup, this.entityGroup, this.projGroup, this.fxGroup);
@@ -470,20 +471,21 @@ export class GameEngine {
     this.aimReticle.visible = false;
     this.scene.add(this.aimReticle);
 
-    this.hemiLight = new THREE.HemisphereLight(0xfff3ef, 0x8ea9c4, 1.05);
-    this.sunLight = new THREE.DirectionalLight(0xffebd6, 1.65);
+    this.hemiLight = new THREE.HemisphereLight(0xbdd6f2, 0x5b6d82, 0.92);
+    this.sunLight = new THREE.DirectionalLight(0xffdcb8, 1.9);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
-    this.sunLight.shadow.camera.near = 2;
-    this.sunLight.shadow.camera.far = 90;
-    const sc = 24;
+    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.camera.near = 4;
+    this.sunLight.shadow.camera.far = 68;
+    const sc = 17;
     this.sunLight.shadow.camera.left = -sc;
     this.sunLight.shadow.camera.right = sc;
     this.sunLight.shadow.camera.top = sc;
     this.sunLight.shadow.camera.bottom = -sc;
-    this.sunLight.shadow.bias = -0.0005;
-    this.fillLight = new THREE.DirectionalLight(0xaad4f5, 0.45);
-    this.fillLight.position.set(-18, 12, -16);
+    this.sunLight.shadow.bias = -0.0008;
+    this.sunLight.shadow.normalBias = 0.03;
+    this.fillLight = new THREE.DirectionalLight(0x9bc0e8, 0.42);
+    this.fillLight.position.set(-18, 11, -18);
     this.flareLight = new THREE.PointLight(0xfbbf24, 0, 34, 1.4);
     this.flareLight.position.set(0, 5, 0);
     this.muzzleLight = new THREE.PointLight(0xffc970, 0, 14, 1.8);
@@ -632,6 +634,7 @@ export class GameEngine {
     this.hitDirRing = new HitDirectionRing(this.uiLayer);
     this.achToast = new AchievementToast(this.uiLayer);
     this.miniMap = new MiniMapOverlay(this.uiLayer);
+    this.miniMap.setVisible(false);
     this.enemyHpOverlay = new EnemyHpOverlay(this.uiLayer);
     this.commsOverlay = new CommsOverlay(this.uiLayer, (freqHz, corrupted) => {
       this.audio.playRadioChirp(freqHz, corrupted);
@@ -731,7 +734,7 @@ export class GameEngine {
   private handleResize = (): void => {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(w, h, false);
     this.cameraRig.resize(w, h);
     this.postPipeline.resize(w, h);
@@ -745,6 +748,10 @@ export class GameEngine {
       this.toggleMute();
     } else if (e.code === 'KeyH' && this.sm.state === 'PAUSED') {
       this.hud.togglePhotoMode();
+    } else if (e.code === 'F3') {
+      e.preventDefault();
+      this.devMetricsVisible = !this.devMetricsVisible;
+      this.hud.setFpsReadout(this.devMetricsVisible, this.fpsEma, this.renderer.info.render.calls);
     }
   };
 
@@ -1520,28 +1527,7 @@ export class GameEngine {
       }
     }
 
-    // Practical warm PointLights pooling light from cabins & boss arenas onto PBR floors!
-    for (const room of this.layout.rooms) {
-      if (room.kind === 'boss') {
-        const bp = new THREE.PointLight(
-          this.theme.index >= 4 ? 0xf5b942 : this.theme.index === 3 ? 0xf59e0b : this.theme.doorGlow,
-          this.theme.index >= 3 ? 3.2 : 1.8,
-          28,
-          1.4
-        );
-        bp.position.set(room.centerX, 3.8, room.centerZ);
-        this.sectorGroup.add(bp);
-        this.practicalLights.push(bp);
-      }
-      for (const obs of room.obstacles) {
-        if (obs.kind === 'cabin' && this.practicalLights.length < 6) {
-          const cl = new THREE.PointLight(0xffcf87, 1.8, 10, 1.8);
-          cl.position.set(obs.x, 1.25, obs.z + obs.d * 0.95);
-          this.sectorGroup.add(cl);
-          this.practicalLights.push(cl);
-        }
-      }
-    }
+    // Warm focal light pools are baked into emissive windows & additive ground decals (0 extra forward PointLights!).
 
     // Build surrounding horizon mountain ridges / monoliths, stencils, cables & GPU bokeh weather!
     const sp0 = this.layout.playerSpawns[0];
@@ -1792,65 +1778,8 @@ export class GameEngine {
     if (this.touchControls.isTouchActive) {
       this.touchControls.setPulseReady((this.players[0]?.resonanceCharge ?? 0) >= 100);
     }
-    const p0m = this.players[0];
-    const roomM = this.layout.rooms[this.currentRoomIndex];
-    this.miniMap.render(
-      p0m && roomM
-        ? {
-            room: roomM,
-            playerX: p0m.x,
-            playerZ: p0m.z,
-            playerAim: p0m.aimAngle,
-            p2X: this.players[1]?.x,
-            p2Z: this.players[1]?.z,
-            enemies: [
-              ...this.enemies
-                .filter((en) => en.roomIndex === this.currentRoomIndex && en.hp > 0)
-                .map((en) => ({
-                  x: en.x,
-                  z: en.z,
-                  vx: en.vx,
-                  vz: en.vz,
-                  telegraphing: en.state === 'telegraph',
-                  kind: (en.archetype === 'shield_beacon'
-                    ? 'beacon'
-                    : en.elite
-                      ? 'elite'
-                      : 'normal') as 'normal' | 'elite' | 'beacon' | 'boss',
-                })),
-              ...(this.boss?.active && !this.boss.defeated && this.currentRoomIndex === this.layout.bossArenaIndex
-                ? [{
-                    x: this.boss.x,
-                    z: this.boss.z,
-                    vx: this.boss.vx,
-                    vz: this.boss.vz,
-                    telegraphing: this.boss.state === 'telegraph',
-                    kind: 'boss' as const,
-                  }]
-                : []),
-            ],
-            vents: this.vents
-              .filter((v) => v.roomIndex === this.currentRoomIndex)
-              .map((v) => ({ x: v.x, z: v.z, ready: v.cooldown <= 0 })),
-            barrels: this.barrels
-              .filter((b) => !b.exploded && b.roomIndex === this.currentRoomIndex)
-              .map((b) => ({ x: b.x, z: b.z, kind: b.kind })),
-            shrine:
-              this.signalShrine && !this.signalShrine.claimed && this.signalShrine.roomIndex === this.currentRoomIndex
-                ? { x: this.signalShrine.x, z: this.signalShrine.z }
-                : null,
-            logs: this.loreTerminals
-              .filter((l) => !l.collected && l.roomIndex === this.currentRoomIndex)
-              .map((l) => ({ x: l.x, z: l.z })),
-            emps: this.empConsoles
-              .filter((ec) => !ec.used && ec.roomIndex === this.currentRoomIndex)
-              .map((ec) => ({ x: ec.x, z: ec.z })),
-            doorOpen: this.doors.some((d) => d.def.fromRoom === this.currentRoomIndex && d.open),
-            worldTimeScale: this.worldTimeScale,
-          }
-        : null,
-      this.sm.state === 'PLAYING'
-    );
+    // Motion Tracker radar box retired for pure diorama sightlines (no per-frame 2D canvas redraws).
+    this.miniMap.render(null, false);
     this.audio.setCombo(this.combo);
     if (this.sm.state === 'PLAYING') {
       const w = this.renderer.domElement.clientWidth || window.innerWidth;
@@ -1889,7 +1818,11 @@ export class GameEngine {
       this.fpsUiTimer += realDt;
       if (this.fpsUiTimer >= 0.35) {
         this.fpsUiTimer = 0;
-        this.hud.setFpsReadout(Boolean(this.persistence.state.settings.showFps), this.fpsEma);
+        this.hud.setFpsReadout(
+          this.devMetricsVisible,
+          this.fpsEma,
+          this.renderer.info.render.calls
+        );
       }
     }
     // 2P Co-op translucent tether beam (emerald pulse when either teammate is downed!)
@@ -1930,8 +1863,7 @@ export class GameEngine {
 
   private handleGlobalKeys(): void {
     if (this.input.consumeMapToggle() && this.sm.state === 'PLAYING') {
-      this.miniMap.toggle();
-      this.audio.playUiClick();
+      // Radar retired in minimal diorama HUD; Tab intentionally no-ops.
     }
     if (this.input.consumePause()) {
       if (this.sm.state === 'PLAYING' || this.sm.state === 'PAUSED') {
@@ -4775,6 +4707,12 @@ export class GameEngine {
     rig.groundRingMat.uniforms.uBleed.value = p.bleedStacks;
     rig.groundRingMat.uniforms.uOverclock.value =
       (this.overclockTimers[p.id] ?? 0) > 0 ? clamp(this.overclockTimers[p.id] / 2.6, 0, 1) : 0;
+    if (rig.groundRingMat.uniforms.uStatic) {
+      rig.groundRingMat.uniforms.uStatic.value =
+        this.sm.state === 'PLAYING' && this.worldTimeScale < 0.35
+          ? clamp((0.35 - this.worldTimeScale) / 0.3, 0, 1)
+          : 0;
+    }
     rig.groundRingMat.uniforms.uAimAngle.value = p.aimAngle;
 
     // Dash pips
