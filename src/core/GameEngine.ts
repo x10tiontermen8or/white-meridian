@@ -187,6 +187,7 @@ export class GameEngine {
   private fillLight: THREE.DirectionalLight;
   private flareLight: THREE.PointLight;
   private muzzleLight: THREE.PointLight;
+  private bossAuraLight: THREE.PointLight;
   private sectorGroup = new THREE.Group();
   private fxGroup = new THREE.Group();
   private decalGroup = new THREE.Group();
@@ -445,6 +446,8 @@ export class GameEngine {
     this.flareLight.position.set(0, 5, 0);
     this.muzzleLight = new THREE.PointLight(0xffc970, 0, 14, 1.8);
     this.muzzleLight.position.set(0, 2, 0);
+    this.bossAuraLight = new THREE.PointLight(0xf59e0b, 0, 22, 1.6);
+    this.bossAuraLight.position.set(0, 2.2, 0);
 
     this.scene.add(
       this.hemiLight,
@@ -452,7 +455,8 @@ export class GameEngine {
       this.sunLight.target,
       this.fillLight,
       this.flareLight,
-      this.muzzleLight
+      this.muzzleLight,
+      this.bossAuraLight
     );
 
     this.canvas.addEventListener('webglcontextlost', this.handleContextLost);
@@ -487,6 +491,29 @@ export class GameEngine {
         this.audio.playUiClick();
         this.persistence.setRunMode(mode);
         this.startNewRun('CAMPAIGN', seedCode);
+      },
+      onExportSave: () => {
+        const blob = new Blob([this.persistence.exportSaveJson()], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'white-meridian-save.json';
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+      onImportSave: (raw) => {
+        const ok = this.persistence.importSaveJson(raw);
+        if (ok) {
+          this.audio.setVolumes(this.persistence.state.musicVol, this.persistence.state.sfxVol);
+          this.postPipeline.setQuality(this.persistence.state.settings.graphicsQuality ?? 'high');
+        }
+        return ok;
+      },
+      onResetSave: () => {
+        this.persistence.resetAll();
+        this.audio.setVolumes(this.persistence.state.musicVol, this.persistence.state.sfxVol);
+        this.hud.setMuteIcon(false);
+        this.titleOverlay.updateMuteIcon();
       },
       onClose: () => this.audio.playUiClick(),
     });
@@ -1064,6 +1091,7 @@ export class GameEngine {
     this.fillLight.intensity = theme.fillIntensity * (theme.index >= 2 ? 1.05 : 0.78);
     this.flareLight.intensity = 0;
     this.muzzleLight.intensity = 0;
+    this.bossAuraLight.intensity = 0;
     this.postPipeline.setBloomIntensity(theme.index >= 3 ? 0.34 : 0.16, theme.index >= 3 ? 0.86 : 1.08);
     this.postPipeline.setQuality(this.persistence.state.settings.graphicsQuality ?? 'high');
     this.audio.setSector(theme);
@@ -2188,6 +2216,18 @@ export class GameEngine {
       });
 
       this.syncBossVisual(dt);
+      const auraCol =
+        this.boss.id === 'mimic_host'
+          ? this.boss.state === 'regen' ? 0x34d399 : 0xfb7185
+          : this.boss.id === 'cryo_leviathan'
+            ? 0x38bdf8
+            : this.boss.id === 'director_volkov'
+              ? 0xf43f5e
+              : 0xf59e0b;
+      this.bossAuraLight.color.setHex(auraCol);
+      this.bossAuraLight.position.set(this.boss.x, 2.3, this.boss.z);
+      const blackoutDim = this.boss.blackoutActive && this.boss.blackoutLightTimer <= 0 ? 0.35 : 1.0;
+      this.bossAuraLight.intensity = (1.6 + this.boss.phase * 0.75 + Math.sin(this.elapsedSeconds * 5) * 0.4) * blackoutDim;
       if (this.boss.phase !== this.lastBossPhase) {
         this.lastBossPhase = this.boss.phase;
         this.audio.setBossPhaseTempo(this.boss.phase);
@@ -2215,6 +2255,7 @@ export class GameEngine {
       }
     } else {
       this.flareLight.intensity = Math.max(0, this.flareLight.intensity - realDt * 4);
+      this.bossAuraLight.intensity = Math.max(0, this.bossAuraLight.intensity - realDt * 5);
     }
 
     // Update beacon repair tether beams cleanly

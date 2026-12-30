@@ -453,6 +453,27 @@ export class Persistence {
     return res;
   }
 
+  exportSaveJson(): string {
+    return JSON.stringify(this.data, null, 2);
+  }
+
+  importSaveJson(raw: string): boolean {
+    try {
+      const parsed = JSON.parse(raw) as Partial<PersistedData>;
+      if (!parsed || typeof parsed !== 'object' || parsed.version !== 1) return false;
+      this.storage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+      this.data = this.load();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  resetAll(): void {
+    this.data = createDefaultData();
+    this.save();
+  }
+
   async syncOptionalOnlineLeaderboard(stats: RunStats): Promise<boolean> {
     // Optional Supabase leaderboard hook — safe local no-op unless explicitly configured via global config.
     const cfg = (

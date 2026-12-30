@@ -74,6 +74,8 @@ export class DioramaPropsEnhancer {
   private pulsingMats: Array<{ mat: THREE.MeshBasicMaterial; base: number; phase: number }> = [];
   private steamRings: Array<{ mesh: THREE.Mesh; baseX: number; baseZ: number; phase: number }> = [];
   private signalRings: Array<{ mesh: THREE.Mesh; phase: number; maxScale: number }> = [];
+  private gliders: Array<{ mesh: THREE.Object3D; cx: number; cz: number; radius: number; y: number; speed: number; phase: number }> = [];
+  private motes: Array<{ mesh: THREE.Mesh; baseX: number; baseZ: number; minY: number; height: number; speed: number; phase: number }> = [];
   private time = 0;
 
   private tg<T extends THREE.BufferGeometry>(g: T): T {
@@ -144,6 +146,30 @@ export class DioramaPropsEnhancer {
         this.group.add(sm);
         this.signalRings.push({ mesh: sm, phase: i / 3, maxScale: 10.5 });
       }
+
+      // High-altitude gliding snowbird silhouettes circling lazily over Sector 1 ridge!
+      const birdMat = this.tm(new THREE.MeshBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.72 }));
+      const wingGeo = this.tg(new THREE.BoxGeometry(0.62, 0.04, 0.14));
+      for (let i = 0; i < 4; i++) {
+        const bird = new THREE.Group();
+        const wl = new THREE.Mesh(wingGeo, birdMat);
+        wl.position.x = -0.26;
+        wl.rotation.z = 0.22;
+        const wr = new THREE.Mesh(wingGeo, birdMat);
+        wr.position.x = 0.26;
+        wr.rotation.z = -0.22;
+        bird.add(wl, wr);
+        this.group.add(bird);
+        this.gliders.push({
+          mesh: bird,
+          cx: r0.centerX,
+          cz: r0.centerZ - 2.0,
+          radius: 9.5 + i * 2.1,
+          y: 6.2 + i * 0.7,
+          speed: 0.28 + i * 0.04,
+          phase: i * 1.57,
+        });
+      }
     } else if (theme.index === 1) {
       // Sector 2: Conservatory potted bioluminescent fern planters flanking boss room edges
       const potMat = this.tm(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.65 }));
@@ -172,6 +198,16 @@ export class DioramaPropsEnhancer {
           this.group.add(g);
         }
       }
+      // Rising bioluminescent conservatory pollen motes
+      const moteGeo = this.tg(new THREE.SphereGeometry(0.08, 6, 6));
+      const moteMat = this.tm(new THREE.MeshBasicMaterial({ color: 0x6ee7b7, transparent: true, opacity: 0.65 }));
+      for (let i = 0; i < 16; i++) {
+        const mm = new THREE.Mesh(moteGeo, moteMat);
+        const bx = bossRoom.centerX + ((i * 37) % 18) - 9;
+        const bz = bossRoom.centerZ + ((i * 53) % 14) - 7;
+        this.group.add(mm);
+        this.motes.push({ mesh: mm, baseX: bx, baseZ: bz, minY: 0.6, height: 4.5, speed: 0.16 + (i % 4) * 0.05, phase: i * 0.37 });
+      }
     } else if (theme.index === 2) {
       // Sector 3: Industrial hazard chevron deck strips + rotating gantry warning beacon
       const tex = makeChevronStripTexture();
@@ -183,6 +219,19 @@ export class DioramaPropsEnhancer {
         const s = new THREE.Mesh(stripGeo, stripMat);
         s.position.set(bossRoom.centerX, 0.036, bossRoom.centerZ + zSign * (bossRoom.depth * 0.5 - 0.8));
         this.group.add(s);
+      }
+      // Rotating amber gantry beacons at north arena corners
+      const beaconMat = this.tm(new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.78 }));
+      this.pulsingMats.push({ mat: beaconMat, base: 0.6, phase: 0.9 });
+      for (const side of [-1, 1]) {
+        const post = new THREE.Mesh(
+          this.tg(new THREE.CylinderGeometry(0.12, 0.16, 2.8, 6)),
+          this.tm(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 }))
+        );
+        post.position.set(bossRoom.centerX + side * (bossRoom.width * 0.5 - 0.6), 1.4, bossRoom.centerZ - bossRoom.depth * 0.45);
+        const lamp = new THREE.Mesh(this.tg(new THREE.SphereGeometry(0.24, 8, 8)), beaconMat);
+        lamp.position.set(post.position.x, 3.0, post.position.z);
+        this.group.add(post, lamp);
       }
     } else if (theme.index === 3) {
       // Sector 4: Sub-glacial glowing blue ice crystals ringing outer pit + rising steam rings
@@ -245,6 +294,24 @@ export class DioramaPropsEnhancer {
         cap.position.set(bossRoom.centerX + px, 4.85, bossRoom.centerZ + pz);
         this.group.add(p, cap);
       }
+      // Ascending molten gold embers spiraling up around the obsidian vault monolith!
+      const embGeo = this.tg(new THREE.OctahedronGeometry(0.09, 0));
+      const embMat = this.tm(new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.78 }));
+      for (let i = 0; i < 18; i++) {
+        const em = new THREE.Mesh(embGeo, embMat);
+        const ang = (i / 18) * Math.PI * 2;
+        const rad = 11.2 + (i % 3) * 1.4;
+        this.group.add(em);
+        this.motes.push({
+          mesh: em,
+          baseX: bossRoom.centerX + Math.cos(ang) * rad,
+          baseZ: bossRoom.centerZ + Math.sin(ang) * rad,
+          minY: 0.3,
+          height: 6.2,
+          speed: 0.22 + (i % 5) * 0.04,
+          phase: i * 0.29,
+        });
+      }
     }
   }
 
@@ -269,6 +336,25 @@ export class DioramaPropsEnhancer {
       sig.mesh.scale.setScalar(0.4 + cyc * sig.maxScale);
       (sig.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - cyc) * (1 - cyc) * 0.24;
     }
+    for (const g of this.gliders) {
+      const ang = this.time * g.speed + g.phase;
+      g.mesh.position.set(
+        g.cx + Math.cos(ang) * g.radius,
+        g.y + Math.sin(this.time * 1.4 + g.phase) * 0.35,
+        g.cz + Math.sin(ang) * g.radius * 0.72
+      );
+      g.mesh.rotation.y = -ang;
+    }
+    for (const m of this.motes) {
+      const cyc = (this.time * m.speed + m.phase) % 1;
+      m.mesh.position.set(
+        m.baseX + Math.sin(this.time * 1.5 + m.phase) * 0.45,
+        m.minY + cyc * m.height,
+        m.baseZ + Math.cos(this.time * 1.2 + m.phase) * 0.45
+      );
+      const s = Math.sin(cyc * Math.PI);
+      m.mesh.scale.setScalar(Math.max(0.05, s * 1.15));
+    }
   }
 
   clear(): void {
@@ -283,5 +369,7 @@ export class DioramaPropsEnhancer {
     this.pulsingMats.length = 0;
     this.steamRings.length = 0;
     this.signalRings.length = 0;
+    this.gliders.length = 0;
+    this.motes.length = 0;
   }
 }

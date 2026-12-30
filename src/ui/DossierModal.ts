@@ -18,6 +18,9 @@ export interface DossierCallbacks {
   onSelectSkin: (id: SuitSkinId) => void;
   onSelectLead?: (id: 'vera' | 'kova') => void;
   onReplaySeed?: (seedCode: string, mode: RunMode) => void;
+  onExportSave?: () => void;
+  onImportSave?: (raw: string) => boolean;
+  onResetSave?: () => void;
   onClose: () => void;
 }
 
@@ -124,6 +127,20 @@ export class DossierModal {
           <div><span>RUSH</span><strong>${br}</strong></div>
         </div>
         <div class="dos-grid">${bios}</div>
+        <div class="dos-log" style="margin-top:10px">
+          <div class="dos-head"><strong>CONTROLS MATRIX</strong><span>KBM · CO-OP · PAD</span></div>
+          <div class="dos-meta" style="line-height:1.55">
+            P1: WASD Move · Mouse Aim · LMB/J Strike · RMB/K Deflect · Space Dash · Q/E Pulse · C Ping · Tab Map · M Mute<br/>
+            P2: Arrows Move · Enter// Strike · ./RShift Deflect · RCtrl/M Dash · Gamepad: Sticks + RT/X + LT/B + A + Start<br/>
+            Pause: Esc/P · Photo Mode: H · Upgrade Pick: 1–3 · Title Preview: 1–5 · Quick Deploy: Enter
+          </div>
+        </div>
+        <div class="dos-save-row">
+          <button type="button" class="pill-btn" id="btn-export-save">EXPORT SAVE</button>
+          <button type="button" class="pill-btn" id="btn-import-save">IMPORT SAVE</button>
+          <button type="button" class="pill-btn" id="btn-reset-save">RESET</button>
+          <span class="dos-meta" id="dos-save-msg"></span>
+        </div>
       `;
     } else if (this.tab === 'suits') {
       bodyHtml = `<div class="dos-grid">` +
@@ -266,6 +283,39 @@ export class DossierModal {
         this.hide();
         this.cb.onReplaySeed?.(seed, mode);
       });
+    });
+    const saveMsg = this.panel.querySelector<HTMLSpanElement>('#dos-save-msg');
+    this.panel.querySelector('#btn-export-save')?.addEventListener('click', () => {
+      this.cb.onExportSave?.();
+      if (saveMsg) saveMsg.textContent = 'Backup downloaded';
+    });
+    this.panel.querySelector('#btn-import-save')?.addEventListener('click', () => {
+      const inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = 'application/json';
+      inp.onchange = () => {
+        const file = inp.files?.[0];
+        if (!file) return;
+        void file.text().then((txt) => {
+          const ok = this.cb.onImportSave?.(txt);
+          if (saveMsg) saveMsg.textContent = ok ? 'Save restored!' : 'Invalid backup';
+        });
+      };
+      inp.click();
+    });
+    let armedReset = false;
+    this.panel.querySelector('#btn-reset-save')?.addEventListener('click', (ev) => {
+      const btn = ev.currentTarget as HTMLButtonElement;
+      if (!armedReset) {
+        armedReset = true;
+        btn.textContent = 'CONFIRM RESET?';
+        if (saveMsg) saveMsg.textContent = 'Click again to wipe progress';
+      } else {
+        this.cb.onResetSave?.();
+        armedReset = false;
+        btn.textContent = 'RESET';
+        if (saveMsg) saveMsg.textContent = 'Progress cleared';
+      }
     });
   }
 

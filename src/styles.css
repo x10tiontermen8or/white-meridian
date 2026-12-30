@@ -1453,6 +1453,14 @@ body {
 .dossier-modal {
   width: min(640px, 94vw);
 }
+.dos-save-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
 .dos-tabs {
   margin-bottom: 14px;
   flex-wrap: wrap;
