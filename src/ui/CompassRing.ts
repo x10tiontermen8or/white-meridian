@@ -1,6 +1,6 @@
 export interface CompassBlip {
   angle: number; // screen angle in radians
-  kind: 'sniper' | 'vent' | 'revive' | 'boss';
+  kind: 'sniper' | 'vent' | 'revive' | 'boss' | 'shrine' | 'beacon';
 }
 
 /**

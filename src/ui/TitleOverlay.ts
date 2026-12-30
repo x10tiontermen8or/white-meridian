@@ -1,5 +1,6 @@
 import type { CoopMode, LoadoutSelection, RunMode, SessionMode } from '../core/types';
-import { getDailyChallenge } from '../gameplay/DailyChallenge';
+import { DAILY_MUTATORS, getDailyChallenge } from '../gameplay/DailyChallenge';
+import { computePactScoreMultiplier, PACT_BONUS, togglePactMutator } from '../gameplay/CustomRun';
 import { getDailyBounties } from '../gameplay/Bounties';
 import {
   BOT_BEHAVIORS,
@@ -323,6 +324,31 @@ export class TitleOverlay {
     makeSection('UTILITY PERK', STARTING_PERKS, 'perk', state.loadout.perk, (id) => {
       this.cb.onLoadoutChange({ ...state.loadout, perk: id });
     });
+
+    const activePacts = state.customMutators ?? [];
+    const pactMult = computePactScoreMultiplier(activePacts);
+    const pactSec = document.createElement('div');
+    pactSec.className = 'loadout-section';
+    pactSec.innerHTML = `<div class="loadout-label">CHALLENGE PACTS · SCORE ×${pactMult.toFixed(2)}</div>`;
+    const pactRow = document.createElement('div');
+    pactRow.className = 'pill-group';
+    pactRow.style.flexWrap = 'wrap';
+    pactRow.style.gap = '6px';
+    for (const m of DAILY_MUTATORS) {
+      const sel = activePacts.includes(m.id);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `pill-btn ${sel ? 'selected' : ''}`;
+      b.title = m.description;
+      b.textContent = `${m.label} +${Math.round(PACT_BONUS[m.id] * 100)}%`;
+      b.onclick = () => {
+        this.persistence.setCustomMutators(togglePactMutator(this.persistence.state.customMutators ?? [], m.id));
+        this.renderLoadout();
+      };
+      pactRow.appendChild(b);
+    }
+    pactSec.appendChild(pactRow);
+    this.loadoutPanel.appendChild(pactSec);
   }
 
   dispose(): void {

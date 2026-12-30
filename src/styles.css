@@ -1952,6 +1952,16 @@ body {
   flex-wrap: wrap;
 }
 
+.cp-pip.shrine {
+  border-bottom-color: #fbbf24;
+  filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.8));
+}
+
+.cp-pip.beacon {
+  border-bottom-color: #2dd4bf;
+  filter: drop-shadow(0 0 6px rgba(45, 212, 191, 0.8));
+}
+
 .new-best-pill {
   display: inline-block;
   margin: 0 auto 10px;

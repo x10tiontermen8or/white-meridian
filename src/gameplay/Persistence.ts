@@ -1,6 +1,7 @@
 import type {
   AccessibilitySettings,
   CoopMode,
+  DailyMutatorId,
   GhostSample,
   LoadoutSelection,
   RunMode,
@@ -9,6 +10,7 @@ import type {
 import { DEFAULT_UNLOCKS } from './Unlocks';
 import { computeMasteryRank, type CareerStats, type SuitSkinId } from './CharacterLore';
 import type { DailyBounty } from './Bounties';
+import { sanitizeMutators } from './CustomRun';
 
 export interface LeaderboardEntry {
   score: number;
@@ -52,6 +54,7 @@ export interface PersistedData {
   bossRushBest?: number;
   endlessBestWave?: number;
   endlessBestScore?: number;
+  customMutators?: DailyMutatorId[];
   bestSectorSplits?: number[];
   runHistory?: RunHistoryEntry[];
   bestGhost?: GhostSample[];
@@ -256,6 +259,7 @@ export class Persistence {
         bossRushBest: typeof parsed.bossRushBest === 'number' ? parsed.bossRushBest : undefined,
         endlessBestWave: typeof parsed.endlessBestWave === 'number' ? Math.max(0, Math.floor(parsed.endlessBestWave)) : 0,
         endlessBestScore: typeof parsed.endlessBestScore === 'number' ? Math.max(0, Math.round(parsed.endlessBestScore)) : 0,
+        customMutators: sanitizeMutators(parsed.customMutators),
         bestSectorSplits: Array.isArray(parsed.bestSectorSplits)
           ? parsed.bestSectorSplits
               .slice(0, 5)
@@ -389,6 +393,11 @@ export class Persistence {
 
   setLoadout(loadout: LoadoutSelection): void {
     this.data.loadout = { ...loadout };
+    this.save();
+  }
+
+  setCustomMutators(ids: readonly DailyMutatorId[]): void {
+    this.data.customMutators = sanitizeMutators(ids);
     this.save();
   }
 

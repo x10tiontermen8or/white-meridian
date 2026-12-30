@@ -13,6 +13,7 @@ import {
   type SessionMode,
 } from './types';
 import { decodeSeedFromCode, getDailyChallenge, parseChallengeParams } from '../gameplay/DailyChallenge';
+import { computePactScoreMultiplier } from '../gameplay/CustomRun';
 import {
   buildEndlessWaveSpawns,
   isEndlessBossWave,
@@ -257,6 +258,7 @@ export class GameEngine {
   private lastBarkTime = -10;
   private sessionMode: SessionMode = 'CAMPAIGN';
   private activeMutator: DailyMutatorId | undefined;
+  private activeMutators = new Set<DailyMutatorId>();
   private ghostSamples: GhostSample[] = [];
   private ghostRecordTimer = 0;
   private killCamTimer = 0;
@@ -855,6 +857,7 @@ export class GameEngine {
 
     this.sessionMode = sessionMode;
     this.activeMutator = undefined;
+    this.activeMutators.clear();
     const challenge = parseChallengeParams();
 
     if (overrideSeedCode) {
@@ -865,12 +868,21 @@ export class GameEngine {
       this.runSeed = daily.seedNumber;
       this.seedCode = daily.seedCode;
       this.activeMutator = daily.mutator.id;
+      this.activeMutators.add(daily.mutator.id);
     } else if (sessionMode === 'CAMPAIGN' && challenge) {
       this.runSeed = challenge.seedNumber;
       this.seedCode = challenge.seedCode;
     } else {
       this.runSeed = randomRunSeed();
       this.seedCode = encodeSeedCode(this.runSeed);
+    }
+    if (sessionMode === 'CAMPAIGN' || sessionMode === 'ENDLESS') {
+      for (const m of this.persistence.state.customMutators ?? []) {
+        this.activeMutators.add(m);
+      }
+      if (!this.activeMutator && this.activeMutators.size > 0) {
+        this.activeMutator = Array.from(this.activeMutators)[0];
+      }
     }
 
     this.rng = new SeededRng(this.runSeed);
@@ -1504,16 +1516,19 @@ export class GameEngine {
     }
     this.signalSurge = createSignalSurgeState();
 
-    // Apply Daily Mutator effects
-    if (this.activeMutator === 'zero_vents') {
+    // Apply Daily / Challenge Pact Mutator effects (stackable!)
+    if (this.activeMutators.has('zero_vents')) {
       for (const v of this.vents) v.cooldown = 99999;
-    } else if (this.activeMutator === 'perma_dusk') {
+    }
+    if (this.activeMutators.has('perma_dusk')) {
       this.scene.fog = new THREE.Fog(0x3b4963, 30, 72);
       this.hemiLight.intensity *= 0.68;
       this.sunLight.color.setHex(0xffb37d);
-    } else if (this.activeMutator === 'heavy_fog') {
+    }
+    if (this.activeMutators.has('heavy_fog')) {
       this.scene.fog = new THREE.Fog(this.theme.fogColor, 18, 44);
-    } else if (this.activeMutator === 'double_snipers' && !isTitleDemo) {
+    }
+    if (this.activeMutators.has('double_snipers') && !isTitleDemo) {
       for (let r = 0; r < 3; r++) {
         const room = this.layout.rooms[r];
         const sn = createEnemyFromSpawn(
@@ -2868,7 +2883,7 @@ export class GameEngine {
         const purged = applyPerfectDeflectRecovery(p, this.mods.perfectHealBonus);
         this.totalPerfectDeflects++;
         this.totalBleedPurged += purged;
-        p.resonanceCharge = Math.min(100, p.resonanceCharge + (this.activeMutator === 'speed_creep' ? 46 : 28));
+        p.resonanceCharge = Math.min(100, p.resonanceCharge + (this.activeMutators.has('speed_creep') ? 46 : 28));
         if (p.resonanceCharge >= 100) {
           this.spawnFloatingLabel(p.x, 2.65, p.z, 'PULSE READY [Q]', '#38bdf8');
         }
@@ -3023,7 +3038,7 @@ export class GameEngine {
     bleedStacks = 1
   ): void {
     if (p.downed || p.invulnTimer > 0 || p.dashIframeTimer > 0 || p.stealthShieldTimer > 0) return;
-    if (this.activeMutator === 'glass_cannon') rawDmg *= 1.35;
+    if (this.activeMutators.has('glass_cannon')) rawDmg *= 1.35;
     p.invulnTimer = 0.52;
     p.flashTimer = 0.24;
     p.deflectChain = 0;
@@ -3104,7 +3119,7 @@ export class GameEngine {
     backstab: boolean,
     attacker?: PlayerEntity
   ): void {
-    if (this.activeMutator === 'glass_cannon') dmg *= 1.45;
+    if (this.activeMutators.has('glass_cannon')) dmg *= 1.45;
     e.hp -= dmg;
     e.flashTimer = 0.14;
     e.alerted = true;
@@ -3159,7 +3174,7 @@ export class GameEngine {
 
   private damageBoss(dmg: number, fromX: number, fromZ: number, isPerfectReflect: boolean): void {
     if (!this.boss || this.boss.defeated) return;
-    let mult = this.boss.vulnerableMultiplier * (this.activeMutator === 'glass_cannon' ? 1.45 : 1.0);
+    let mult = this.boss.vulnerableMultiplier * (this.activeMutators.has('glass_cannon') ? 1.45 : 1.0);
 
     // Mimic-Host Regen Interrupt on deflected spore dart!
     if (this.boss.id === 'mimic_host' && this.boss.state === 'regen' && isPerfectReflect) {
@@ -3519,8 +3534,8 @@ export class GameEngine {
 
   private addScore(points: number): void {
     const surgeMult = this.signalSurge.phase === 'active' ? 1.5 : 1.0;
-    const fogMult = this.activeMutator === 'heavy_fog' ? 1.2 : 1.0;
-    this.score += points * this.combo * surgeMult * fogMult;
+    const pactMult = computePactScoreMultiplier(Array.from(this.activeMutators));
+    this.score += points * this.combo * surgeMult * pactMult;
   }
 
   private getActiveObstacles(): ObstacleBox[] {
@@ -3706,7 +3721,7 @@ export class GameEngine {
   }): void {
     const id = `proj_${++this.projCounter}`;
     const color = opts.color ?? (opts.owner === 'player' ? 0x38bdf8 : 0xf43f5e);
-    const spdScale = this.activeMutator === 'speed_creep' && opts.owner !== 'player' ? 1.22 : 1.0;
+    const spdScale = this.activeMutators.has('speed_creep') && opts.owner !== 'player' ? 1.22 : 1.0;
     const proj: ProjectileEntity = {
       id,
       kind: opts.kind,
@@ -4936,6 +4951,14 @@ export class GameEngine {
     }
     if (this.boss?.active && !this.boss.defeated) {
       blips.push({ angle: projectScreenAngle(this.boss.x, this.boss.z), kind: 'boss' });
+    }
+    if (this.signalShrine && !this.signalShrine.claimed && this.signalShrine.roomIndex === this.currentRoomIndex) {
+      blips.push({ angle: projectScreenAngle(this.signalShrine.x, this.signalShrine.z), kind: 'shrine' });
+    }
+    for (const e of this.enemies) {
+      if (e.roomIndex === this.currentRoomIndex && e.archetype === 'shield_beacon' && e.hp > 0) {
+        blips.push({ angle: projectScreenAngle(e.x, e.z), kind: 'beacon' });
+      }
     }
     this.compassRing.update(blips.slice(0, 8), blips.length > 0);
   }
