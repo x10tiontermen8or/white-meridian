@@ -170,7 +170,7 @@ interface ActiveParticle {
   maxLife: number;
   gravity: number;
   scale0: number;
-  color: THREE.Color;
+  colorHex: number;
   kind: 'spark' | 'smoke' | 'shard' | 'ghost' | 'ambient';
 }
 
@@ -282,6 +282,7 @@ export class GameEngine {
   private dashGhostGeo = new THREE.CapsuleGeometry(0.28, 0.72, 4, 8);
   private poolCircleGeo = new THREE.CircleGeometry(1, 24);
   private bossCloneGeo = new THREE.BoxGeometry(0.95, 1.85, 0.95);
+  private hazardGeo = new THREE.PlaneGeometry(2.05, 2.05).rotateX(-Math.PI / 2);
   private poolGroup = new THREE.Group();
   private decalCursor = 0;
   private projMatCache = new Map<number, THREE.MeshBasicMaterial>();
@@ -890,6 +891,7 @@ export class GameEngine {
     this.dashGhostGeo.dispose();
     this.poolCircleGeo.dispose();
     this.bossCloneGeo.dispose();
+    this.hazardGeo.dispose();
     for (const pl of this.projLinePool) {
       pl.line.geometry.dispose();
       pl.mat.dispose();
@@ -928,6 +930,7 @@ export class GameEngine {
     this.dashGhostGeo.dispose();
     this.poolCircleGeo.dispose();
     this.bossCloneGeo.dispose();
+    this.hazardGeo.dispose();
     for (const sw of this.shockwaves) sw.mat.dispose();
     for (const d of this.decals) d.mat.dispose();
     for (const g of this.dashGhosts) g.mat.dispose();
@@ -1254,7 +1257,6 @@ export class GameEngine {
     }
     this.projLines.clear();
     for (const [, hm] of this.hazardMeshes) {
-      hm.mesh.geometry.dispose();
       hm.mat.dispose();
     }
     this.hazardMeshes.clear();
@@ -4629,10 +4631,9 @@ export class GameEngine {
     this.hazards.push(haz);
 
     const color = opts.kind === 'cryo' ? 0x38bdf8 : 0xf43f5e;
-    const geo = new THREE.PlaneGeometry(opts.radius * 2.05, opts.radius * 2.05);
-    geo.rotateX(-Math.PI / 2);
     const mat = createHazardRingMaterial(color);
-    const mesh = new THREE.Mesh(geo, mat);
+    const mesh = new THREE.Mesh(this.hazardGeo, mat);
+    mesh.scale.set(opts.radius, 1, opts.radius);
     mesh.position.set(opts.x, 0.08, opts.z);
 
     this.fxGroup.add(mesh);
@@ -4694,7 +4695,6 @@ export class GameEngine {
         }
         if (vis) {
           this.fxGroup.remove(vis.mesh);
-          vis.mesh.geometry.dispose();
           vis.mat.dispose();
           this.hazardMeshes.delete(h.id);
         }
@@ -5303,7 +5303,7 @@ export class GameEngine {
         maxLife: kind === 'ghost' ? 0.22 : kind === 'smoke' ? 0.6 : 0.55,
         gravity: kind === 'smoke' || kind === 'ghost' ? 0 : 16,
         scale0,
-        color: new THREE.Color(color),
+        colorHex: color,
         kind,
       });
     }
@@ -5699,7 +5699,8 @@ export class GameEngine {
       }
       this.tmpMat4.compose(this.tmpVec, this.tmpQuat, this.tmpScale);
       this.particleMesh.setMatrixAt(writeIdx, this.tmpMat4);
-      this.particleMesh.setColorAt(writeIdx, p.color);
+      this.tmpColor.setHex(p.colorHex);
+      this.particleMesh.setColorAt(writeIdx, this.tmpColor);
       writeIdx++;
     }
     this.particleMesh.count = writeIdx;

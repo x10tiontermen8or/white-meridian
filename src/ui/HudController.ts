@@ -10,6 +10,7 @@ import { buildDescentMapHtml } from './DioramaDescentView';
 import { copyChallengeLink, copyEmojiShareGrid, exportRunCardPng } from './RunCardExporter';
 import { buildContextualRunTip } from '../gameplay/RunTips';
 import {
+  getChoiceLoreNote,
   SPEAKER_META,
   type CommsBeat,
   type EndingDef,
@@ -587,12 +588,18 @@ export class HudController {
          <div class="choice-grid">
            ${storyChoice.options
              .map(
-               (opt, idx) => `
+               (opt, idx) => {
+                 const sm = SPEAKER_META[opt.reply.speaker];
+                 return `
              <button type="button" class="choice-card ${idx === 1 ? 'drift' : ''}" data-choice="${opt.id}">
-               <span class="choice-key">${idx === 0 ? 'A / 1' : 'B / 2'}</span>
-               <div class="choice-lbl">${opt.label}</div>
-               <div class="choice-hint">${opt.hint}</div>
-             </button>`
+               <div class="choice-portrait" style="border-color:${sm.accent}">${renderCharacterPortraitSvg(opt.reply.speaker, opt.reply.mood)}</div>
+               <div class="choice-body">
+                 <span class="choice-key">${idx === 0 ? 'A / 1' : 'B / 2'} · ${sm.name}</span>
+                 <div class="choice-lbl">${opt.label}</div>
+                 <div class="choice-hint">${opt.hint}</div>
+               </div>
+             </button>`;
+               }
              )
              .join('')}
          </div>`
@@ -716,6 +723,13 @@ export class HudController {
             ? '<svg class="ending-crest" viewBox="0 0 64 64" width="38" height="38" aria-hidden="true"><circle cx="32" cy="32" r="24" fill="none" stroke="#f59e0b" stroke-width="2.5"/><circle cx="32" cy="32" r="14" fill="none" stroke="#f43f5e" stroke-width="3"/><circle cx="32" cy="32" r="5" fill="#fef08a"/></svg>'
             : '';
 
+    const choicesRunHtml =
+      storyOutcome && storyOutcome.narrative.choicesMade.length > 0
+        ? `<div class="ending-chips" style="justify-content:center;margin:6px 0 2px">${storyOutcome.narrative.choicesMade
+            .map((cid) => `<span class="end-chip seen" style="border-color:#64748b;color:#334155;font-size:9px">${getChoiceLoreNote(cid)}</span>`)
+            .join('')}</div>`
+        : '';
+
     this.modalLayer.innerHTML = `
       <div class="modal-card wide ui-interactive ${endingClass}">
         ${endingCrest}
@@ -723,6 +737,7 @@ export class HudController {
         <h2 class="modal-title ${stats.victory ? 'victory-tint' : ''}">${stats.victory ? (storyOutcome?.ending?.title ?? 'BROADCAST TERMINATED') : 'SIGNAL LOST'}</h2>
         ${newBestHtml}
         ${epilogueHtml}
+        ${choicesRunHtml}
         <div class="stats-grid">
           <div class="stat"><span>SCORE</span><strong>${Math.round(stats.score).toLocaleString()}</strong></div>
           <div class="stat"><span>${stats.sessionMode === 'ENDLESS' ? 'WAVE' : 'SECTOR'}</span><strong>${stats.sessionMode === 'ENDLESS' ? `W${String(stats.sectorReached).padStart(2, '0')}` : `0${stats.sectorReached}/05`}</strong></div>
