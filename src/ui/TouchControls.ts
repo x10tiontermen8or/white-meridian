@@ -108,11 +108,35 @@ export class TouchControls {
     this.setTouchDevice(Boolean(isCoarse));
 
     window.addEventListener('touchstart', this.detectTouchOnce, { passive: true, once: true });
+    window.addEventListener('blur', this.handleWindowReset);
+    document.addEventListener('visibilitychange', this.handleVisibilityReset);
   }
 
   private detectTouchOnce = (): void => {
     this.setTouchDevice(true);
   };
+
+  private handleWindowReset = (): void => {
+    this.reset();
+  };
+
+  private handleVisibilityReset = (): void => {
+    if (document.hidden) this.reset();
+  };
+
+  reset(): void {
+    this.joyTouchId = null;
+    this.state.moveX = 0;
+    this.state.moveZ = 0;
+    this.state.strikeHeld = false;
+    this.state.deflectHeld = false;
+    this.state.dashBuffered = 0;
+    this.state.strikeBuffered = 0;
+    this.state.deflectBuffered = 0;
+    this.state.overdriveBuffered = 0;
+    this.knob.style.transform = 'translate(0px, 0px)';
+    this.root.querySelectorAll('.touch-btn.active').forEach((el) => el.classList.remove('active'));
+  }
 
   setTouchDevice(isTouch: boolean): void {
     this.enabled = isTouch;
@@ -124,6 +148,7 @@ export class TouchControls {
   }
 
   setVisible(playing: boolean): void {
+    if (!playing) this.reset();
     this.root.classList.toggle('hidden', !(this.enabled && playing));
   }
 
@@ -170,6 +195,9 @@ export class TouchControls {
 
   dispose(): void {
     window.removeEventListener('touchstart', this.detectTouchOnce);
+    window.removeEventListener('blur', this.handleWindowReset);
+    document.removeEventListener('visibilitychange', this.handleVisibilityReset);
+    this.reset();
     this.root.remove();
   }
 }

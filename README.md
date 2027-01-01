@@ -61,13 +61,13 @@ npm test          # Run unit tests (132 tests across 57 suites, incl. 500-layout
 npm run test:bot  # Run deterministic 5-sector headless combat bot playtest & fairness JSON report
 ```
 
-See [CHANGELOG.md](./CHANGELOG.md) for full release notes across `v1.0.0`–`v3.0.0`.
+See [CHANGELOG.md](./CHANGELOG.md) for full release notes across `v1.0.0`–`v3.3.0`.
 
-### Verified Showcase Metrics (`v3.0.0`)
+### Verified Showcase Metrics (`v3.3.0`)
 
 - **Tests:** `132/132` passing across `57` suites + deterministic 5-sector headless bot playtest (`allPassed: true`, zero NaNs).
 - **Bundle:** `vite build` (`~0.4s`), `base: './'`, zero external URLs or CDNs; debug query flags stripped in production `dist/`.
-- **Measured `F3` (`1280×720`, software/headless Chromium):** Draw calls reduced from `639–987 DC` baseline to **S1 `186–243 DC` (`30–45 FPS`)**, **S2 `219 DC` (`35–37 FPS`)**, **S3 `236–237 DC` (`38–41 FPS`)**, **S4 `220 DC` (`42 FPS`)**, and **S5 Boss `265–299 DC` (`33–37 FPS`)**.
+- **Measured `F3` (`1280×720`, software/headless Chromium):** Draw calls reduced from `639–987 DC` baseline to **S1 `186–243 DC` (`29–45 FPS`)**, **S2 `219 DC` (`35–37 FPS`)**, **S3 `236–237 DC` (`38–41 FPS`)**, **S4 `213–220 DC` (`32–42 FPS`)**, and **S5 Boss `265–299 DC` (`31–37 FPS`)**.
 - **10-Category Visual Scorecard:** **`2.8 / 3.0` (`8/10` at `3`, `0` below `2`)**.
 
 ### Static Hosting / GitHub Pages

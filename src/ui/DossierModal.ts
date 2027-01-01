@@ -230,7 +230,13 @@ export class DossierModal {
         </div>
       `;
     } else if (this.tab === 'suits') {
-      bodyHtml = `<div class="dos-grid">` +
+      const unlockedCount = SUIT_SKINS.filter((s) => data.unlockedSkins.includes(s.id)).length;
+      const suitPct = Math.round((unlockedCount / Math.max(1, SUIT_SKINS.length)) * 100);
+      const suitBar = `<div class="dos-log" style="margin-bottom:8px;padding:8px 10px">
+        <div class="dos-head" style="margin-bottom:4px"><strong>PHASE-SEAL SUIT LOCKER</strong><span>${unlockedCount} / ${SUIT_SKINS.length} UNLOCKED (${suitPct}%)</span></div>
+        <div style="height:5px;border-radius:999px;background:rgba(15,23,42,0.1);overflow:hidden"><div style="width:${suitPct}%;height:100%;background:linear-gradient(90deg,#2563eb,#38bdf8)"></div></div>
+      </div>`;
+      bodyHtml = suitBar + `<div class="dos-grid">` +
         SUIT_SKINS.map((s) => {
           const unlocked = data.unlockedSkins.includes(s.id);
           const hex = `#${s.trimHex.toString(16).padStart(6, '0')}`;

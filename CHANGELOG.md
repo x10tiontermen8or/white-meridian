@@ -2,6 +2,11 @@
 
 All notable releases for **WHITE MERIDIAN** — zero external assets, zero CDNs, pure Vite + TypeScript + Three.js + Web Audio synthesis.
 
+## v3.3.0 — Touch Input Resilience & Suit Locker Progress
+- Added `TouchControls.reset()` wired to `window.blur`, `document.visibilitychange`, `setVisible(false)`, and `dispose()`, preventing stuck mobile joystick/hold states when switching apps or pausing.
+- Added matching completion progress header bar to Dossier `SUITS` (`X / 4 UNLOCKED`), completing progress-bar parity across `SUITS`, `LOGS`, and `MEDALS`.
+- Bumped package version to `3.3.0`.
+
 ## v3.2.0 — KESTREL-4 Bond Reactions, Dossier Progress Bars & Fill-Rate Tune
 - Added live `CommsBeat` reactions for `KESTREL-4` overload/recovery (`getKestrelStatusBeat`) and 2P co-op teammate revives (`getCoopReviveBeat`).
 - Added slim completion progress bars at the top of Dossier `LOGS` (`X / 10 DECRYPTED`) and `MEDALS` (`X / 15 EARNED`) tabs.
