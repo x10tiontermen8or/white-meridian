@@ -167,6 +167,13 @@ export class DossierModal {
           return `<span class="end-chip ${got ? 'seen' : ''}" style="${got ? `border-color:${ed.accent};color:${ed.accent}` : ''}">${got ? '★ ' : '○ '}${ed.title}</span>`;
         })
         .join('');
+      const discoveredEpilogues = Object.values(ENDINGS)
+        .filter((ed) => seenEnds.includes(ed.id))
+        .map(
+          (ed) =>
+            `<div style="margin-top:6px;padding:6px 9px;border-left:2px solid ${ed.accent};background:rgba(15,23,42,0.04);font-size:10px;color:#334155"><strong style="color:${ed.accent}">${ed.title}:</strong> “${ed.epilogue}”</div>`
+        )
+        .join('');
       const arcBox = `
         <div class="dos-log" style="margin-top:10px;display:flex;gap:10px;align-items:flex-start">
           <div style="width:42px;height:42px;flex-shrink:0">${renderCharacterPortraitSvg('kestrel', mDrift >= 60 ? 'corrupted' : bBond >= 50 ? 'resolute' : 'calm')}</div>
@@ -175,6 +182,7 @@ export class DossierModal {
             <div class="dos-meta" style="margin-bottom:4px">PEAK RESOLVE ${bRes} · KESTREL BOND ${bBond} · MAX DRIFT ${mDrift}</div>
             <p class="dos-p" style="margin:0 0 6px">${kStage.note} ${getBondMemoryLine(bBond, data.stats.victories)}</p>
             <div class="ending-chips">${endingsHtml}</div>
+            ${discoveredEpilogues}
             ${choicesHtml}
           </div>
         </div>
@@ -303,11 +311,31 @@ export class DossierModal {
       const launcher = `
         <div class="dos-seed-bar">
           <input type="text" id="dos-seed-inp" maxlength="6" placeholder="ENTER 6-CHAR SEED" spellcheck="false" autocomplete="off" />
+          <button type="button" class="pill-btn" id="dos-seed-roll">ROLL</button>
           <button type="button" class="pill-btn selected" id="dos-seed-go">LAUNCH</button>
         </div>
       `;
+      const maxSc = Math.max(1, ...hist.map((h) => h.score));
+      const sparkline =
+        hist.length >= 2
+          ? `<div class="dos-log" style="margin-bottom:8px;padding:8px 10px">
+              <div class="dos-head" style="margin-bottom:5px"><strong>SCORE TREND</strong><span>LAST ${hist.length} RUNS</span></div>
+              <div style="display:flex;align-items:flex-end;gap:5px;height:36px">
+                ${hist
+                  .slice()
+                  .reverse()
+                  .map((h) => {
+                    const pct = Math.max(10, Math.round((h.score / maxSc) * 100));
+                    const bg = h.victory ? '#059669' : '#0284c7';
+                    return `<div title="S0${h.sectorReached} · ${h.score.toLocaleString()}" style="flex:1;height:${pct}%;background:${bg};border-radius:3px 3px 0 0;opacity:0.85"></div>`;
+                  })
+                  .join('')}
+              </div>
+            </div>`
+          : '';
       bodyHtml =
         launcher +
+        sparkline +
         (hist.length === 0
           ? `<div class="dos-log locked"><p class="dos-p">No recorded deployments yet. Finish a run to archive seeds and replay them anytime.</p></div>`
           : `<div class="dos-list">` +
@@ -420,6 +448,14 @@ export class DossierModal {
       });
     });
     const seedInp = this.panel.querySelector<HTMLInputElement>('#dos-seed-inp');
+    const SEED_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    this.panel.querySelector('#dos-seed-roll')?.addEventListener('click', () => {
+      if (!seedInp) return;
+      let code = '';
+      for (let i = 0; i < 6; i++) code += SEED_ALPHA[Math.floor(Math.random() * SEED_ALPHA.length)];
+      seedInp.value = code;
+      seedInp.focus();
+    });
     const launchSeed = () => {
       const raw = (seedInp?.value ?? '').toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 6);
       if (!raw) return;

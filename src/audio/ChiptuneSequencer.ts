@@ -138,11 +138,19 @@ export class ChiptuneSequencer {
       }
     }
 
-    // Boss lead melody stem
+    // Boss lead melody stem + counter-harmony fifth during Phase 2/3 or S/S+ combo!
     if (this.intensity > 0.78 && stepInBar % 2 === 0) {
       const deg = arpPat[(stepInBar + bar * 2) % arpPat.length];
       const leadFreq = this.scale[deg % this.scale.length] * 2 * pitchDrift;
       this.playTone(leadFreq, 'sawtooth', 0.16, 0.018, now, this.leadBus ?? this.destination);
+      if (this.intensity >= 0.88 || this.combo >= 8) {
+        this.playTone(leadFreq * 1.498, 'triangle', 0.14, 0.012, now, this.leadBus ?? this.destination);
+      }
+    }
+
+    // Crisp rimshot backbeat accent during high-intensity combat & bosses
+    if (this.intensity >= 0.65 && (stepInBar === 2 || stepInBar === 6)) {
+      this.playTone(420 + (bar % 2) * 80, 'triangle', 0.042, 0.022 * this.intensity, now, this.destination);
     }
 
     // Combo-reactive shimmer layer (unlocks at A/S/S+ rank combo >= 6!)

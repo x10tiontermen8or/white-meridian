@@ -34,6 +34,7 @@ export class AudioEngine {
   private sfxVol = 0.9;
   private heartbeatTimer = 0;
   private slowClockTimer = 0;
+  private foleyTimer = 4.2;
   private commsDuckTimer = 0;
   private windPhase = 0;
   private pendingTheme: SectorTheme | null = null;
@@ -325,6 +326,87 @@ export class AudioEngine {
       }
     } else {
       this.slowClockTimer = 0;
+    }
+
+    // Sparse sector-authentic environmental foley events (never intrusive, breathes life into silence!)
+    if (isPlaying && !this.paused && !this.muted) {
+      this.foleyTimer -= realDt;
+      if (this.foleyTimer <= 0) {
+        this.foleyTimer = 6.5 + Math.random() * 5.0;
+        this.playSectorFoley(this.currentSectorIndex);
+      }
+    }
+  }
+
+  private playSectorFoley(sectorIndex: number): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    if (sectorIndex === 0) {
+      // Distant alpine ice-crust ping
+      this.playNoise(0.09, 2600, 3.8, 0.018);
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1480 + Math.random() * 340, now);
+      osc.frequency.exponentialRampToValueAtTime(720, now + 0.18);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.016, now + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.24);
+    } else if (sectorIndex === 1) {
+      // Conservatory glasshouse water droplet
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      const f = 920 + Math.random() * 480;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.48, now + 0.09);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.022, now + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.18);
+    } else if (sectorIndex === 2) {
+      // Listening Silo steel structure groan
+      const osc = this.ctx.createOscillator();
+      const flt = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(64, now);
+      osc.frequency.linearRampToValueAtTime(52, now + 0.85);
+      flt.type = 'lowpass';
+      flt.frequency.value = 180;
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.022, now + 0.18);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.95);
+      osc.connect(flt);
+      flt.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 1.0);
+    } else if (sectorIndex === 3) {
+      // Geothermal steam vent sigh
+      this.playNoise(0.55, 760 + Math.random() * 260, 0.9, 0.028);
+    } else {
+      // Signal Vault deep harmonic fifth call
+      for (const mult of [1.0, 1.498]) {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(73.42 * mult, now);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.022 / mult, now + 0.25);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 1.35);
+        osc.connect(g);
+        g.connect(this.sfxGain);
+        osc.start(now);
+        osc.stop(now + 1.4);
+      }
     }
   }
 
