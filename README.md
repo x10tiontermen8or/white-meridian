@@ -56,9 +56,10 @@ npm install
 npm run dev       # Start dev server (http://localhost:5173)
 npm run build     # Typecheck and build vendor-split production bundle (dist/, base: './')
 npm run preview   # Preview production dist/ build locally
-npm test          # Run unit tests (101 tests across 44 suites, incl. 500-layout, 5-boss & 8-enemy fuzz tests)
+npm test          # Run unit tests (104 tests across 45 suites, incl. 500-layout, 5-boss & 8-enemy fuzz tests)
+npm run test:bot  # Run deterministic 5-sector headless combat bot playtest & fairness JSON report
 ```
 
 ### Static Hosting / GitHub Pages
 
-`vite.config.ts` uses `base: './'`, so the built `dist/` folder deploys directly to **GitHub Pages**, Netlify, or any static host with zero external assets or CDNs required. Debug `?sector=` / `?boss=1` query shortcuts are gated strictly behind `import.meta.env.DEV` and stripped from production builds.
+`vite.config.ts` uses `base: './'`, so the built `dist/` folder deploys directly to **GitHub Pages**, Netlify, or any static host with zero external assets or CDNs required. A ready-to-run workflow lives at `.github/workflows/pages.yml` (**Repo Settings → Pages → Source: GitHub Actions** enables automated publishing to `https://x10tiontermen8or.github.io/white-meridian/`). Debug `?sector=` / `?boss=1` query shortcuts are gated strictly behind `import.meta.env.DEV` and stripped from production builds.

@@ -123,6 +123,11 @@ import {
   stepWorldTimeScale,
 } from '../gameplay/Combat';
 import {
+  computeBossSlowMoScale,
+  computeVentOverloadKnockback,
+  getComboMilestone,
+} from '../gameplay/ResonanceHelpers';
+import {
   computeUpgradeModifiers,
   getActiveSynergies,
   getNearSynergies,
@@ -2018,7 +2023,7 @@ export class GameEngine {
     // Kill-Cam Slow-Mo orbit after defeating a boss!
     if (this.killCamTimer > 0) {
       this.killCamTimer -= realDt;
-      const slowDt = realDt * 0.16;
+      const slowDt = realDt * computeBossSlowMoScale(this.killCamTimer, 1.15);
       this.destructibles.update(slowDt);
       this.updateParticlesAndFx(slowDt * 1.4);
       this.signage.update(slowDt, 0.8);
@@ -2921,7 +2926,18 @@ export class GameEngine {
     // Spawn curved GLSL kinetic slash ribbon arc!
     this.slashFx.spawn(p.x, p.z, p.aimAngle, range, p.strikeSwingDir, isFollowup ? 1 : p.strikeComboStep);
     if (isFinisher) {
-      this.spawnShockwave(p.x + Math.cos(p.aimAngle) * 1.1, p.z + Math.sin(p.aimAngle) * 1.1, 2.8, 0xfbbf24, 0.28);
+      const fx = p.x + Math.cos(p.aimAngle) * 1.1;
+      const fz = p.z + Math.sin(p.aimAngle) * 1.1;
+      this.spawnShockwave(fx, fz, 2.8, 0xfbbf24, 0.28);
+      this.chainBolts.spawn(
+        p.x,
+        p.z,
+        p.x + Math.cos(p.aimAngle) * 3.8,
+        p.z + Math.sin(p.aimAngle) * 3.8,
+        this.theme.index < 2 ? 0xea580c : 0xfef08a,
+        0.95
+      );
+      this.snowTrails.stampScorch(fx, fz, 12);
     }
 
     // SONIC LANCE synergy fires a forward acoustic wave blade on every strike!
@@ -3393,7 +3409,15 @@ export class GameEngine {
     }
     this.totalKills++;
     if (e.elite) this.elitesSlain++;
+    const prevCombo = this.combo;
     this.combo = Math.min(12, this.combo + 1);
+    const ms = getComboMilestone(prevCombo, this.combo);
+    if (ms > 0) {
+      this.audio.playChainMilestone(ms);
+      this.flareWash = Math.max(this.flareWash, ms >= 12 ? 0.52 : 0.34);
+      const label = ms >= 12 ? 'APEX ×12!' : ms >= 8 ? 'FEVER ×8!' : 'STREAK ×5!';
+      this.spawnFloatingLabel(killer.x, 2.85, killer.z, label, ms >= 8 ? '#fef08a' : '#38bdf8');
+    }
     if (this.combo > this.peakCombo) this.peakCombo = this.combo;
     this.comboTimer = 4.2;
     this.addScore(e.elite ? 240 : 120);
@@ -4726,6 +4750,23 @@ export class GameEngine {
             this.spawnShockwave(v.x, v.z, 3.0, 0x34d399, 0.45);
             this.spawnParticles(v.x, 0.4, v.z, 0x6ee7b7, 16, 'smoke');
             this.spawnFloatingLabel(p.x, 2.0, p.z, 'STABILIZED +24', '#34d399');
+            // Thermal Overload defensive knockback wave pushes nearby enemies away!
+            let blasted = 0;
+            for (const en of [...this.enemies]) {
+              if (en.roomIndex !== this.currentRoomIndex || en.hp <= 0) continue;
+              const kb = computeVentOverloadKnockback(v.x, v.z, en.x, en.z, 4.4);
+              if (kb.hit) {
+                blasted++;
+                en.vx += kb.vx;
+                en.vz += kb.vz;
+                en.staggerTimer = Math.max(en.staggerTimer, 0.65);
+                this.damageEnemy(en, kb.dmg, false, p);
+              }
+            }
+            if (blasted > 0) {
+              this.spawnShockwave(v.x, v.z, 4.4, 0xfef08a, 0.38);
+              this.spawnFloatingLabel(v.x, 2.65, v.z, 'OVERLOAD!', '#fef08a');
+            }
           }
         } else if (p.onVentId === v.id) {
           p.ventProgress = 0;

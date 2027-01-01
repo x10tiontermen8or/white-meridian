@@ -112,6 +112,51 @@ export class AtmosphereSystem {
         peak.rotation.y = i * 1.1;
         this.group.add(peak);
       }
+
+      // Subtle drifting Himalayan aurora / high-altitude sky curtain (1 draw call!)
+      const auroraMat = this.trackMat(
+        new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          uniforms: {
+            uTime: { value: 0 },
+            uColA: { value: new THREE.Color(theme.index === 0 ? 0x7dd3fc : 0xfba88c) },
+            uColB: { value: new THREE.Color(theme.index === 0 ? 0x5eead4 : 0xa78bfa) },
+          },
+          vertexShader: /* glsl */ `
+            varying vec2 vUv;
+            uniform float uTime;
+            void main() {
+              vUv = uv;
+              vec3 pos = position;
+              pos.z += sin(uv.x * 8.0 + uTime * 0.35) * 3.8;
+              pos.y += cos(uv.x * 5.0 - uTime * 0.25) * 1.1;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+            }
+          `,
+          fragmentShader: /* glsl */ `
+            varying vec2 vUv;
+            uniform float uTime;
+            uniform vec3 uColA;
+            uniform vec3 uColB;
+            void main() {
+              float hFade = smoothstep(0.0, 0.22, vUv.x) * (1.0 - smoothstep(0.78, 1.0, vUv.x));
+              float vFade = smoothstep(0.0, 0.32, vUv.y) * pow(max(0.0001, 1.0 - vUv.y), 1.45);
+              float wave = 0.55 + 0.45 * sin(vUv.x * 18.0 + uTime * 0.42);
+              vec3 col = mix(uColA, uColB, vUv.x);
+              float alpha = hFade * vFade * wave * 0.14;
+              if (alpha < 0.005) discard;
+              gl_FragColor = vec4(col, alpha);
+            }
+          `,
+        })
+      );
+      this.shaftMats.push(auroraMat);
+      const aurora = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(116, 18, 28, 1)), auroraMat);
+      aurora.position.set(centerX, 17, sectorMidZ - 58);
+      this.group.add(aurora);
     } else if (theme.index === 1) {
       // Grounded conservatory side-wing plinths & glasshouse cornice framing cleanly outside rooms
       const trussMat = this.trackMat(
