@@ -158,6 +158,7 @@ export class MeshFactory {
   private texFactory: TextureFactory;
   private shadowTex: THREE.CanvasTexture;
   private wallAoTex: THREE.CanvasTexture;
+  private lampGlowTex: THREE.CanvasTexture;
   private geometries: THREE.BufferGeometry[] = [];
   private materials: THREE.Material[] = [];
 
@@ -165,6 +166,7 @@ export class MeshFactory {
     this.texFactory = texFactory;
     this.shadowTex = texFactory.createSoftShadowTexture();
     this.wallAoTex = texFactory.createWallBaseAoTexture();
+    this.lampGlowTex = texFactory.createWarmGlowPoolTexture();
   }
 
   private g<T extends THREE.BufferGeometry>(geo: T): T {
@@ -1342,7 +1344,8 @@ export class MeshFactory {
       g.add(pivot);
       radarDishes.push(pivot);
     } else if (prop.kind === 'lamp') {
-      const footGeo = this.g(new THREE.CylinderGeometry(0.24, 0.32, 0.24, 8));
+      g.add(this.createContactShadow(0.62, 0.56));
+      const footGeo = this.g(new THREE.CylinderGeometry(0.24, 0.34, 0.24, 8));
       const poleMat = this.m(new THREE.MeshStandardMaterial({ color: 0x353c48, roughness: 0.6, metalness: 0.4 }));
       const foot = new THREE.Mesh(footGeo, poleMat);
       foot.position.y = 0.12;
@@ -1353,30 +1356,59 @@ export class MeshFactory {
       pole.position.y = 1.4;
       pole.castShadow = true;
       g.add(pole);
-      const capGeo = this.g(new THREE.CylinderGeometry(0.18, 0.3, 0.14, 10));
+      const capGeo = this.g(new THREE.CylinderGeometry(0.18, 0.34, 0.14, 10));
       const cap = new THREE.Mesh(capGeo, poleMat);
       cap.position.y = 3.04;
       g.add(cap);
+      const bulbColor = theme.index >= 3 ? 0xfbbf24 : theme.index === 2 ? 0xffd58a : 0xfff3d4;
       const bulbGeo = this.g(new THREE.SphereGeometry(0.22, 10, 10));
-      const bulbMat = this.m(new THREE.MeshBasicMaterial({ color: theme.index >= 3 ? 0xfbbf24 : 0xfff3d4 }));
+      const bulbMat = this.m(new THREE.MeshBasicMaterial({ color: bulbColor }));
       const bulb = new THREE.Mesh(bulbGeo, bulbMat);
       bulb.position.y = 2.86;
       g.add(bulb);
+      // Single silky radial-gradient light pool (zero hard disc edge, 1 DC per lamp group!)
+      const poolSize = theme.index >= 2 ? 6.6 : 4.2;
+      const poolGeo = this.g(new THREE.PlaneGeometry(poolSize, poolSize));
+      poolGeo.rotateX(-Math.PI / 2);
+      const poolMat = this.m(
+        new THREE.MeshBasicMaterial({
+          map: this.lampGlowTex,
+          color: bulbColor,
+          transparent: true,
+          opacity: theme.index >= 3 ? 0.42 : theme.index === 2 ? 0.34 : 0.16,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      const pool = new THREE.Mesh(poolGeo, poolMat);
+      pool.position.y = 0.042;
+      g.add(pool);
     } else if (prop.kind === 'spore_cluster') {
-      const mossGeo = this.g(new THREE.CylinderGeometry(0.76, 0.88, 0.12, 9));
-      const mossMat = this.m(new THREE.MeshStandardMaterial({ color: theme.plinthColor, roughness: 0.9 }));
+      g.add(this.createContactShadow(0.95, 0.45));
+      const mossGeo = this.g(new THREE.CylinderGeometry(0.76, 0.9, 0.14, 7));
+      const mossMat = this.m(new THREE.MeshStandardMaterial({ color: theme.plinthColor, roughness: 0.92, flatShading: true }));
       const moss = new THREE.Mesh(mossGeo, mossMat);
-      moss.position.y = 0.06;
+      moss.position.y = 0.07;
       g.add(moss);
-      const capMat = this.m(new THREE.MeshStandardMaterial({ color: 0xf08c7a, roughness: 0.65 }));
-      for (let i = 0; i < 3; i++) {
-        const sGeo = this.g(new THREE.SphereGeometry(0.32 + i * 0.12, 10, 10));
-        const s = new THREE.Mesh(sGeo, capMat);
-        s.position.set((i - 1) * 0.38, 0.32 + i * 0.14, (i % 2) * 0.2);
-        s.scale.y = 0.72;
-        s.castShadow = true;
-        g.add(s);
+      const stemMat = this.m(new THREE.MeshStandardMaterial({ color: 0xe6dfd1, roughness: 0.85, flatShading: true }));
+      const capMat = this.m(new THREE.MeshStandardMaterial({ color: 0xe87d6d, roughness: 0.78, flatShading: true }));
+      const tipMat = this.m(new THREE.MeshStandardMaterial({ color: 0x34d399, roughness: 0.65, flatShading: true }));
+      const specs: Array<[number, number, number, number]> = [
+        [-0.36, 0.36, -0.08, 0.28],
+        [0.05, 0.56, 0.12, 0.4],
+        [0.42, 0.34, -0.14, 0.26],
+      ];
+      for (const [sx, sh, sz, cr] of specs) {
+        const stem = new THREE.Mesh(this.g(new THREE.CylinderGeometry(cr * 0.26, cr * 0.38, sh, 6)), stemMat);
+        stem.position.set(sx, sh * 0.5 + 0.08, sz);
+        const cap = new THREE.Mesh(this.g(new THREE.ConeGeometry(cr, cr * 0.78, 7)), capMat);
+        cap.position.set(sx, sh + 0.12, sz);
+        cap.castShadow = true;
+        g.add(stem, cap);
       }
+      const tuft = new THREE.Mesh(this.g(new THREE.DodecahedronGeometry(0.18, 0)), tipMat);
+      tuft.position.set(-0.18, 0.18, 0.36);
+      g.add(tuft);
     } else if (prop.kind === 'monolith_pylon') {
       const pBaseGeo = this.g(new THREE.BoxGeometry(1.28, 0.28, 1.28));
       const pMat = this.m(new THREE.MeshStandardMaterial({ color: theme.wallColor, roughness: 0.65, metalness: 0.2 }));

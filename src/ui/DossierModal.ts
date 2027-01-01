@@ -315,19 +315,20 @@ export class DossierModal {
           <button type="button" class="pill-btn selected" id="dos-seed-go">LAUNCH</button>
         </div>
       `;
+      const anyScored = hist.some((h) => h.score > 0);
       const maxSc = Math.max(1, ...hist.map((h) => h.score));
       const sparkline =
         hist.length >= 2
           ? `<div class="dos-log" style="margin-bottom:8px;padding:8px 10px">
-              <div class="dos-head" style="margin-bottom:5px"><strong>SCORE TREND</strong><span>LAST ${hist.length} RUNS</span></div>
+              <div class="dos-head" style="margin-bottom:5px"><strong>SCORE TREND</strong><span>${anyScored ? `LAST ${hist.length} RUNS` : 'NO SCORED RUNS YET'}</span></div>
               <div style="display:flex;align-items:flex-end;gap:5px;height:36px">
                 ${hist
                   .slice()
                   .reverse()
                   .map((h) => {
-                    const pct = Math.max(10, Math.round((h.score / maxSc) * 100));
-                    const bg = h.victory ? '#059669' : '#0284c7';
-                    return `<div title="S0${h.sectorReached} · ${h.score.toLocaleString()}" style="flex:1;height:${pct}%;background:${bg};border-radius:3px 3px 0 0;opacity:0.85"></div>`;
+                    const pct = h.score > 0 ? Math.max(14, Math.round((h.score / maxSc) * 100)) : 8;
+                    const bg = h.victory ? '#059669' : h.score > 0 ? '#0284c7' : '#cbd5e1';
+                    return `<div title="S0${h.sectorReached} · ${h.score.toLocaleString()}" style="flex:1;height:${pct}%;background:${bg};border-radius:3px 3px 0 0;opacity:0.9"></div>`;
                   })
                   .join('')}
               </div>

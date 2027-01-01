@@ -131,7 +131,7 @@ export class TitleOverlay {
     const best = this.persistence.getBestScore(state.runMode);
 
     this.root.innerHTML = '';
-    this.root.classList.toggle('dark-preview', this.previewSector >= 3);
+    this.root.classList.toggle('dark-preview', this.previewSector >= 2);
 
     const topBar = document.createElement('div');
     topBar.className = 'title-top-bar';

@@ -444,10 +444,10 @@ body {
 .hud-top.dark-theme .hud-score-wrap,
 .hud-top.dark-theme .hud-best {
   background: transparent;
-  color: #f1f5f9;
+  color: #f8fafc;
   border-color: transparent;
   box-shadow: none;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.92), 0 0 10px rgba(0, 0, 0, 0.6);
 }
 
 .hud-top .icon-btn.sm {

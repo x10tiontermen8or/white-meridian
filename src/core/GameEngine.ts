@@ -1963,7 +1963,7 @@ export class GameEngine {
       score: this.score,
       combo: this.combo,
       bestScore: this.persistence.getBestScore(this.persistence.state.runMode),
-      isDarkSector: this.theme.index >= 3,
+      isDarkSector: this.theme.index >= 2,
       sessionMode: this.sessionMode,
       endlessWave: this.endlessWave,
       endlessBestWave: this.persistence.state.endlessBestWave ?? 0,

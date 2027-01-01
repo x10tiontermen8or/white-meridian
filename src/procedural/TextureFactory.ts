@@ -657,4 +657,18 @@ export class TextureFactory {
     tex.needsUpdate = true;
     return this.track(tex);
   }
+
+  createWarmGlowPoolTexture(): THREE.CanvasTexture {
+    const [canvas, ctx] = makeCanvas(128);
+    const grad = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
+    grad.addColorStop(0.0, 'rgba(255,255,255,0.95)');
+    grad.addColorStop(0.28, 'rgba(255,255,255,0.44)');
+    grad.addColorStop(0.62, 'rgba(255,255,255,0.12)');
+    grad.addColorStop(1.0, 'rgba(255,255,255,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.needsUpdate = true;
+    return this.track(tex);
+  }
 }
