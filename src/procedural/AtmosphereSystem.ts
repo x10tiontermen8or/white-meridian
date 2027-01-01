@@ -16,6 +16,9 @@ export class AtmosphereSystem {
   private points: THREE.Points | null = null;
   private positions: Float32Array | null = null;
   private speeds: Float32Array | null = null;
+  private wispPoints: THREE.Points | null = null;
+  private wispPositions: Float32Array | null = null;
+  private wispCount = 22;
   private shaftMats: THREE.ShaderMaterial[] = [];
   private beaconMats: THREE.MeshBasicMaterial[] = [];
   private orbitingRings: THREE.Mesh[] = [];
@@ -302,8 +305,35 @@ export class AtmosphereSystem {
     this.speeds = spd;
     this.group.add(this.points);
 
+    // 5. Low-altitude wind-driven ground mist/snow wisps skimming across diorama floor (1 draw call!)
+    const wPos = new Float32Array(this.wispCount * 3);
+    for (let i = 0; i < this.wispCount; i++) {
+      wPos[i * 3] = (Math.random() - 0.5) * 34;
+      wPos[i * 3 + 1] = 0.25 + Math.random() * 1.1;
+      wPos[i * 3 + 2] = (Math.random() - 0.5) * 28;
+    }
+    const wGeo = this.trackGeo(new THREE.BufferGeometry());
+    wGeo.setAttribute('position', new THREE.BufferAttribute(wPos, 3));
+    const wColor =
+      theme.index === 0 ? 0xf8fafc : theme.index === 1 ? 0xd1fae5 : theme.index === 2 ? 0xe2e8f0 : theme.index === 3 ? 0x94a3b8 : 0xfdba74;
+    const wMat = this.trackMat(
+      new THREE.PointsMaterial({
+        color: wColor,
+        map: texFactory.createBokehParticleTexture(),
+        size: theme.index === 0 ? 28 : 22,
+        sizeAttenuation: false,
+        transparent: true,
+        opacity: theme.index === 4 ? 0.08 : 0.11,
+        depthWrite: false,
+        blending: theme.index >= 4 ? THREE.AdditiveBlending : THREE.NormalBlending,
+      })
+    );
+    this.wispPoints = new THREE.Points(wGeo, wMat);
+    this.wispPositions = wPos;
+    this.group.add(this.wispPoints);
+
     // Batch distant mountain peaks, snow caps, basalt columns, and monolithic shards into ~2–4 draw calls!
-    const excludeObjects = new Set<THREE.Object3D>([...this.orbitingRings, this.points]);
+    const excludeObjects = new Set<THREE.Object3D>([...this.orbitingRings, this.points, this.wispPoints]);
     const excludeMaterials = new Set<THREE.Material>([...this.shaftMats, ...this.beaconMats]);
     batchStaticGroup(this.group, {
       excludeObjects,
@@ -353,6 +383,21 @@ export class AtmosphereSystem {
       }
       (this.points.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
     }
+
+    if (this.wispPoints && this.wispPositions) {
+      const wMove = dt + realDt * 0.06;
+      this.wispPoints.position.set(focusX, 0, focusZ);
+      const gust = 1.0 + Math.pow(Math.max(0, Math.sin(this.time * 0.36)), 2) * 1.4;
+      for (let i = 0; i < this.wispCount; i++) {
+        const idx = i * 3;
+        this.wispPositions[idx] -= (1.55 + (i % 4) * 0.28) * gust * wMove;
+        this.wispPositions[idx + 2] += Math.sin(this.time * 0.55 + i) * 0.35 * wMove;
+        if (this.wispPositions[idx] < -17) this.wispPositions[idx] += 34;
+        if (this.wispPositions[idx + 2] < -14) this.wispPositions[idx + 2] += 28;
+        if (this.wispPositions[idx + 2] > 14) this.wispPositions[idx + 2] -= 28;
+      }
+      (this.wispPoints.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    }
   }
 
   clear(): void {
@@ -369,5 +414,7 @@ export class AtmosphereSystem {
     this.points = null;
     this.positions = null;
     this.speeds = null;
+    this.wispPoints = null;
+    this.wispPositions = null;
   }
 }

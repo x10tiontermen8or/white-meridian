@@ -2,6 +2,11 @@
 
 All notable releases for **WHITE MERIDIAN** — zero external assets, zero CDNs, pure Vite + TypeScript + Three.js + Web Audio synthesis.
 
+## v3.1.0 — Tactile PBR Surfaces & Ground-Level Weather Depth
+- Applied procedural concrete formwork normal & roughness maps (`wallMaps`) onto cutaway `plinthMat` foundations and `coverMat` tactical pillars/barriers so every slab catches warm directional edge relief.
+- Added dark-steel corner reinforcement brackets to military cargo pallet crates across all sectors.
+- Added a single-draw-call low-altitude wind-driven ground mist/snow wisp layer (`wispPoints`) in `AtmosphereSystem` drifting coherently across all 5 sectors (snowdrifts, spore mist, dusk dust, bore-shaft steam, molten ash haze).
+
 ## v3.0.0 — Showcase Release
 - Completed full 2-batch visual QA verification across desktop (`1280×720`), mobile (`390×844`), and production `dist/` preview (`vite preview --port 4173`, confirming `?sector=4&boss=1` dev-flag gating, zero console errors, zero failed requests, zero external URLs/CDNs).
 - Strengthened `.title-intercept` contrast halo across both light alpine and dark-vault previews (improving `390×844` mobile readability) and cleaned up `Enter or /` phrasing in the `CREW` Controls Matrix.

@@ -235,15 +235,17 @@ export class MeshFactory {
         metalness: theme.floorKind === 'obsidian' ? 0.35 : theme.floorKind === 'cavern' ? 0.22 : 0.06,
       })
     );
+    const wallMaps = this.texFactory.createWallPbrMaps(theme);
     const plinthMat = this.m(
       new THREE.MeshStandardMaterial({
         color: theme.plinthColor,
+        normalMap: wallMaps.normalMap,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughnessMap: wallMaps.roughnessMap,
         roughness: 0.9,
         metalness: 0.1,
       })
     );
-
-    const wallMaps = this.texFactory.createWallPbrMaps(theme);
     const wallMat = this.m(
       new THREE.MeshStandardMaterial({
         map: wallMaps.map,
@@ -640,7 +642,14 @@ export class MeshFactory {
       '#242a38'
     );
     const coverMat = this.m(
-      new THREE.MeshStandardMaterial({ color: theme.coverColor, roughness: 0.72, metalness: 0.14 })
+      new THREE.MeshStandardMaterial({
+        color: theme.coverColor,
+        normalMap: wallMaps.normalMap,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughnessMap: wallMaps.roughnessMap,
+        roughness: 0.74,
+        metalness: 0.14,
+      })
     );
     const woodMat = this.m(
       new THREE.MeshStandardMaterial({
@@ -1149,6 +1158,15 @@ export class MeshFactory {
         const stencil = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.45, 0.08, 0.024)), accentMat);
         stencil.position.set(obs.w * 0.14, obs.h * 0.52, obs.d * 0.5 + 0.022);
         g.add(stencil);
+        // Dark-steel corner reinforcement brackets so cargo pallets read crafted up close!
+        const brkGeo = this.g(new THREE.BoxGeometry(0.11, obs.h * 0.88, 0.11));
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            const brk = new THREE.Mesh(brkGeo, tarpMat);
+            brk.position.set(sx * (obs.w * 0.5 - 0.03), 0.08 + obs.h * 0.44, sz * (obs.d * 0.5 - 0.03));
+            g.add(brk);
+          }
+        }
       } else {
         const stripe = new THREE.Mesh(this.g(new THREE.BoxGeometry(obs.w + 0.04, 0.14, obs.d + 0.04)), accentMat);
         stripe.position.y = obs.h - 0.24;
