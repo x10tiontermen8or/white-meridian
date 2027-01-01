@@ -401,7 +401,7 @@ export class MeshFactory {
           const ic = new THREE.Mesh(icGeo, icicleMat);
           ic.position.set(
             room.centerX + ix * (room.width * 0.095),
-            -0.68,
+            -0.62,
             room.centerZ + room.depth * 0.5 + 1.56
           );
           group.add(ic);

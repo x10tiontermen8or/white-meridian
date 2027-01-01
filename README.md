@@ -57,7 +57,7 @@ npm install
 npm run dev       # Start dev server (http://localhost:5173)
 npm run build     # Typecheck and build vendor-split production bundle (dist/, base: './')
 npm run preview   # Preview production dist/ build locally
-npm test          # Run unit tests (128 tests across 55 suites, incl. 500-layout, 5-boss & 8-enemy fuzz tests)
+npm test          # Run unit tests (130 tests across 56 suites, incl. 500-layout, 5-boss & 8-enemy fuzz tests)
 npm run test:bot  # Run deterministic 5-sector headless combat bot playtest & fairness JSON report
 ```
 

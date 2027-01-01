@@ -2,6 +2,11 @@
 
 All notable releases for **WHITE MERIDIAN** — zero external assets, zero CDNs, pure Vite + TypeScript + Three.js + Web Audio synthesis.
 
+## v2.11.0 — Zero-Alloc Trail Pool & HUD Contrast Polish
+- Rebuilt `ProjectileTrailSystem` as a pre-allocated 48-slot object pool with clean `dispose()`, eliminating per-shot `BufferGeometry` and `MeshBasicMaterial` allocations during firefights (`v211_trail_pool.test.ts`: `130/130` tests, `56` suites).
+- Raised `.hud-best .lbl` contrast opacity (`0.65 → 0.86`) and deepened dark-theme text shadows for crisp readability over Sector 3's misty dusk backdrop.
+- Seated Sector 1 south snow-lip icicles slightly higher (`-0.68 → -0.62`) for a tighter physical bond against the overhang.
+
 ## v2.10.0 — Stratified Geology, Helipad Windsock & Last-Stand Tempo
 - Sculpted Sector 1's alpine cutaway ridge base with lighter three-tier flat-shaded slate/granite strata, chiseled south cliff facets, and delicate snow-lip icicles; added recessed spillway drainage louvers & amber tabs to Sector 3's dam apron.
 - Added an animated segmented safety-orange/white helipad windsock at the NW edge of Sector 1's boss arena.

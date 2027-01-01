@@ -462,7 +462,7 @@ body {
   color: #f8fafc;
   border-color: transparent;
   box-shadow: none;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.92), 0 0 10px rgba(0, 0, 0, 0.6);
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.96), 0 0 12px rgba(0, 0, 0, 0.68);
 }
 
 .hud-top .icon-btn.sm {
@@ -602,7 +602,7 @@ body {
 
 .hud-best .lbl {
   font-size: 9px;
-  opacity: 0.65;
+  opacity: 0.86;
 }
 
 /* Razor-thin Boss HP bar */

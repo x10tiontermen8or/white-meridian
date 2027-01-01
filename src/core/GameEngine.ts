@@ -906,7 +906,7 @@ export class GameEngine {
     this.snowTrails.dispose();
     this.slashFx.dispose();
     this.chainBolts.dispose();
-    this.projTrails.clear();
+    this.projTrails.dispose();
     this.ghostMesh.geometry.dispose();
     (this.ghostMesh.material as THREE.Material).dispose();
     this.dashGhostGeo.dispose();
