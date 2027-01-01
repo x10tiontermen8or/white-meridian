@@ -49,7 +49,9 @@ import {
   getChoiceAfterSector,
   getDefeatLine,
   getEventCommsBeat,
+  getFieldLogBeat,
   getPrologueBeats,
+  getRoomClearBeat,
   getSectorEntryBanter,
   getStoryArcSummary,
   resolveEnding,
@@ -1258,7 +1260,6 @@ export class GameEngine {
     this.hazardMeshes.clear();
     for (const [, ms] of this.mortarShells) {
       this.fxGroup.remove(ms);
-      (ms.material as THREE.Material).dispose();
     }
     this.mortarShells.clear();
     for (const sp of this.surfacePools) {
@@ -4199,6 +4200,14 @@ export class GameEngine {
           this.audio.playDoorOpen();
           this.spawnShockwave(door.def.x, door.def.z, isBossGate ? 5.2 : 3.8, gateCol, 0.55);
           this.spawnFloatingLabel(door.def.x, 2.5, door.def.z, isBossGate ? 'BOSS GATE OPEN' : 'SECTOR OPEN', isBossGate ? '#fbbf24' : '#34d399');
+          const rcBeat = getRoomClearBeat(
+            this.sectorIndex,
+            isBossGate,
+            this.persistence.state.leadSweeper ?? 'vera',
+            this.bot !== null,
+            this.narrative
+          );
+          if (rcBeat) this.commsOverlay.enqueue(rcBeat);
         }
       }
     }
@@ -4629,9 +4638,14 @@ export class GameEngine {
     this.fxGroup.add(mesh);
     this.hazardMeshes.set(id, { mesh, mat });
 
-    // True 3D parabolic arcing mortar shell descending into target ring!
+    // True 3D parabolic arcing mortar shell descending into target ring (cached material!)
     if (opts.kind === 'mortar' || opts.kind === 'cryo') {
-      const sMat = new THREE.MeshBasicMaterial({ color: opts.kind === 'cryo' ? 0x7dd3fc : 0xfbbf24 });
+      const mColor = opts.kind === 'cryo' ? 0x7dd3fc : 0xfbbf24;
+      let sMat = this.projMatCache.get(mColor);
+      if (!sMat) {
+        sMat = new THREE.MeshBasicMaterial({ color: mColor });
+        this.projMatCache.set(mColor, sMat);
+      }
       const shell = new THREE.Mesh(this.projSphereGeo, sMat);
       shell.scale.setScalar(1.35);
       shell.position.set(opts.x, 8.5, opts.z);
@@ -4687,7 +4701,6 @@ export class GameEngine {
         const sh = this.mortarShells.get(h.id);
         if (sh) {
           this.fxGroup.remove(sh);
-          (sh.material as THREE.Material).dispose();
           this.mortarShells.delete(h.id);
         }
         this.hazards.splice(i, 1);
@@ -5358,14 +5371,9 @@ export class GameEngine {
     } else if (mesh) {
       mesh.scale.setScalar(0.93);
       if ((obs.hp ?? 45) <= (obs.maxHp ?? 45) * 0.55) {
-        mesh.rotation.z = (Math.random() - 0.5) * 0.08;
-        mesh.traverse((child) => {
-          const m = (child as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-          if (m && 'emissive' in m) {
-            m.emissive.setHex(0x7c2d12);
-            m.emissiveIntensity = 0.25;
-          }
-        });
+        mesh.rotation.z = (Math.random() - 0.5) * 0.085;
+        this.spawnParticles(obs.x, 0.85, obs.z, 0x94a3b8, 3, 'smoke');
+        this.spawnParticles(obs.x, 0.75, obs.z, 0xc29a76, 3, 'shard');
       }
       const existing = this.crateRecoils.find((c) => c.obs === obs);
       if (existing) {
@@ -5571,7 +5579,14 @@ export class GameEngine {
           if (entry && isNew) {
             this.hud.showRadioLog(entry.code, `LOG RECOVERED · ${entry.title}`, entry.line);
             applyNarrativeDelta(this.narrative, 4, 6, 4);
-            if (!this.narrative.beatsSeen.includes('evt_log')) {
+            const logBeat = getFieldLogBeat(
+              lt.logId,
+              this.persistence.state.leadSweeper ?? 'vera',
+              this.bot !== null
+            );
+            if (logBeat) {
+              this.commsOverlay.enqueue(logBeat);
+            } else if (!this.narrative.beatsSeen.includes('evt_log')) {
               this.narrative.beatsSeen.push('evt_log');
               const b = getEventCommsBeat('first_log', this.persistence.state.leadSweeper ?? 'vera', this.narrative);
               if (b) this.commsOverlay.enqueue(b);

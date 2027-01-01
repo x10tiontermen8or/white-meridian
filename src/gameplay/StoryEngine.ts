@@ -836,3 +836,143 @@ const CHOICE_LORE_NOTES: Record<string, string> = {
 export function getChoiceLoreNote(choiceId: string): string {
   return CHOICE_LORE_NOTES[choiceId] ?? choiceId.toUpperCase();
 }
+
+export function getFieldLogBeat(
+  logId: string,
+  lead: 'vera' | 'kova',
+  hasBot: boolean
+): CommsBeat | null {
+  const side: SpeakerId = hasBot ? 'kestrel' : lead === 'vera' ? 'kova' : 'vera';
+  const lines: Record<string, { speaker: SpeakerId; mood: MoodId; line: string }> = {
+    log_01: {
+      speaker: lead,
+      mood: 'alert',
+      line: 'The snowcats started themselves before we touched the ridge. Somebody left the ignition warm.',
+    },
+    log_02: {
+      speaker: side,
+      mood: 'resolute',
+      line: hasBot
+        ? '14-degree bevel matches your Vane schematic. Return velocity verified at 2.0×.'
+        : 'Fourteen degrees. No wonder the rail spikes sing when you throw them back.',
+    },
+    log_03: {
+      speaker: 'kestrel',
+      mood: 'corrupted',
+      line: 'B Dorian harmonic matches the spore tape. Adjusting my lens filter to ignore the hum.',
+    },
+    log_04: {
+      speaker: lead,
+      mood: 'calm',
+      line: 'Wait for the bloom, catch the dart, send it straight home. Clean and merciful.',
+    },
+    log_05: {
+      speaker: 'kova',
+      mood: 'strained',
+      line: 'Volkov sealed us out from the inside. He always knew what lived in the wind.',
+    },
+    log_06: {
+      speaker: side,
+      mood: 'alert',
+      line: hasBot
+        ? 'Aegis rear vent exposed to sniper rails. Line up the reflection angle.'
+        : 'Don’t waste steel on the shield face. Bounce the sniper’s shot into its back.',
+    },
+    log_07: {
+      speaker: lead,
+      mood: 'alert',
+      line: 'These catwalks are floating on raw steam pressure. Watch the bolts before you plant.',
+    },
+    log_08: {
+      speaker: 'kestrel',
+      mood: 'strained',
+      line: 'Thermal-static bleed accelerates during stillness. Stay kinetic to keep the seal alive.',
+    },
+    log_09: {
+      speaker: 'volkov',
+      mood: 'corrupted',
+      line: 'We pointed every dish at the stars… and heard an answer under our boots.',
+    },
+    log_10: {
+      speaker: 'volkov',
+      mood: 'calm',
+      line: 'When the vault goes dark, parry into the black. The spark will tell you where I wait.',
+    },
+  };
+  const found = lines[logId];
+  if (!found) return null;
+  return {
+    id: `log_react_${logId}`,
+    speaker: found.speaker,
+    mood: found.mood,
+    line: found.line,
+    durationSec: 4.5,
+  };
+}
+
+export function getRoomClearBeat(
+  sectorIndex: number,
+  isBossGate: boolean,
+  lead: 'vera' | 'kova',
+  hasBot: boolean,
+  state: NarrativeState
+): CommsBeat | null {
+  const side: SpeakerId = hasBot ? 'kestrel' : lead === 'vera' ? 'kova' : 'vera';
+  if (isBossGate) {
+    const bossGateLines = [
+      'Helipad hatch unbolting. Keep the Vane angled for sweeping fire.',
+      'Conservatory skylight ahead. Whatever is humming in there is awake.',
+      'Spillway bulkhead clear. Watch the high ridge for rail glare.',
+      'Main bore-shaft pit open. Check your footing before stepping onto steel.',
+      'Obsidian door unlatched. This is where Volkov’s tape ends.',
+    ];
+    return {
+      id: `rc_boss_${sectorIndex}`,
+      speaker: side,
+      mood: sectorIndex >= 3 ? 'alert' : 'resolute',
+      line: bossGateLines[Math.max(0, Math.min(4, sectorIndex))],
+      durationSec: 3.8,
+    };
+  }
+  const highDrift = state.signalDrift >= 55;
+  const midLines: Record<number, { speaker: SpeakerId; mood: MoodId; line: string }> = {
+    0: {
+      speaker: lead,
+      mood: 'calm',
+      line: 'Yard quiet. Check the cabin eaves before moving through the blast gate.',
+    },
+    1: {
+      speaker: side,
+      mood: highDrift ? 'corrupted' : 'calm',
+      line: highDrift
+        ? 'The glass panes are resonating with your shield. Keep breathing steady.'
+        : 'Hallway swept. Spores recoil from the Vane edge.',
+    },
+    2: {
+      speaker: lead,
+      mood: 'alert',
+      line: 'Dusk’s dropping fast. Every radar shadow out here moves like a rifle barrel.',
+    },
+    3: {
+      speaker: side,
+      mood: 'strained',
+      line: hasBot
+        ? 'Thermal vent pressure holding. Stay near steel struts if mortar alarms sound.'
+        : 'Heat’s rising off the floor. Don’t linger where the ice cracked.',
+    },
+    4: {
+      speaker: 'volkov',
+      mood: 'corrupted',
+      line: 'Closer now. Do you hear how clear the silence gets beneath the rock?',
+    },
+  };
+  const m = midLines[sectorIndex];
+  if (!m) return null;
+  return {
+    id: `rc_mid_${sectorIndex}`,
+    speaker: m.speaker,
+    mood: m.mood,
+    line: m.line,
+    durationSec: 3.6,
+  };
+}

@@ -40,6 +40,7 @@ export class DossierModal {
   private backdrop: HTMLDivElement;
   private panel: HTMLDivElement;
   private tab: DossierTab = 'crew';
+  private radioFilter: 'all' | 'vera' | 'kova' | 'kestrel' | 'volkov' = 'all';
   private cb: DossierCallbacks;
   private handleEsc = (e: KeyboardEvent): void => {
     if (e.key === 'Escape' && !this.backdrop.classList.contains('hidden')) {
@@ -242,6 +243,21 @@ export class DossierModal {
         `</div>`;
     } else if (this.tab === 'radio') {
       const txs = data.transcripts ?? [];
+      const filtered =
+        this.radioFilter === 'all' ? txs : txs.filter((b) => b.speaker === this.radioFilter);
+      const filterOpts: Array<{ id: 'all' | 'vera' | 'kova' | 'kestrel' | 'volkov'; label: string }> = [
+        { id: 'all', label: `ALL ${txs.length}` },
+        { id: 'vera', label: 'VERA' },
+        { id: 'kova', label: 'KOVA' },
+        { id: 'kestrel', label: 'KESTREL' },
+        { id: 'volkov', label: 'VOLKOV' },
+      ];
+      const filterBar = `<div class="pill-group" style="margin-bottom:10px;gap:6px;flex-wrap:wrap">${filterOpts
+        .map(
+          (f) =>
+            `<button type="button" class="pill-btn ${this.radioFilter === f.id ? 'selected' : ''}" data-rfilter="${f.id}" style="padding:4px 10px;font-size:9.5px">${f.label}</button>`
+        )
+        .join('')}</div>`;
       const arcBanner = data.arcSummary
         ? `<div class="dos-log" style="border-left:3px solid ${data.arcSummary.accent};margin-bottom:10px">
             <div class="dos-head"><strong style="color:${data.arcSummary.accent}">SIGNAL TRAJECTORY · ${data.arcSummary.label}</strong><span>LIVE ARC</span></div>
@@ -250,9 +266,10 @@ export class DossierModal {
         : '';
       bodyHtml =
         arcBanner +
-        (txs.length === 0
-          ? `<div class="dos-card"><p class="dos-p">No radio transmissions logged yet this run. Deploy to intercept Ridge 04 comms.</p></div>`
-          : `<div class="dos-list">${txs
+        filterBar +
+        (filtered.length === 0
+          ? `<div class="dos-card"><p class="dos-p">${txs.length === 0 ? 'No radio transmissions archived yet. Deploy to intercept Ridge 04 comms.' : 'No transmissions logged for this speaker yet.'}</p></div>`
+          : `<div class="dos-list">${filtered
               .slice()
               .reverse()
               .map((b) => {
@@ -377,6 +394,12 @@ export class DossierModal {
     this.panel.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.tab = btn.dataset.tab as typeof this.tab;
+        this.render(data);
+      });
+    });
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-rfilter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.radioFilter = btn.dataset.rfilter as typeof this.radioFilter;
         this.render(data);
       });
     });
