@@ -238,6 +238,10 @@ export class AudioEngine {
     this.sequencer?.setIntensity(level);
   }
 
+  setMusicTempo(mult: number): void {
+    this.sequencer?.setTempoBoost(mult);
+  }
+
   setCombo(combo: number): void {
     this.sequencer?.setCombo(combo);
   }

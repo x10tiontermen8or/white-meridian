@@ -2,6 +2,11 @@
 
 All notable releases for **WHITE MERIDIAN** — zero external assets, zero CDNs, pure Vite + TypeScript + Three.js + Web Audio synthesis.
 
+## v2.10.0 — Stratified Geology, Helipad Windsock & Last-Stand Tempo
+- Sculpted Sector 1's alpine cutaway ridge base with lighter three-tier flat-shaded slate/granite strata, chiseled south cliff facets, and delicate snow-lip icicles; added recessed spillway drainage louvers & amber tabs to Sector 3's dam apron.
+- Added an animated segmented safety-orange/white helipad windsock at the NW edge of Sector 1's boss arena.
+- Exposed `AudioEngine.setMusicTempo()` to drive a tense `1.18×` tempo escalation whenever an active boss drops below `30%` HP.
+
 ## v2.9.0 — Tactical Encyclopedia, Zero-Alloc Tethers & Slow-Time Juice
 - Replaced per-frame `shield_beacon` tether `BufferGeometry`/`LineBasicMaterial` allocations with pre-allocated `tetherLinePool` (8 slots in `poolGroup`), eliminating the last runtime line alloc/dispose path.
 - Upgraded Dossier `INTEL` and `TARGETS` tabs with unique inline SVG silhouettes for all 8 enemies and 5 bosses plus color-coded `LOW`/`MED`/`HIGH`/`APEX` threat badges.

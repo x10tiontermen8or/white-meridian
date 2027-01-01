@@ -335,10 +335,18 @@ export class MeshFactory {
     } else {
       // Thick stratified cutaway alpine ridge slice underneath yard (NO floating void box!)
       const midStrataMat = this.m(
-        new THREE.MeshStandardMaterial({ color: theme.index === 0 ? 0x3b4754 : theme.plinthColor, roughness: 0.92 })
+        new THREE.MeshStandardMaterial({
+          color: theme.index === 0 ? 0x556476 : theme.plinthColor,
+          roughness: 0.9,
+          flatShading: true,
+        })
       );
       const deepRockMat = this.m(
-        new THREE.MeshStandardMaterial({ color: theme.index === 0 ? 0x252e3a : 0x1e2530, roughness: 0.96 })
+        new THREE.MeshStandardMaterial({
+          color: theme.index === 0 ? 0x374354 : 0x262e3c,
+          roughness: 0.94,
+          flatShading: true,
+        })
       );
       const slabGeo = this.g(makeChamferedBoxGeometry(room.width + 2.8, 1.35, room.depth + 2.8, 0.14, 0.35));
       const slab = new THREE.Mesh(slabGeo, plinthMat);
@@ -359,11 +367,45 @@ export class MeshFactory {
       // Overhanging snow-cap lip & stepped terraced snowbanks framing Sector 1 exterior!
       if (theme.index === 0) {
         const snowLipMat = this.m(new THREE.MeshStandardMaterial({ color: 0xeaf2f9, roughness: 0.88 }));
+        const graniteBandMat = this.m(
+          new THREE.MeshStandardMaterial({ color: 0x768494, roughness: 0.86, flatShading: true })
+        );
+        const icicleMat = this.m(
+          new THREE.MeshBasicMaterial({ color: 0xdbeafe, transparent: true, opacity: 0.82 })
+        );
         const lipGeo = this.g(makeChamferedBoxGeometry(room.width + 3.25, 0.34, room.depth + 3.25, 0.1, 0.42));
         const lip = new THREE.Mesh(lipGeo, snowLipMat);
         lip.position.set(room.centerX, -0.32, room.centerZ);
         lip.receiveShadow = true;
         group.add(lip);
+
+        // Chiseled granite strata band + angular cliff facets along south/east ridge cutaway!
+        const band = new THREE.Mesh(
+          this.g(makeChamferedBoxGeometry(room.width + 2.3, 0.38, room.depth + 2.3, 0.08, 0.28)),
+          graniteBandMat
+        );
+        band.position.set(room.centerX, -2.02, room.centerZ);
+        group.add(band);
+
+        const facetGeo = this.g(new THREE.DodecahedronGeometry(0.95, 0));
+        facetGeo.scale(1.45, 0.68, 0.72);
+        for (const frac of [-0.36, -0.1, 0.22, 0.42]) {
+          const rf = new THREE.Mesh(facetGeo, graniteBandMat);
+          rf.position.set(room.centerX + room.width * frac, -2.95, room.centerZ + room.depth * 0.5 + 0.92);
+          rf.rotation.set(0.18, frac * 1.4, (frac > 0 ? 1 : -1) * 0.14);
+          group.add(rf);
+        }
+        const icGeo = this.g(new THREE.ConeGeometry(0.08, 0.44, 5));
+        icGeo.rotateX(Math.PI);
+        for (let ix = -4; ix <= 4; ix += 2) {
+          const ic = new THREE.Mesh(icGeo, icicleMat);
+          ic.position.set(
+            room.centerX + ix * (room.width * 0.095),
+            -0.68,
+            room.centerZ + room.depth * 0.5 + 1.56
+          );
+          group.add(ic);
+        }
 
         // Stepped snowy exterior terraces anchoring side walls into the ridge
         for (const side of [-1, 1]) {
@@ -444,6 +486,16 @@ export class MeshFactory {
         );
         gLight.position.set(room.centerX, 2.46, room.centerZ - room.depth * 0.5 - 0.38);
         group.add(gantry, gLight);
+        // Engineered recessed spillway drainage louvers & amber warning tabs along south dam apron!
+        const portMat = this.m(new THREE.MeshStandardMaterial({ color: 0x222c38, roughness: 0.9 }));
+        const tabMat = this.m(new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+        for (const px of [-0.3, 0, 0.3]) {
+          const port = new THREE.Mesh(this.g(new THREE.BoxGeometry(2.4, 0.72, 0.28)), portMat);
+          port.position.set(room.centerX + room.width * px, -1.65, room.centerZ + room.depth * 0.5 + 1.38);
+          const tab = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.42, 0.14, 0.12)), tabMat);
+          tab.position.set(room.centerX + room.width * px, -0.82, room.centerZ + room.depth * 0.5 + 1.54);
+          group.add(port, tab);
+        }
       } else if (theme.index === 4) {
         // Sector 5 Signal Vault parity: beveled obsidian apron, 4 floating anchor piers & molten fissure seams!
         const obsMat = this.m(new THREE.MeshStandardMaterial({ color: 0x2b2434, roughness: 0.48, metalness: 0.45 }));

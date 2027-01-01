@@ -134,6 +134,28 @@ export class DioramaPropsEnhancer {
         );
         this.group.add(tick);
       }
+      // Segmented safety-orange & white helipad windsock streaming in the ridge breeze
+      const wsMast = new THREE.Mesh(
+        this.tg(new THREE.CylinderGeometry(0.06, 0.09, 2.75, 6)),
+        this.tm(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.62, metalness: 0.45 }))
+      );
+      wsMast.position.set(bossRoom.centerX - 6.8, 1.375, bossRoom.centerZ - 7.3);
+      wsMast.castShadow = true;
+      const wsPivot = new THREE.Group();
+      wsPivot.position.set(bossRoom.centerX - 6.8, 2.66, bossRoom.centerZ - 7.3);
+      const wsOrange = this.tm(new THREE.MeshStandardMaterial({ color: 0xea6a34, roughness: 0.72 }));
+      const wsWhite = this.tm(new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.75 }));
+      for (let s = 0; s < 3; s++) {
+        const seg = new THREE.Mesh(
+          this.tg(new THREE.CylinderGeometry(0.2 - s * 0.04, 0.23 - s * 0.04, 0.42, 8)),
+          s % 2 === 0 ? wsOrange : wsWhite
+        );
+        seg.rotation.z = Math.PI * 0.5;
+        seg.position.set(0.26 + s * 0.39, -s * 0.04, 0);
+        wsPivot.add(seg);
+      }
+      this.group.add(wsMast, wsPivot);
+      this.flags.push({ mesh: wsPivot, phase: 0.7 });
 
       const r0 = rooms[0];
       // Subtle grounded concrete cable conduit posts & catenary sway wire inside courtyard edge (no bare orange sticks!)

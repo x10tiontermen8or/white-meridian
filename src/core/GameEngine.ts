@@ -2789,10 +2789,14 @@ export class GameEngine {
     const inCombat = this.enemies.some((e) => e.roomIndex === this.currentRoomIndex);
     if (this.boss?.active && !this.boss.defeated) {
       this.audio.setMusicIntensity(1.0);
+      const bRatio = this.boss.hp / Math.max(1, this.boss.maxHp);
+      this.audio.setMusicTempo(bRatio < 0.3 ? 1.18 : this.boss.phase >= 3 ? 1.14 : this.boss.phase === 2 ? 1.08 : 1.0);
     } else if (inCombat) {
       this.audio.setMusicIntensity(0.72);
+      this.audio.setMusicTempo(1.0);
     } else {
       this.audio.setMusicIntensity(0.32);
+      this.audio.setMusicTempo(1.0);
     }
     const pLow = this.players[0];
     const lowHpFactor =
