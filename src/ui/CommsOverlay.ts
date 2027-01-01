@@ -17,13 +17,17 @@ export class CommsOverlay {
   private revealIdx = 0;
   private revealAcc = 0;
   private lineEl: HTMLDivElement | null = null;
-  private onBeatStart?: (freqHz: number, corrupted: boolean) => void;
+  private history: CommsBeat[] = [];
+  private onBeatStart?: (freqHz: number, corrupted: boolean, speaker: CommsBeat['speaker']) => void;
 
-  constructor(parent: HTMLElement, onBeatStart?: (freqHz: number, corrupted: boolean) => void) {
+  constructor(
+    parent: HTMLElement,
+    onBeatStart?: (freqHz: number, corrupted: boolean, speaker: CommsBeat['speaker']) => void
+  ) {
     this.onBeatStart = onBeatStart;
     this.root = document.createElement('div');
     this.root.className = 'comms-overlay hidden';
-    this.root.title = 'Click to advance transmission';
+    this.root.title = 'Click or press [N] to advance transmission';
     this.root.addEventListener('click', () => this.skipCurrent());
     parent.appendChild(this.root);
   }
@@ -58,6 +62,14 @@ export class CommsOverlay {
     this.startNext();
   }
 
+  getHistory(): readonly CommsBeat[] {
+    return this.history;
+  }
+
+  clearHistory(): void {
+    this.history.length = 0;
+  }
+
   private startNext(): void {
     const next = this.queue.shift() ?? null;
     this.active = next;
@@ -65,6 +77,10 @@ export class CommsOverlay {
       this.lineEl = null;
       this.root.classList.add('hidden');
       return;
+    }
+    if (!this.history.some((h) => h.id === next.id)) {
+      this.history.push(next);
+      if (this.history.length > 48) this.history.shift();
     }
     const meta = SPEAKER_META[next.speaker];
     this.timer = next.durationSec ?? 4.1;
@@ -87,7 +103,7 @@ export class CommsOverlay {
     this.root.classList.remove('hidden', 'in');
     void this.root.offsetWidth;
     this.root.classList.add('in');
-    this.onBeatStart?.(meta.freqHz, next.mood === 'corrupted');
+    this.onBeatStart?.(meta.freqHz, next.mood === 'corrupted', next.speaker);
   }
 
   update(realDt: number, visible: boolean): void {

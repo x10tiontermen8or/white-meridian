@@ -43,11 +43,13 @@ import { CommsOverlay } from '../ui/CommsOverlay';
 import {
   applyNarrativeDelta,
   createInitialNarrativeState,
+  getBossIntroBeat,
   getBossMidBeat,
   getChoiceAfterSector,
   getDefeatLine,
   getEventCommsBeat,
   getPrologueBeats,
+  getSectorEntryBanter,
   resolveEnding,
   type CommsBeat,
   type NarrativeState,
@@ -170,13 +172,23 @@ interface ActiveParticle {
 
 interface ActiveShockwave {
   mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
   life: number;
   maxLife: number;
   maxRadius: number;
+  active: boolean;
 }
 
 interface ActiveDecal {
   mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+}
+
+interface PooledGhost {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  life: number;
+  active: boolean;
 }
 
 interface DoorRuntime {
@@ -261,8 +273,12 @@ export class GameEngine {
   private botPingTimer = 0;
   private practicalLights: THREE.PointLight[] = [];
   private ghostMesh: THREE.Mesh;
-  private dashGhosts: Array<{ mesh: THREE.Mesh; life: number }> = [];
+  private dashGhosts: PooledGhost[] = [];
+  private dashGhostCursor = 0;
   private dashGhostGeo = new THREE.CapsuleGeometry(0.28, 0.72, 4, 8);
+  private poolGroup = new THREE.Group();
+  private decalCursor = 0;
+  private projMatCache = new Map<number, THREE.MeshBasicMaterial>();
   private loreTerminals: LoreTerminalEntity[] = [];
   private loreMeshes = new Map<string, { group: THREE.Group; beacon: THREE.Mesh }>();
   private pickups: PickupEntity[] = [];
@@ -446,7 +462,7 @@ export class GameEngine {
     this.renderer.toneMappingExposure = 0.98;
 
     this.scene = new THREE.Scene();
-    this.scene.add(this.sectorGroup, this.decalGroup, this.entityGroup, this.projGroup, this.fxGroup);
+    this.scene.add(this.sectorGroup, this.decalGroup, this.entityGroup, this.projGroup, this.fxGroup, this.poolGroup);
 
     this.cameraRig = new CameraRig(window.innerWidth, window.innerHeight);
 
@@ -673,9 +689,32 @@ export class GameEngine {
     this.miniMap = new MiniMapOverlay(this.uiLayer);
     this.miniMap.setVisible(false);
     this.enemyHpOverlay = new EnemyHpOverlay(this.uiLayer);
-    this.commsOverlay = new CommsOverlay(this.uiLayer, (freqHz, corrupted) => {
-      this.audio.playRadioChirp(freqHz, corrupted);
+    this.commsOverlay = new CommsOverlay(this.uiLayer, (freqHz, corrupted, speaker) => {
+      this.audio.playRadioChirp(freqHz, corrupted, speaker);
     });
+
+    // Pre-allocate zero-alloc pools for shockwaves (18), floor decals (36), and dash ghosts (10)
+    for (let i = 0; i < 18; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+      const mesh = new THREE.Mesh(this.shockGeo, mat);
+      mesh.visible = false;
+      this.poolGroup.add(mesh);
+      this.shockwaves.push({ mesh, mat, life: 0, maxLife: 0.3, maxRadius: 2, active: false });
+    }
+    for (let i = 0; i < MAX_DECALS; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0x1e1b18, transparent: true, opacity: 0, depthWrite: false });
+      const mesh = new THREE.Mesh(this.decalGeo, mat);
+      mesh.visible = false;
+      this.poolGroup.add(mesh);
+      this.decals.push({ mesh, mat });
+    }
+    for (let i = 0; i < 10; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0, depthWrite: false });
+      const mesh = new THREE.Mesh(this.dashGhostGeo, mat);
+      mesh.visible = false;
+      this.poolGroup.add(mesh);
+      this.dashGhosts.push({ mesh, mat, life: 0, active: false });
+    }
 
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleMuteHotkey);
@@ -785,6 +824,8 @@ export class GameEngine {
       this.toggleMute();
     } else if (e.code === 'KeyH' && this.sm.state === 'PAUSED') {
       this.hud.togglePhotoMode();
+    } else if (e.code === 'KeyN' && this.sm.state === 'PLAYING') {
+      this.commsOverlay.skipCurrent();
     } else if (e.code === 'F3') {
       e.preventDefault();
       this.devMetricsVisible = !this.devMetricsVisible;
@@ -848,6 +889,12 @@ export class GameEngine {
     this.projShockGeo.dispose();
     this.decalGeo.dispose();
     this.shockGeo.dispose();
+    this.dashGhostGeo.dispose();
+    for (const sw of this.shockwaves) sw.mat.dispose();
+    for (const d of this.decals) d.mat.dispose();
+    for (const g of this.dashGhosts) g.mat.dispose();
+    for (const m of this.projMatCache.values()) m.dispose();
+    this.projMatCache.clear();
     this.renderer.dispose();
   }
 
@@ -892,6 +939,7 @@ export class GameEngine {
       endlessBestWave: this.persistence.state.endlessBestWave ?? 0,
       runHistory: this.persistence.state.runHistory ?? [],
       endingsSeen: this.persistence.state.endingsSeen ?? [],
+      transcripts: this.commsOverlay.getHistory(),
       bestBond: this.persistence.state.bestBond ?? 0,
       bestResolve: this.persistence.state.bestResolve ?? 0,
       maxDrift: this.persistence.state.maxDrift ?? 0,
@@ -1065,6 +1113,7 @@ export class GameEngine {
       this.narrative = createInitialNarrativeState();
       this.pendingChoiceReply = null;
       this.commsOverlay.clear();
+      this.commsOverlay.clearHistory();
       this.commsOverlay.enqueue(
         getPrologueBeats(
           this.persistence.state.leadSweeper ?? 'vera',
@@ -1127,13 +1176,19 @@ export class GameEngine {
     this.particles.length = 0;
     this.particleMesh.count = 0;
     for (const sw of this.shockwaves) {
-      (sw.mesh.material as THREE.Material).dispose();
+      sw.active = false;
+      sw.life = 0;
+      sw.mesh.visible = false;
     }
-    this.shockwaves.length = 0;
     for (const d of this.decals) {
-      (d.mesh.material as THREE.Material).dispose();
+      d.mesh.visible = false;
     }
-    this.decals.length = 0;
+    this.decalCursor = 0;
+    for (const g of this.dashGhosts) {
+      g.active = false;
+      g.life = 0;
+      g.mesh.visible = false;
+    }
     for (const fl of this.floatingLabels) {
       fl.el.remove();
     }
@@ -1145,6 +1200,10 @@ export class GameEngine {
     }
     this.projShockMeshes.clear();
     this.projMeshes.clear();
+    for (const [, ln] of this.projLines) {
+      ln.geometry.dispose();
+      (ln.material as THREE.Material).dispose();
+    }
     this.projLines.clear();
     for (const [, hm] of this.hazardMeshes) {
       hm.mesh.geometry.dispose();
@@ -2433,6 +2492,10 @@ export class GameEngine {
         this.audio.playBossHorn();
         this.audio.setMusicIntensity(0.95);
         this.cameraRig.triggerBossReveal(this.boss.x, this.boss.z);
+        if (!this.narrative.beatsSeen.includes(`intro_${this.boss.id}`)) {
+          this.narrative.beatsSeen.push(`intro_${this.boss.id}`);
+          this.commsOverlay.enqueue(getBossIntroBeat(this.boss.id, this.narrative));
+        }
         this.motionGraphics.triggerBossStinger(
           this.boss.name,
           this.boss.subtitle,
@@ -2988,6 +3051,11 @@ export class GameEngine {
             this.spawnFloatingLabel(e.x, 2.55, e.z, 'BACKSTAB!', '#34d399');
             this.cameraRig.addZoomPunch(0.52);
             this.impactFramePulse = Math.max(this.impactFramePulse, 0.55);
+            if (!this.narrative.beatsSeen.includes('evt_backstab')) {
+              this.narrative.beatsSeen.push('evt_backstab');
+              const b = getEventCommsBeat('first_backstab', this.persistence.state.leadSweeper ?? 'vera', this.narrative);
+              if (b) this.commsOverlay.enqueue(b);
+            }
           }
         }
         this.spawnParticles(e.x, 0.85, e.z, isFinisher ? 0xfbbf24 : vane.bladeColor, isFinisher ? 12 : 7, 'spark');
@@ -3417,6 +3485,11 @@ export class GameEngine {
       this.flareWash = Math.max(this.flareWash, ms >= 12 ? 0.52 : 0.34);
       const label = ms >= 12 ? 'APEX ×12!' : ms >= 8 ? 'FEVER ×8!' : 'STREAK ×5!';
       this.spawnFloatingLabel(killer.x, 2.85, killer.z, label, ms >= 8 ? '#fef08a' : '#38bdf8');
+      if (ms >= 8 && !this.narrative.beatsSeen.includes('evt_fever')) {
+        this.narrative.beatsSeen.push('evt_fever');
+        const b = getEventCommsBeat('combo_fever', this.persistence.state.leadSweeper ?? 'vera', this.narrative);
+        if (b) this.commsOverlay.enqueue(b);
+      }
     }
     if (this.combo > this.peakCombo) this.peakCombo = this.combo;
     this.comboTimer = 4.2;
@@ -3819,6 +3892,13 @@ export class GameEngine {
     this.sm.transition('PLAYING');
     this.touchControls.setVisible(true);
     this.hud.showRadioLog(this.theme.code, this.theme.name, this.theme.radioLog);
+    const banter = getSectorEntryBanter(
+      this.sectorIndex,
+      this.persistence.state.leadSweeper ?? 'vera',
+      this.persistence.state.coopMode === '1P_BOT',
+      this.narrative
+    );
+    if (banter.length > 0) this.commsOverlay.enqueue(banter);
     if (this.pendingChoiceReply) {
       this.commsOverlay.enqueue(this.pendingChoiceReply);
       this.pendingChoiceReply = null;
@@ -4084,6 +4164,10 @@ export class GameEngine {
       d.rightLeaf.position.x = d.def.w * 0.25 + d.openAnim * d.def.w * 0.48;
       d.beaconMat.uniforms.uTime.value = this.elapsedSeconds;
       d.beaconMat.uniforms.uOpacity.value = d.openAnim * 0.48;
+      if (!d.open) {
+        const pulse = 0.55 + 0.45 * Math.sin(this.elapsedSeconds * 4.5 + d.def.fromRoom);
+        d.stripMat.color.setRGB(0.55 + pulse * 0.42, 0.12 + pulse * 0.1, 0.12 + pulse * 0.1);
+      }
     }
 
     // Update diegetic floor wayfinding chevron
@@ -4180,7 +4264,11 @@ export class GameEngine {
         : opts.kind === 'wave'
           ? this.projWaveGeo
           : this.projSphereGeo;
-    const mat = new THREE.MeshBasicMaterial({ color });
+    let mat = this.projMatCache.get(color);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({ color });
+      this.projMatCache.set(color, mat);
+    }
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(opts.x, 0.78, opts.z);
     mesh.rotation.y = -Math.atan2(opts.vz, opts.vx);
@@ -4234,7 +4322,6 @@ export class GameEngine {
     const mesh = this.projMeshes.get(proj.id);
     if (mesh) {
       this.projGroup.remove(mesh);
-      (mesh.material as THREE.Material).dispose();
       this.projMeshes.delete(proj.id);
     }
     const line = this.projLines.get(proj.id);
@@ -4766,6 +4853,11 @@ export class GameEngine {
             if (blasted > 0) {
               this.spawnShockwave(v.x, v.z, 4.4, 0xfef08a, 0.38);
               this.spawnFloatingLabel(v.x, 2.65, v.z, 'OVERLOAD!', '#fef08a');
+              if (!this.narrative.beatsSeen.includes('evt_vent_ov')) {
+                this.narrative.beatsSeen.push('evt_vent_ov');
+                const b = getEventCommsBeat('first_vent_overload', this.persistence.state.leadSweeper ?? 'vera', this.narrative);
+                if (b) this.commsOverlay.enqueue(b);
+              }
             }
           }
         } else if (p.onVentId === v.id) {
@@ -5169,33 +5261,30 @@ export class GameEngine {
   }
 
   private spawnShockwave(x: number, z: number, maxRadius: number, color: number, duration: number): void {
-    const mat = new THREE.MeshBasicMaterial({
-      color,
-      transparent: true,
-      opacity: 0.9,
-      side: THREE.DoubleSide,
-    });
-    const mesh = new THREE.Mesh(this.shockGeo, mat);
-    mesh.position.set(x, 0.12, z);
-    mesh.scale.setScalar(0.2);
-    this.fxGroup.add(mesh);
-    this.shockwaves.push({ mesh, life: duration, maxLife: duration, maxRadius });
+    const slot = this.shockwaves.find((s) => !s.active) ?? this.shockwaves[0];
+    if (!slot) return;
+    slot.mat.color.setHex(color);
+    slot.mat.opacity = 0.9;
+    slot.mesh.position.set(x, 0.12, z);
+    slot.mesh.scale.setScalar(0.2);
+    slot.mesh.visible = true;
+    slot.life = duration;
+    slot.maxLife = duration;
+    slot.maxRadius = maxRadius;
+    slot.active = true;
   }
 
   private spawnDecal(x: number, z: number, radius: number, kind: 'scorch' | 'skid' | 'frost', angle: number): void {
-    if (this.decals.length >= MAX_DECALS) {
-      const old = this.decals.shift()!;
-      this.decalGroup.remove(old.mesh);
-      (old.mesh.material as THREE.Material).dispose();
-    }
+    if (this.decals.length === 0) return;
+    const slot = this.decals[this.decalCursor % this.decals.length];
+    this.decalCursor = (this.decalCursor + 1) % this.decals.length;
     const color = kind === 'frost' ? 0xbae6fd : kind === 'skid' ? 0x334155 : 0x1e1b18;
-    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: kind === 'skid' ? 0.25 : 0.38, depthWrite: false });
-    const mesh = new THREE.Mesh(this.decalGeo, mat);
-    mesh.position.set(x, 0.02, z);
-    mesh.scale.set(radius, radius * (kind === 'skid' ? 0.45 : 1), 1);
-    mesh.rotation.z = angle;
-    this.decalGroup.add(mesh);
-    this.decals.push({ mesh });
+    slot.mat.color.setHex(color);
+    slot.mat.opacity = kind === 'skid' ? 0.25 : 0.38;
+    slot.mesh.position.set(x, 0.02, z);
+    slot.mesh.scale.set(radius, radius * (kind === 'skid' ? 0.45 : 1), 1);
+    slot.mesh.rotation.z = angle;
+    slot.mesh.visible = true;
   }
 
   private spawnFloatingLabel(x: number, y: number, z: number, text: string, color: string): void {
@@ -5252,37 +5341,32 @@ export class GameEngine {
   }
 
   private spawnDashGhost(p: PlayerEntity): void {
-    const mat = new THREE.MeshBasicMaterial({
-      color: p.id === 0 ? 0x38bdf8 : 0xfb7185,
-      transparent: true,
-      opacity: 0.44,
-      depthWrite: false,
-    });
-    const mesh = new THREE.Mesh(this.dashGhostGeo, mat);
-    mesh.position.set(p.x, 0.74, p.z);
+    if (this.dashGhosts.length === 0) return;
+    const slot = this.dashGhosts[this.dashGhostCursor % this.dashGhosts.length];
+    this.dashGhostCursor = (this.dashGhostCursor + 1) % this.dashGhosts.length;
+    slot.mat.color.setHex(p.id === 0 ? 0x38bdf8 : 0xfb7185);
+    slot.mat.opacity = 0.44;
+    slot.mesh.position.set(p.x, 0.74, p.z);
     if (Math.hypot(p.dashDirX, p.dashDirZ) > 0.01) {
-      mesh.rotation.y = Math.atan2(p.dashDirX, p.dashDirZ);
-      mesh.scale.set(0.86, 0.96, 1.42);
+      slot.mesh.rotation.y = Math.atan2(p.dashDirX, p.dashDirZ);
+      slot.mesh.scale.set(0.86, 0.96, 1.42);
     }
-    this.fxGroup.add(mesh);
-    this.dashGhosts.push({ mesh, life: 0.24 });
-    if (this.dashGhosts.length > 10) {
-      const old = this.dashGhosts.shift()!;
-      this.fxGroup.remove(old.mesh);
-      (old.mesh.material as THREE.Material).dispose();
-    }
+    slot.mesh.visible = true;
+    slot.life = 0.24;
+    slot.active = true;
   }
 
   private updateDashGhosts(realDt: number): void {
-    for (let i = this.dashGhosts.length - 1; i >= 0; i--) {
+    for (let i = 0; i < this.dashGhosts.length; i++) {
       const g = this.dashGhosts[i];
+      if (!g.active) continue;
       g.life -= realDt;
       if (g.life <= 0) {
-        this.fxGroup.remove(g.mesh);
-        (g.mesh.material as THREE.Material).dispose();
-        this.dashGhosts.splice(i, 1);
+        g.active = false;
+        g.mesh.visible = false;
+        g.mat.opacity = 0;
       } else {
-        (g.mesh.material as THREE.MeshBasicMaterial).opacity = (g.life / 0.24) * 0.42;
+        g.mat.opacity = (g.life / 0.24) * 0.42;
       }
     }
   }
@@ -5573,18 +5657,19 @@ export class GameEngine {
       if (this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
     }
 
-    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+    for (let i = 0; i < this.shockwaves.length; i++) {
       const sw = this.shockwaves[i];
+      if (!sw.active) continue;
       sw.life -= dt;
       if (sw.life <= 0) {
-        this.fxGroup.remove(sw.mesh);
-        (sw.mesh.material as THREE.Material).dispose();
-        this.shockwaves.splice(i, 1);
+        sw.active = false;
+        sw.mesh.visible = false;
+        sw.mat.opacity = 0;
         continue;
       }
       const p = 1 - sw.life / sw.maxLife;
       sw.mesh.scale.setScalar(0.2 + p * sw.maxRadius);
-      (sw.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - p) * 0.9;
+      sw.mat.opacity = (1 - p) * 0.9;
     }
 
     const w = window.innerWidth;

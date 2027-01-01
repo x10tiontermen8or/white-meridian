@@ -14,7 +14,7 @@ import { SYNERGY_EVOLUTIONS, UPGRADE_POOL } from '../gameplay/Upgrades';
 import type { RunHistoryEntry } from '../gameplay/Persistence';
 import type { RunMode } from '../core/types';
 import { UI_ICONS } from './SvgIcons';
-import { ENDINGS, getBondMemoryLine } from '../gameplay/StoryEngine';
+import { ENDINGS, getBondMemoryLine, SPEAKER_META, type CommsBeat } from '../gameplay/StoryEngine';
 import { renderCharacterPortraitSvg } from './CharacterPortraits';
 
 export interface DossierCallbacks {
@@ -27,7 +27,7 @@ export interface DossierCallbacks {
   onClose: () => void;
 }
 
-type DossierTab = 'crew' | 'suits' | 'synergy' | 'logs' | 'bosses' | 'intel' | 'history' | 'medals';
+type DossierTab = 'crew' | 'suits' | 'synergy' | 'logs' | 'radio' | 'bosses' | 'intel' | 'history' | 'medals';
 
 export class DossierModal {
   private backdrop: HTMLDivElement;
@@ -71,6 +71,7 @@ export class DossierModal {
     endlessBestWave?: number;
     runHistory?: readonly RunHistoryEntry[];
     endingsSeen?: readonly string[];
+    transcripts?: readonly CommsBeat[];
     bestBond?: number;
     bestResolve?: number;
     maxDrift?: number;
@@ -97,6 +98,7 @@ export class DossierModal {
     endlessBestWave?: number;
     runHistory?: readonly RunHistoryEntry[];
     endingsSeen?: readonly string[];
+    transcripts?: readonly CommsBeat[];
     bestBond?: number;
     bestResolve?: number;
     maxDrift?: number;
@@ -108,6 +110,7 @@ export class DossierModal {
       { id: 'suits', label: 'SUITS' },
       { id: 'synergy', label: 'CODEX' },
       { id: 'logs', label: `LOGS ${data.collectedLogs.length}/10` },
+      { id: 'radio', label: `RADIO ${(data.transcripts ?? []).length}` },
       { id: 'bosses', label: 'TARGETS' },
       { id: 'intel', label: 'INTEL' },
       { id: 'history', label: 'HISTORY' },
@@ -175,7 +178,7 @@ export class DossierModal {
         <div class="dos-log" style="margin-top:10px">
           <div class="dos-head"><strong>CONTROLS MATRIX</strong><span>KBM · CO-OP · PAD</span></div>
           <div class="dos-meta" style="line-height:1.55">
-            P1: WASD Move · Mouse Aim · LMB/J Strike · RMB/K Deflect · Space Dash · Q/E Pulse · C Ping · Tab Map · M Mute<br/>
+            P1: WASD Move · Mouse Aim · LMB/J Strike · RMB/K Deflect · Space Dash · Q/E Pulse · C Ping · N Next Comms · F3 Metrics · M Mute<br/>
             P2: Arrows Move · Enter// Strike · ./RShift Deflect · RCtrl/M Dash · Gamepad: Sticks + RT/X + LT/B + A + Start<br/>
             Title: 1–5 Preview · C Crew · S Mode · L Loadout · D Dossier · M Mute · Enter Deploy · Pause: Esc/P · Photo: H · Augments: 1–3
           </div>
@@ -214,6 +217,25 @@ export class DossierModal {
           `;
         }).join('') +
         `</div>`;
+    } else if (this.tab === 'radio') {
+      const txs = data.transcripts ?? [];
+      bodyHtml =
+        txs.length === 0
+          ? `<div class="dos-card"><p class="dos-p">No radio transmissions logged yet this run. Deploy to intercept Ridge 04 comms.</p></div>`
+          : `<div class="dos-list">${txs
+              .slice()
+              .reverse()
+              .map((b) => {
+                const m = SPEAKER_META[b.speaker];
+                return `<div class="dos-card" style="border-left:3px solid ${m.accent};display:flex;gap:10px;align-items:flex-start;">
+                  <div style="width:38px;height:38px;flex-shrink:0">${renderCharacterPortraitSvg(b.speaker, b.mood)}</div>
+                  <div>
+                    <div class="dos-head"><strong>${m.name}</strong><span>${m.role}</span></div>
+                    <p class="dos-p">“${b.line}”</p>
+                  </div>
+                </div>`;
+              })
+              .join('')}</div>`;
     } else if (this.tab === 'synergy') {
       const nameOf = (id: string) => UPGRADE_POOL.find((u) => u.id === id)?.name ?? id.toUpperCase();
       bodyHtml = `<div class="dos-head" style="margin-bottom:8px;opacity:0.75"><strong>${UPGRADE_POOL.length} AUGMENTS · ${SYNERGY_EVOLUTIONS.length} EVOLUTIONS</strong><span>CODEX</span></div><div class="dos-list">` +

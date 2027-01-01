@@ -1043,20 +1043,71 @@ export class AudioEngine {
     osc.stop(now + 0.16);
   }
 
-  playRadioChirp(freqHz: number, corrupted = false): void {
+  playRadioChirp(
+    freqHz: number,
+    corrupted = false,
+    speaker?: 'vera' | 'kova' | 'kestrel' | 'volkov'
+  ): void {
     if (!this.ctx || !this.sfxGain || this.muted) return;
     const now = this.ctx.currentTime;
+    // Crisp 32ms radio squelch gate click so every incoming transmission feels tactile!
+    this.playNoise(0.032, speaker === 'volkov' ? 680 : 1850, 2.2, 0.025);
+
+    if (speaker === 'kestrel') {
+      // Unmistakable 3-blip crystalline drone telemetry arpeggio
+      [1.0, 1.32, 1.6].forEach((mult, idx) => {
+        const osc = this.ctx!.createOscillator();
+        const g = this.ctx!.createGain();
+        const t = now + idx * 0.034;
+        osc.type = corrupted ? 'sawtooth' : 'sine';
+        osc.frequency.setValueAtTime(freqHz * mult, t);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.03, t + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
+        osc.connect(g);
+        g.connect(this.sfxGain!);
+        osc.start(t);
+        osc.stop(t + 0.06);
+      });
+      return;
+    }
+
+    if (speaker === 'volkov' || corrupted) {
+      // Haunting detuned sub-bass radio rumble
+      const osc = this.ctx.createOscillator();
+      const sub = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      sub.type = 'sine';
+      osc.frequency.setValueAtTime(freqHz, now);
+      osc.frequency.exponentialRampToValueAtTime(freqHz * 0.7, now + 0.14);
+      sub.frequency.setValueAtTime(freqHz * 0.5, now);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.032, now + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+      osc.connect(g);
+      sub.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(now);
+      sub.start(now);
+      osc.stop(now + 0.19);
+      sub.stop(now + 0.19);
+      return;
+    }
+
+    // Distinct warm alto (Vera) vs grounded baritone (Kova) double-tone inflection
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
-    osc.type = corrupted ? 'sawtooth' : 'sine';
+    osc.type = speaker === 'kova' ? 'triangle' : 'sine';
+    const bend = speaker === 'kova' ? 0.88 : 1.18;
     osc.frequency.setValueAtTime(freqHz, now);
-    osc.frequency.exponentialRampToValueAtTime(freqHz * (corrupted ? 0.72 : 1.18), now + 0.065);
+    osc.frequency.exponentialRampToValueAtTime(freqHz * bend, now + 0.07);
     g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(corrupted ? 0.032 : 0.04, now + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+    g.gain.linearRampToValueAtTime(0.042, now + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.105);
     osc.connect(g);
     g.connect(this.sfxGain);
     osc.start(now);
-    osc.stop(now + 0.1);
+    osc.stop(now + 0.11);
   }
 }

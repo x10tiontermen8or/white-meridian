@@ -309,6 +309,195 @@ export function getChoiceAfterSector(sectorIndex: number): StoryChoiceDef | null
   return SECTOR_CHOICES.find((c) => c.afterSector === sectorIndex) ?? null;
 }
 
+/**
+ * Choice-reactive 2-beat crew banter triggered when descending into Sectors 2–5.
+ * Ensures earlier directive choices echo naturally across the entire run!
+ */
+export function getSectorEntryBanter(
+  sectorIndex: number,
+  lead: 'vera' | 'kova',
+  hasBot: boolean,
+  state: NarrativeState
+): CommsBeat[] {
+  const partner: SpeakerId = lead === 'vera' ? 'kova' : 'vera';
+  const side: SpeakerId = hasBot ? 'kestrel' : partner;
+  const made = (id: string) => state.choicesMade.includes(id);
+
+  if (sectorIndex === 1) {
+    if (made('c1_capacitor')) {
+      return [
+        {
+          id: 'ent_s2_cap_1',
+          speaker: side,
+          mood: 'strained',
+          line: hasBot
+            ? 'Suit telemetry reads A-flat harmonic hum. You kept Volkov’s capacitor.'
+            : 'I can hear that stolen current buzzing in your pack from here.',
+        },
+        {
+          id: 'ent_s2_cap_2',
+          speaker: lead,
+          mood: 'resolute',
+          line: 'If it opens the conservatory faster, let it hum.',
+        },
+      ];
+    }
+    return [
+      {
+        id: 'ent_s2_box_1',
+        speaker: lead,
+        mood: 'calm',
+        line: 'Still spinning that 2019 laugh tape, Kestrel?',
+      },
+      {
+        id: 'ent_s2_box_2',
+        speaker: side,
+        mood: 'calm',
+        line: hasBot
+          ? 'Loop buffered at 4% volume. Helps stabilize my lens drift.'
+          : 'Glad you saved something human out of that ice.',
+      },
+    ];
+  }
+
+  if (sectorIndex === 2) {
+    if (made('c2_archive')) {
+      return [
+        {
+          id: 'ent_s3_arc_1',
+          speaker: 'kestrel',
+          mood: 'corrupted',
+          line: 'The dam concrete echoes the conservatory whistle in exact pitch.',
+        },
+        {
+          id: 'ent_s3_arc_2',
+          speaker: lead,
+          mood: 'alert',
+          line: 'Stay on my shoulder, little box. Do not answer back.',
+        },
+      ];
+    }
+    return [
+      {
+        id: 'ent_s3_prg_1',
+        speaker: lead,
+        mood: 'calm',
+        line: 'Glasshouse behind us is finally quiet. Sunset hits hard over the spillway.',
+      },
+      {
+        id: 'ent_s3_prg_2',
+        speaker: side,
+        mood: 'alert',
+        line: 'Radar dish up top is tracking our boots. Watch the sniper ridge.',
+      },
+    ];
+  }
+
+  if (sectorIndex === 3) {
+    if (made('c3_listen')) {
+      return [
+        {
+          id: 'ent_s4_lis_1',
+          speaker: 'volkov',
+          mood: 'alert',
+          line: 'Look past the steam, sweeper. See how thin the seal between frost and root is?',
+        },
+        {
+          id: 'ent_s4_lis_2',
+          speaker: side,
+          mood: 'strained',
+          line: 'Get off that band! The bore-shaft plates are starting to drop!',
+        },
+      ];
+    }
+    return [
+      {
+        id: 'ent_s4_frg_1',
+        speaker: lead,
+        mood: 'resolute',
+        line: lead === 'kova' ? 'Chalk wall’s clean now. No more excuses—down we go.' : 'Tomasz sounded lighter on that last check-in. Almost at bedrock.',
+      },
+      {
+        id: 'ent_s4_frg_2',
+        speaker: side,
+        mood: 'calm',
+        line: hasBot ? 'Ambient heat spiking. Thermal vents will recharge twice as vivid here.' : 'Stick together—the edges drop straight into the void.',
+      },
+    ];
+  }
+
+  if (sectorIndex === 4) {
+    const highDrift = state.signalDrift >= 50;
+    return [
+      {
+        id: highDrift ? 'ent_s5_drift_1' : 'ent_s5_res_1',
+        speaker: highDrift ? 'volkov' : side,
+        mood: highDrift ? 'corrupted' : 'resolute',
+        line: highDrift
+          ? 'Welcome home, carrier. Three hundred meters of obsidian just for your voice.'
+          : hasBot
+            ? 'Core vault ahead. Whatever happens in the dark, thank you for syncing with me.'
+            : 'End of the line. You deflect—I keep the blindside clean.',
+      },
+      {
+        id: highDrift ? 'ent_s5_drift_2' : 'ent_s5_res_2',
+        speaker: lead,
+        mood: 'resolute',
+        line: highDrift
+          ? 'I’m not here to inherit your choir, Volkov.'
+          : 'Time to give the mountain its silence back.',
+      },
+    ];
+  }
+
+  return [];
+}
+
+/**
+ * Encounter opener fired when a player enters a Sector Boss Arena.
+ */
+export function getBossIntroBeat(bossId: BossId, state: NarrativeState): CommsBeat {
+  switch (bossId) {
+    case 'relay_walker':
+      return {
+        id: 'intro_relay',
+        speaker: 'kestrel',
+        mood: 'alert',
+        line: 'Perimeter strider online. Time the tungsten bevel to bounce its mortar sweeps.',
+      };
+    case 'mimic_host':
+      return {
+        id: 'intro_mimic',
+        speaker: 'vera',
+        mood: 'strained',
+        line: 'Spore host is regenerating—reflect a dart straight into its jaw to break the loop!',
+      };
+    case 'gatekeeper_twins':
+      return {
+        id: 'intro_twins',
+        speaker: 'kova',
+        mood: 'alert',
+        line: 'Aegis slab in front, sniper on the ledge. Deflect the rail beam into the bruiser’s back!',
+      };
+    case 'cryo_leviathan':
+      return {
+        id: 'intro_cryo',
+        speaker: 'kestrel',
+        mood: 'alert',
+        line: 'Floor clamps releasing around the pit. Keep dashing and stay off amber tiles!',
+      };
+    case 'director_volkov':
+      return {
+        id: 'intro_volkov',
+        speaker: 'volkov',
+        mood: state.signalDrift >= 50 ? 'corrupted' : 'resolute',
+        line: state.choicesMade.includes('c4_vessel')
+          ? 'You offered your suit at the lift. Let’s see if your hands still agree.'
+          : 'No more doors between us, sweeper. Step into the first note.',
+      };
+  }
+}
+
 export function getBossMidBeat(bossId: BossId, state: NarrativeState): CommsBeat {
   const highDrift = state.signalDrift >= 45;
   switch (bossId) {
@@ -343,6 +532,14 @@ export function getBossMidBeat(bossId: BossId, state: NarrativeState): CommsBeat
         line: 'The floor is breathing! Stay off the blinking plates and break its core.',
       };
     case 'director_volkov':
+      if (state.choicesMade.includes('c4_promise') && !highDrift) {
+        return {
+          id: 'boss_volkov_mid_p',
+          speaker: 'volkov',
+          mood: 'strained',
+          line: 'You promised the quiet up top. Go on—tell me how silent grief sounds!',
+        };
+      }
       return highDrift
         ? {
             id: 'boss_volkov_mid_d',
@@ -360,7 +557,14 @@ export function getBossMidBeat(bossId: BossId, state: NarrativeState): CommsBeat
 }
 
 export function getEventCommsBeat(
-  event: 'first_bleed' | 'first_overclock' | 'first_log' | 'volkov_blackout',
+  event:
+    | 'first_bleed'
+    | 'first_overclock'
+    | 'first_log'
+    | 'volkov_blackout'
+    | 'first_vent_overload'
+    | 'first_backstab'
+    | 'combo_fever',
   lead: 'vera' | 'kova',
   state: NarrativeState
 ): CommsBeat | null {
@@ -394,6 +598,27 @@ export function getEventCommsBeat(
         speaker: 'kestrel',
         mood: 'alert',
         line: 'Optics blind! Deflect into the dark—the spark flares Volkov wide open!',
+      };
+    case 'first_vent_overload':
+      return {
+        id: 'evt_vent_ov',
+        speaker: lead === 'vera' ? 'kestrel' : 'vera',
+        mood: 'resolute',
+        line: 'Thermal purge hit peak pressure—that steam blast cleared our whole flank!',
+      };
+    case 'first_backstab':
+      return {
+        id: 'evt_backstab',
+        speaker: lead,
+        mood: 'resolute',
+        line: lead === 'kova' ? 'Right behind the plate. Clean work.' : 'Dead angle. Never heard the boot drop.',
+      };
+    case 'combo_fever':
+      return {
+        id: 'evt_fever',
+        speaker: 'kestrel',
+        mood: 'resolute',
+        line: 'Heart-rate and vane tempo locked. Hold this rhythm—nothing can pin you!',
       };
   }
 }

@@ -21,13 +21,13 @@ A 2.5D tilt-shift tactical roguelite survival diorama built with **Vite + TypeSc
 
 - **Handcrafted Cutaway Dioramas:** Thick stratified rock slices, overhanging snow/limestone lips, stepped exterior snowbanks & conservatory planter terraces, 3-tier cantilevered Geothermal Bore-Shaft pit, weathered poured-concrete walls with buttresses & cool-slate wall-base/corner AO, multi-part timber cabins, tracked snowcats, varied cargo pallets with folded tarps, sunken octagonal thermal vents, clustered spruce groves, dynamic `DynamicSnowCanvas` trails, warm-sun vs. cool-shadow contrast, `ACESFilmicToneMapping`, smooth **7-tap Gaussian radial-falloff dash motion blur**, optical **impact frames** on Perfect Deflect / Boss Phase Break, velocity-aligned metallic **spark streaks**, and **razor-minimal bare typography HUD** (world-space Kinematic Static foot ring; `F3` toggles dev `FPS · DC` readout; zero CSS `backdrop-filter` readbacks).
 - **Performance Architecture:** Full-sector `StaticBatcher` merges static room geometry, exterior props, decals, and rigid sub-parts inside player, enemy, `KESTREL-4`, and boss rigs while pooling particles (`InstancedMesh`) and melee slash ribbons (`WeaponSlashFX`).
-- **Storyline & Character Development:** `StoryEngine` with procedural inline SVG character portraits (*Vera*, *Kova*, *KESTREL-4*, *Volkov*), live typewriter radio Comms cards, 4 branching sector directive choices, `RESOLVE`/`BOND`/`SIGNAL DRIFT` meters, and **3 endings** (*White Silence*, *Two Voices*, *The Second Broadcast*).
+- **Storyline & Character Development:** `StoryEngine` with procedural inline SVG character portraits (*Vera*, *Kova*, *KESTREL-4*, *Volkov*), **distinct synthesized voice chirps** per speaker, live typewriter radio Comms cards (**`[N]`** / click to advance + Dossier **`RADIO`** transcript replay tab), 4 branching sector directive choices whose echoes alter **S2–S5 entry banter & boss dialogues**, reactive combat event callouts (`vent overload`, `backstab`, `combo fever`), `RESOLVE`/`BOND`/`SIGNAL DRIFT` meters, and **3 endings** (*White Silence*, *Two Voices*, *The Second Broadcast*).
 - **Adaptive Web Audio:** Dynamic stem cross-fading with combo-reactive shimmer layer (`A`/`S`/`S+`), per-sector harmonic ambient drones & wind filter bands, **5-surface footsteps** (snow / tile / concrete / steel / obsidian), Pause low-pass ducking, stereo convolution reverb, Multi/Synchro Parry & chain-milestone chimes, boss defeat sub-bass drop, slow-mo watch-ticks, and fanfare/loss chords.
 
 ## Field Dossier, Upgrades & QoL
 
 - **16 Upgrades & 8 Synergies:** Stack augments (`LV 1→2` badges, `[1–3]` hotkeys, live `EVOLVES:` preview badges, and Pause `NEXT:` near-synergy hints) to evolve *Resonant Wake*, *Prism Volley*, *Absolute Zero*, *Sonic Lance*, *Iron Front*, *Nova Step*, *Juggernaut*, and *Chrono Blade*.
-- **8-Tab Field Dossier (`D` on Title, `Esc` to close):** `CREW` (Vera/Kova lead switch, Mastery Ranks `R01–R10`, `WIN% / PARRY/RUN / KILLS/RUN`, **Controls Matrix**, **Save Export/Import/Reset**), `SUITS` (4 unlockable skins), `CODEX` (**`16 AUGMENTS · 8 EVOLUTIONS`**), `LOGS` (10 Field Logs), `TARGETS` (5 Boss dossiers), `INTEL` (8-enemy bestiary), `HISTORY` (last 10 runs with Ascension & multiplier tags + **`REPLAY`** + **6-char Seed Launcher**), and `MEDALS` (3 Daily Contracts + **15 Medals**).
+- **9-Tab Field Dossier (`D` on Title, `Esc` to close):** `CREW` (Vera/Kova lead switch, Mastery Ranks `R01–R10`, `WIN% / PARRY/RUN / KILLS/RUN`, **Controls Matrix**, **Save Export/Import/Reset**), `SUITS` (4 unlockable skins), `CODEX` (**`16 AUGMENTS · 8 EVOLUTIONS`**), `LOGS` (10 Field Logs), `RADIO` (live run transcript replay), `TARGETS` (5 Boss dossiers), `INTEL` (8-enemy bestiary), `HISTORY` (last 10 runs with Ascension & multiplier tags + **`REPLAY`** + **6-char Seed Launcher**), and `MEDALS` (3 Daily Contracts + **15 Medals**).
 - **Accessibility & Sharing:** `GFX HIGH / BALANCED / FAST`, **`AIM RING / CROSS / DOT`** GLSL reticles, **`PB GHOST`** toggle, live `FPS` pill, **`PHOTO [H]`** HUD-free pause mode, Music/SFX sliders, `SHAKE 0/50/100%`, `REDUCED FX`, `HI-CONTRAST`, dark-glass Title previews on S04/S05, mobile-ready `390×844` layout, downloadable PNG certificates with 5-segment progress bars, **emoji share grid**, contextual `RunTips`, and `?seed=` URLs.
 
 ## Controls
@@ -41,6 +41,7 @@ A 2.5D tilt-shift tactical roguelite survival diorama built with **Vite + TypeSc
 | Dash | `Space` / `Shift` | `Shift` (P2: `RCtrl` / `M`) | `A` |
 | Meridian Pulse | `Q` / `E` | `Q` / `E` | — |
 | Tactical Ping | `C` / `V` | `C` / `V` | — |
+| Advance Radio Comms | `N` / Click | `N` / Click | — |
 | Dev Metrics (`FPS · DC`) | `F3` | `F3` | — |
 | Mute Audio (1P) | `M` | `M` | — |
 | Photo Mode (Paused) | `H` | `H` | — |
@@ -56,7 +57,7 @@ npm install
 npm run dev       # Start dev server (http://localhost:5173)
 npm run build     # Typecheck and build vendor-split production bundle (dist/, base: './')
 npm run preview   # Preview production dist/ build locally
-npm test          # Run unit tests (104 tests across 45 suites, incl. 500-layout, 5-boss & 8-enemy fuzz tests)
+npm test          # Run unit tests (108 tests across 46 suites, incl. 500-layout, 5-boss & 8-enemy fuzz tests)
 npm run test:bot  # Run deterministic 5-sector headless combat bot playtest & fairness JSON report
 ```
 

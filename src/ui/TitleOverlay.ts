@@ -312,7 +312,7 @@ export class TitleOverlay {
 
     const hint = document.createElement('div');
     hint.className = 'title-hint';
-    hint.textContent = 'WASD MOVE · LMB STRIKE · RMB DEFLECT · SPACE DASH · Q PULSE · TAB MAP · M MUTE';
+    hint.textContent = 'WASD MOVE · LMB STRIKE · RMB DEFLECT · SPACE DASH · Q PULSE · N COMMS · F3 FPS · M MUTE';
 
     this.renderLoadout();
     this.loadoutBackdrop.classList.toggle('hidden', !this.loadoutOpen);
