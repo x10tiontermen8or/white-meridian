@@ -810,14 +810,21 @@ export class MeshFactory {
       cab.castShadow = true;
       g.add(cab);
 
-      // Soft warm snowcat headlight beam glow pools across the snow ahead
-      const beamGeo = this.g(new THREE.CircleGeometry(1.55, 16, -0.5, 1.0));
+      // Soft feathered warm snowcat headlight beam glow melting cleanly into the snow ahead!
+      const beamGeo = this.g(new THREE.PlaneGeometry(3.4, 2.8));
       beamGeo.rotateX(-Math.PI / 2);
       const beamMat = this.m(
-        new THREE.MeshBasicMaterial({ color: 0xffe8a3, transparent: true, opacity: 0.28, depthWrite: false })
+        new THREE.MeshBasicMaterial({
+          map: this.lampGlowTex,
+          color: 0xffe49b,
+          transparent: true,
+          opacity: 0.48,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
       );
       const beam = new THREE.Mesh(beamGeo, beamMat);
-      beam.position.set(obs.w * 0.54, 0.04, 0);
+      beam.position.set(obs.w * 0.62 + 0.9, 0.042, 0);
       g.add(beam);
 
       // Tinted recessed glass + faint warm interior dash glow
@@ -937,11 +944,20 @@ export class MeshFactory {
         const mul = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.05, 0.46, 0.03)), frameMat);
         mul.position.set(wx, obs.h * 0.56 + 0.18, obs.d * 0.5 + 0.03);
         const spill = new THREE.Mesh(
-          this.g(new THREE.CircleGeometry(0.76, 12)),
-          this.m(new THREE.MeshBasicMaterial({ color: 0xffcf82, transparent: true, opacity: 0.24, depthWrite: false }))
+          this.g(new THREE.PlaneGeometry(2.35, 2.05)),
+          this.m(
+            new THREE.MeshBasicMaterial({
+              map: this.lampGlowTex,
+              color: 0xffcf78,
+              transparent: true,
+              opacity: 0.42,
+              depthWrite: false,
+              blending: THREE.AdditiveBlending,
+            })
+          )
         );
         spill.rotation.x = -Math.PI / 2;
-        spill.position.set(wx, 0.032, obs.d * 0.5 + 0.62);
+        spill.position.set(wx, 0.036, obs.d * 0.5 + 0.72);
         g.add(win, mul, spill);
       }
       const doorMesh = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.48, 0.86, 0.08)), frameMat);
@@ -2532,6 +2548,33 @@ export class MeshFactory {
       const core = new THREE.Mesh(this.g(new THREE.OctahedronGeometry(0.54, 0)), coreMat);
       core.position.set(0.68, 1.32, 0);
       body.add(coreFrame, core);
+      // Embedded conservatory glass shards & layered spore collar carapace!
+      const shardMat = this.m(
+        new THREE.MeshStandardMaterial({ color: 0xa7f3d0, roughness: 0.14, metalness: 0.2, transparent: true, opacity: 0.78 })
+      );
+      for (const [gx, gy, gz, rx, rz] of [[-0.45, 2.15, -0.35, -0.25, 0.35], [0.22, 2.28, 0.42, 0.28, -0.28], [-0.15, 2.38, 0.1, 0.1, 0.15]]) {
+        const sh = new THREE.Mesh(this.g(new THREE.ConeGeometry(0.24, 1.05, 4)), shardMat);
+        sh.position.set(gx, gy, gz);
+        sh.rotation.set(rx, 0.4, rz);
+        body.add(sh);
+      }
+      const collarPetalGeo = this.g(makeChamferedBoxGeometry(0.56, 0.22, 0.72, 0.04, 0.06));
+      for (let p = 0; p < 6; p++) {
+        const pa = (p / 6) * Math.PI * 2 + 0.26;
+        const pet = new THREE.Mesh(collarPetalGeo, darkMat);
+        pet.position.set(Math.cos(pa) * 1.12, 1.38, Math.sin(pa) * 1.12);
+        pet.rotation.y = -pa;
+        pet.rotation.z = -0.38;
+        body.add(pet);
+      }
+      // Root-tendril anchor pads grounding Mimic-Host physically onto the tile deck
+      const rootGeo = this.g(new THREE.CylinderGeometry(0.18, 0.34, 0.42, 6));
+      for (let r = 0; r < 4; r++) {
+        const ra = (r / 4) * Math.PI * 2 + 0.4;
+        const rootPad = new THREE.Mesh(rootGeo, darkMat);
+        rootPad.position.set(Math.cos(ra) * 0.88, 0.2, Math.sin(ra) * 0.88);
+        body.add(rootPad);
+      }
       bioSpines = [];
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
@@ -2576,18 +2619,52 @@ export class MeshFactory {
       const rimBot = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.36, 0.14, 2.0)), coreMat);
       rimBot.position.set(1.14, 0.34, 0);
       body.add(rimBot);
-      // Exposed glowing rear reactor (weak point for sniper deflect!)
+      // Angled heavy armored shoulder pauldrons, recessed brow visor & hydraulic legs (brutalist riot-mech!)
+      const pauldronGeo = this.g(makeChamferedBoxGeometry(1.18, 0.56, 0.54, 0.06, 0.09));
+      for (const sz of [-1, 1]) {
+        const pl = new THREE.Mesh(pauldronGeo, darkMat);
+        pl.position.set(0, 1.72, sz * 1.12);
+        pl.rotation.x = sz * 0.22;
+        pl.castShadow = true;
+        body.add(pl);
+        const leg = new THREE.Mesh(this.g(makeChamferedBoxGeometry(0.68, 0.52, 0.56, 0.05, 0.07)), darkMat);
+        leg.position.set(-0.08, 0.26, sz * 0.62);
+        body.add(leg);
+      }
+      const visorBar = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.18, 0.16, 1.05)), coreMat);
+      visorBar.position.set(0.92, 1.78, 0);
+      const braceV = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.38, 2.02, 0.18)), darkMat);
+      braceV.position.set(1.14, 1.12, 0);
+      body.add(visorBar, braceV);
+      // Exposed glowing rear twin turbine reactors (clear sniper-deflect weak spot!)
       const coreGeo = this.g(new THREE.BoxGeometry(0.38, 1.15, 1.0));
       const core = new THREE.Mesh(coreGeo, coreMat);
       core.position.set(-1.02, 1.25, 0);
-      body.add(core);
+      const turbGeo = this.g(new THREE.CylinderGeometry(0.24, 0.28, 0.44, 10));
+      turbGeo.rotateZ(Math.PI / 2);
+      const tL = new THREE.Mesh(turbGeo, darkMat);
+      tL.position.set(-1.0, 1.48, -0.48);
+      const tR = new THREE.Mesh(turbGeo, darkMat);
+      tR.position.set(-1.0, 1.48, 0.48);
+      const rearGlowMat = this.m(new THREE.MeshBasicMaterial({ color: 0x34d399 }));
+      const gL = new THREE.Mesh(this.g(new THREE.CircleGeometry(0.16, 10)), rearGlowMat);
+      gL.rotation.y = -Math.PI / 2;
+      gL.position.set(-1.23, 1.48, -0.48);
+      const gR = new THREE.Mesh(this.g(new THREE.CircleGeometry(0.16, 10)), rearGlowMat);
+      gR.rotation.y = -Math.PI / 2;
+      gR.position.set(-1.23, 1.48, 0.48);
+      body.add(core, tL, tR, gL, gR);
 
-      // Partner Elevated Rail-Sniper
+      // Partner Elevated Rail-Sniper (cloak shoulders + glowing rail optic!)
       partnerGroup = new THREE.Group();
       partnerMat = this.m(new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.48, metalness: 0.35 }));
       const pBody = new THREE.Mesh(this.g(makeChamferedBoxGeometry(0.82, 1.4, 0.82, 0.08, 0.1)), partnerMat);
       pBody.castShadow = true;
-      partnerGroup.add(pBody);
+      const pHood = new THREE.Mesh(this.g(makeChamferedBoxGeometry(0.56, 0.42, 0.56, 0.06, 0.08)), darkMat);
+      pHood.position.set(0, 1.46, 0);
+      const pOptic = new THREE.Mesh(this.g(new THREE.SphereGeometry(0.11, 8, 8)), coreMat);
+      pOptic.position.set(0.32, 1.48, 0);
+      partnerGroup.add(pBody, pHood, pOptic);
       const pGun = new THREE.Mesh(this.g(new THREE.BoxGeometry(1.75, 0.16, 0.16)), darkMat);
       pGun.position.set(0.75, 0.9, 0.25);
       partnerGroup.add(pGun);
@@ -2605,8 +2682,12 @@ export class MeshFactory {
       ring.position.y = 0.72;
       ring.castShadow = true;
       body.add(ring);
-      // 6 radial armored cryogenic cooling vanes + glowing core slots!
+      // 6 radial armored cryogenic cooling vanes + glowing cyan slit ports + bore-drill teeth!
       const vaneGeo = this.g(makeChamferedBoxGeometry(0.92, 1.25, 0.24, 0.04, 0.06));
+      const slitMat = this.m(new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+      const slitGeo = this.g(new THREE.BoxGeometry(0.18, 0.62, 0.14));
+      const toothGeo = this.g(new THREE.ConeGeometry(0.28, 0.65, 4));
+      toothGeo.rotateZ(-Math.PI / 2);
       for (let v = 0; v < 6; v++) {
         const a = (v / 6) * Math.PI * 2;
         const vane = new THREE.Mesh(vaneGeo, darkMat);
@@ -2614,6 +2695,17 @@ export class MeshFactory {
         vane.rotation.y = -a;
         vane.castShadow = true;
         body.add(vane);
+        const sa = a + Math.PI / 6;
+        const slit = new THREE.Mesh(slitGeo, slitMat);
+        slit.position.set(Math.cos(sa) * 1.92, 0.72, Math.sin(sa) * 1.92);
+        slit.rotation.y = -sa;
+        body.add(slit);
+        if (v % 2 === 0) {
+          const tooth = new THREE.Mesh(toothGeo, darkMat);
+          tooth.position.set(Math.cos(a) * 2.25, 0.12, Math.sin(a) * 2.25);
+          tooth.rotation.y = -a;
+          body.add(tooth);
+        }
       }
       const crownGeo = this.g(new THREE.TorusGeometry(1.72, 0.24, 10, 28));
       crownGeo.rotateX(Math.PI / 2);
