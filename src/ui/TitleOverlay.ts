@@ -8,6 +8,7 @@ import {
   togglePactMutator,
 } from '../gameplay/CustomRun';
 import { getDailyBounties } from '../gameplay/Bounties';
+import { getSectorInterceptWhisper } from '../gameplay/StoryEngine';
 import {
   BOT_BEHAVIORS,
   STARTING_PERKS,
@@ -229,6 +230,7 @@ export class TitleOverlay {
     hero.innerHTML = `
       <div class="title-eyebrow">DECOMMISSIONED LISTENING STATION</div>
       <h1 class="title-wordmark">WHITE<br/><span>MERIDIAN</span></h1>
+      <div class="title-intercept">${getSectorInterceptWhisper(this.previewSector)}</div>
     `;
 
     const dock = document.createElement('div');

@@ -1194,3 +1194,15 @@ export function getDeflectStreakBeat(
   }
   return { id: 'streak_8', speaker: 'volkov', mood: 'corrupted', line: 'Eight?! Impossible… no tuning slab survives that pitch!', durationSec: 3.6 };
 }
+
+export const SECTOR_INTERCEPT_WHISPERS: readonly string[] = [
+  '104.7 MHz // “SNOWCAT IGNITION ACTIVE — NO PILOT LOGGED”',
+  '118.2 MHz // “SPORES HUMMING IN B DORIAN — SKYLIGHTS INTACT”',
+  '132.4 MHz // “SPILLWAY SEALED 2019 — DO NOT ANSWER THE DISH”',
+  '087.1 MHz // “BELOW 280M — STEEL PLATES DRIFTING ON STEAM”',
+  '000.0 MHz // “COME DOWN. HEAR WHO STAYED.”',
+];
+
+export function getSectorInterceptWhisper(sectorIndex: number): string {
+  return SECTOR_INTERCEPT_WHISPERS[Math.max(0, Math.min(4, sectorIndex))];
+}

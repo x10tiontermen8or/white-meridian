@@ -2701,6 +2701,8 @@ export class GameEngine {
         this.flareLight.intensity = 6.8;
         this.spawnShockwave(this.boss.x, this.boss.z, 13, this.boss.phase >= 3 ? 0xf43f5e : 0xf59e0b, 0.7);
         this.spawnShockwave(this.boss.x, this.boss.z, 7.5, 0xfef08a, 0.36);
+        this.triggerFloorSonar(this.boss.x, this.boss.z, this.boss.phase >= 3 ? 0xf43f5e : 0xf59e0b);
+        this.cameraRig.addZoomPunch(0.55);
         this.motionGraphics.triggerSectorStinger(
           this.sectorIndex,
           this.boss.name,
@@ -3659,6 +3661,8 @@ export class GameEngine {
     killer.resonanceCharge = Math.min(100, killer.resonanceCharge + Math.round(12 * this.mods.pulseChargeMult));
     this.destructibles.spawnRubble(e.x, 0.75, e.z, 0x64748b, 7);
     this.spawnParticles(e.x, 0.72, e.z, 0xfbbf24, 16, 'spark');
+    this.spawnParticles(e.x, 0.85, e.z, 0x334155, e.elite ? 8 : 4, 'smoke');
+    if (e.elite) this.cameraRig.addZoomPunch(0.28);
     this.spawnDecal(e.x, e.z, 0.75, 'scorch', Math.random() * Math.PI * 2);
     this.snowTrails.stampScorch(e.x, e.z, 9);
     this.spawnShockwave(e.x, e.z, 1.8, 0xf97316, 0.25);

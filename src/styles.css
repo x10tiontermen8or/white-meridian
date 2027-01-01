@@ -199,6 +199,21 @@ body {
   text-shadow: 0 12px 30px rgba(234, 106, 52, 0.22), 0 4px 18px rgba(255, 255, 255, 0.82);
 }
 
+.title-intercept {
+  margin-top: 8px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: rgba(22, 36, 54, 0.78);
+  text-shadow: 0 1px 6px rgba(255, 255, 255, 0.88);
+}
+
+.title-overlay.dark-preview .title-intercept {
+  color: rgba(251, 191, 36, 0.92);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
+}
+
 .title-dock {
   display: flex;
   flex-wrap: wrap;
