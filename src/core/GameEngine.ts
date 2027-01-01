@@ -315,6 +315,8 @@ export class GameEngine {
   private fpsUiTimer = 0;
   private devMetricsVisible = false;
   private tetherLinePool: Array<{ line: THREE.Line; mat: THREE.LineBasicMaterial; active: boolean }> = [];
+  private surfacePoolSlots: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; active: boolean }> = [];
+  private surfacePoolTex: THREE.CanvasTexture | null = null;
   private elitesSlain = 0;
   private empOverrides = 0;
   private peakCombo = 1;
@@ -400,7 +402,7 @@ export class GameEngine {
   private hazards: HazardRingEntity[] = [];
   private hazardMeshes = new Map<string, { mesh: THREE.Mesh; mat: THREE.ShaderMaterial }>();
   private mortarShells = new Map<string, THREE.Mesh>();
-  private surfacePools: Array<{ x: number; z: number; radius: number; kind: 'burn' | 'frost'; life: number; mesh: THREE.Mesh }> = [];
+  private surfacePools: Array<{ x: number; z: number; radius: number; kind: 'burn' | 'frost'; life: number; slot: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; active: boolean } }> = [];
   private crateRecoils: Array<{ obs: ObstacleBox; mesh: THREE.Object3D; timer: number }> = [];
   private vents: ThermalVentEntity[] = [];
   private ventMeshes = new Map<string, { glow: THREE.Mesh; mat: THREE.ShaderMaterial; fill: THREE.Mesh }>();
@@ -758,6 +760,31 @@ export class GameEngine {
       this.poolGroup.add(line);
       this.tetherLinePool.push({ line, mat, active: false });
     }
+    const spCanvas = document.createElement('canvas');
+    spCanvas.width = 128;
+    spCanvas.height = 128;
+    const spCtx = spCanvas.getContext('2d')!;
+    const spGrad = spCtx.createRadialGradient(64, 64, 6, 64, 64, 62);
+    spGrad.addColorStop(0.0, 'rgba(255,255,255,0.95)');
+    spGrad.addColorStop(0.48, 'rgba(255,255,255,0.68)');
+    spGrad.addColorStop(0.78, 'rgba(255,255,255,0.22)');
+    spGrad.addColorStop(1.0, 'rgba(255,255,255,0)');
+    spCtx.fillStyle = spGrad;
+    spCtx.fillRect(0, 0, 128, 128);
+    this.surfacePoolTex = new THREE.CanvasTexture(spCanvas);
+    for (let i = 0; i < 12; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: this.surfacePoolTex,
+        color: 0xf97316,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.poolCircleGeo, mat);
+      mesh.visible = false;
+      this.poolGroup.add(mesh);
+      this.surfacePoolSlots.push({ mesh, mat, active: false });
+    }
 
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleMuteHotkey);
@@ -925,6 +952,10 @@ export class GameEngine {
       tl.mat.dispose();
     }
     this.tetherLinePool.length = 0;
+    for (const sl of this.surfacePoolSlots) sl.mat.dispose();
+    this.surfacePoolSlots.length = 0;
+    this.surfacePoolTex?.dispose();
+    this.surfacePoolTex = null;
     for (const sw of this.shockwaves) sw.mat.dispose();
     this.shockwaves.length = 0;
     for (const dc of this.decals) dc.mat.dispose();
@@ -955,17 +986,6 @@ export class GameEngine {
     this.projShockGeo.dispose();
     this.decalGeo.dispose();
     this.shockGeo.dispose();
-    this.dashGhostGeo.dispose();
-    this.poolCircleGeo.dispose();
-    this.bossCloneGeo.dispose();
-    this.bossCloneMatTele.dispose();
-    this.bossCloneMatLive.dispose();
-    this.hazardGeo.dispose();
-    for (const sw of this.shockwaves) sw.mat.dispose();
-    for (const d of this.decals) d.mat.dispose();
-    for (const g of this.dashGhosts) g.mat.dispose();
-    for (const m of this.projMatCache.values()) m.dispose();
-    this.projMatCache.clear();
     this.renderer.dispose();
   }
 
@@ -1306,8 +1326,8 @@ export class GameEngine {
     }
     this.mortarShells.clear();
     for (const sp of this.surfacePools) {
-      this.fxGroup.remove(sp.mesh);
-      (sp.mesh.material as THREE.Material).dispose();
+      sp.slot.active = false;
+      sp.slot.mesh.visible = false;
     }
     this.surfacePools.length = 0;
     this.killCamTimer = 0;
@@ -4884,19 +4904,18 @@ export class GameEngine {
     this.spawnParticles(b.x, 0.7, b.z, color, 24, 'shard');
     this.spawnDecal(b.x, b.z, 1.85, b.kind === 'cryo' ? 'frost' : 'scorch', 0);
     if (b.kind !== 'cryo') this.snowTrails.stampScorch(b.x, b.z, 18);
-    // Persistent interactive cryo-frost or fuel-burn pool rewarding positional combat!
+    // Persistent feathered interactive cryo-frost or fuel-burn pool (zero-alloc pooled!)
     const poolKind = b.kind === 'cryo' ? 'frost' : 'burn';
-    const poolMat = new THREE.MeshBasicMaterial({
-      color: poolKind === 'frost' ? 0x38bdf8 : 0xf97316,
-      transparent: true,
-      opacity: 0.28,
-      depthWrite: false,
-    });
-    const poolMesh = new THREE.Mesh(this.poolCircleGeo, poolMat);
-    poolMesh.scale.setScalar(radius * 0.72);
-    poolMesh.position.set(b.x, 0.055, b.z);
-    this.fxGroup.add(poolMesh);
-    this.surfacePools.push({ x: b.x, z: b.z, radius: radius * 0.72, kind: poolKind, life: 4.5, mesh: poolMesh });
+    const slot = this.surfacePoolSlots.find((s) => !s.active);
+    if (slot) {
+      slot.active = true;
+      slot.mat.color.setHex(poolKind === 'frost' ? 0x38bdf8 : 0xf97316);
+      slot.mat.opacity = 0.42;
+      slot.mesh.scale.setScalar(radius * 0.88);
+      slot.mesh.position.set(b.x, 0.055, b.z);
+      slot.mesh.visible = true;
+      this.surfacePools.push({ x: b.x, z: b.z, radius: radius * 0.72, kind: poolKind, life: 4.5, slot });
+    }
 
     for (const e of [...this.enemies]) {
       if (e.roomIndex !== b.roomIndex || e.hp <= 0) continue;
@@ -4967,12 +4986,12 @@ export class GameEngine {
       const sp = this.surfacePools[i];
       sp.life -= dt;
       if (sp.life <= 0) {
-        this.fxGroup.remove(sp.mesh);
-        (sp.mesh.material as THREE.Material).dispose();
+        sp.slot.active = false;
+        sp.slot.mesh.visible = false;
         this.surfacePools.splice(i, 1);
         continue;
       }
-      (sp.mesh.material as THREE.MeshBasicMaterial).opacity = Math.min(0.28, sp.life * 0.12);
+      sp.slot.mat.opacity = Math.min(0.42, sp.life * 0.16);
       for (const e of [...this.enemies]) {
         if (e.roomIndex !== this.currentRoomIndex || e.hp <= 0 || e.elevated) continue;
         if (Math.hypot(e.x - sp.x, e.z - sp.z) <= sp.radius + e.radius) {

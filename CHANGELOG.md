@@ -2,6 +2,10 @@
 
 All notable releases for **WHITE MERIDIAN** — zero external assets, zero CDNs, pure Vite + TypeScript + Three.js + Web Audio synthesis.
 
+## v2.12.0 — Feathered Surface Pool Cache & Clean Teardown
+- Replaced hard-edged per-explosion barrel spill circles with a pre-allocated 12-slot `surfacePoolSlots` pool textured with a silky radial-falloff gradient (`surfacePoolTex`), eliminating runtime material allocations during chain blasts.
+- Removed duplicate disposal calls inside `GameEngine.dispose()` (`dashGhostGeo`, `poolCircleGeo`, `bossCloneGeo`, `bossCloneMatTele/Live`, `hazardGeo`, pooled arrays, and `projMatCache`).
+
 ## v2.11.0 — Zero-Alloc Trail Pool & HUD Contrast Polish
 - Rebuilt `ProjectileTrailSystem` as a pre-allocated 48-slot object pool with clean `dispose()`, eliminating per-shot `BufferGeometry` and `MeshBasicMaterial` allocations during firefights (`v211_trail_pool.test.ts`: `130/130` tests, `56` suites).
 - Raised `.hud-best .lbl` contrast opacity (`0.65 → 0.86`) and deepened dark-theme text shadows for crisp readability over Sector 3's misty dusk backdrop.
