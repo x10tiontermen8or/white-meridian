@@ -1089,3 +1089,54 @@ export function getRoomClearBeat(
     durationSec: 3.6,
   };
 }
+
+export function getSessionIntroBeat(
+  mode: 'BOSS_RUSH' | 'ENDLESS' | 'TRAINING',
+  lead: 'vera' | 'kova',
+  hasBot: boolean
+): CommsBeat {
+  const side: SpeakerId = hasBot ? 'kestrel' : lead === 'vera' ? 'kova' : 'vera';
+  if (mode === 'BOSS_RUSH') {
+    return {
+      id: 'intro_boss_rush',
+      speaker: 'volkov',
+      mood: 'alert',
+      line: 'No hallways. No shelter. Let’s see how long that tuning slab rings against all five of us.',
+      durationSec: 4.3,
+    };
+  }
+  if (mode === 'ENDLESS') {
+    return {
+      id: 'intro_endless',
+      speaker: side,
+      mood: 'strained',
+      line: hasBot
+        ? 'Bore-shaft hatch jammed open. Hostile waves ascending—salvage every second clear.'
+        : 'Elevator’s dead. Hold the shaft ring as long as your seal stays intact.',
+      durationSec: 4.2,
+    };
+  }
+  return {
+    id: 'intro_training',
+    speaker: lead,
+    mood: 'calm',
+    line: 'Calibrating the fourteen-degree bevel. Catch the pulse, throw it back twice as fast.',
+    durationSec: 4.0,
+  };
+}
+
+export function countTranscriptsBySpeaker(
+  transcripts: readonly CommsBeat[]
+): Record<'all' | SpeakerId, number> {
+  const counts: Record<'all' | SpeakerId, number> = {
+    all: transcripts.length,
+    vera: 0,
+    kova: 0,
+    kestrel: 0,
+    volkov: 0,
+  };
+  for (const b of transcripts) {
+    if (b.speaker in counts) counts[b.speaker]++;
+  }
+  return counts;
+}

@@ -15,6 +15,7 @@ import type { RunHistoryEntry } from '../gameplay/Persistence';
 import type { RunMode } from '../core/types';
 import { UI_ICONS } from './SvgIcons';
 import {
+  countTranscriptsBySpeaker,
   ENDINGS,
   getBondMemoryLine,
   getChoiceLoreNote,
@@ -245,12 +246,13 @@ export class DossierModal {
       const txs = data.transcripts ?? [];
       const filtered =
         this.radioFilter === 'all' ? txs : txs.filter((b) => b.speaker === this.radioFilter);
+      const spCounts = countTranscriptsBySpeaker(txs);
       const filterOpts: Array<{ id: 'all' | 'vera' | 'kova' | 'kestrel' | 'volkov'; label: string }> = [
-        { id: 'all', label: `ALL ${txs.length}` },
-        { id: 'vera', label: 'VERA' },
-        { id: 'kova', label: 'KOVA' },
-        { id: 'kestrel', label: 'KESTREL' },
-        { id: 'volkov', label: 'VOLKOV' },
+        { id: 'all', label: `ALL ${spCounts.all}` },
+        { id: 'vera', label: `VERA ${spCounts.vera}` },
+        { id: 'kova', label: `KOVA ${spCounts.kova}` },
+        { id: 'kestrel', label: `KESTREL ${spCounts.kestrel}` },
+        { id: 'volkov', label: `VOLKOV ${spCounts.volkov}` },
       ];
       const filterBar = `<div class="pill-group" style="margin-bottom:10px;gap:6px;flex-wrap:wrap">${filterOpts
         .map(

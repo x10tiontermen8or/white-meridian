@@ -54,6 +54,7 @@ import {
   getPrologueBeats,
   getRoomClearBeat,
   getSectorEntryBanter,
+  getSessionIntroBeat,
   getStoryArcSummary,
   getTacticalPingBeat,
   resolveEnding,
@@ -1109,6 +1110,11 @@ export class GameEngine {
     this.lastParryTimeByPlayer = [-10, -10];
     this.lastBossPhase = 1;
     this.lastBarkTime = -10;
+    this.lastPingCommsAt = -20;
+    this.narrative = createInitialNarrativeState();
+    this.pendingChoiceReply = null;
+    this.commsOverlay.clear();
+    this.commsOverlay.clearHistory();
     this.animStates = [createSweeperAnimState(), createSweeperAnimState()];
     this.audio.setBossPhaseTempo(1);
     this.ghostSamples = [];
@@ -1137,6 +1143,9 @@ export class GameEngine {
       this.currentRoomIndex = this.layout.bossArenaIndex;
       this.placeSquadInArena(br, 6.2);
       this.cameraRig.snap(br.centerX, br.centerZ - 0.5, 12.8);
+      this.commsOverlay.enqueue(
+        getSessionIntroBeat('BOSS_RUSH', this.persistence.state.leadSweeper ?? 'vera', this.persistence.state.coopMode === '1P_BOT')
+      );
     } else if (sessionMode === 'ENDLESS') {
       const br = this.layout.rooms[this.layout.bossArenaIndex];
       this.currentRoomIndex = this.layout.bossArenaIndex;
@@ -1158,17 +1167,18 @@ export class GameEngine {
       if (this.bossRig) this.bossRig.root.visible = false;
       this.spawnEndlessWave(1);
       this.cameraRig.snap(br.centerX, br.centerZ, 14.2);
+      this.commsOverlay.enqueue(
+        getSessionIntroBeat('ENDLESS', this.persistence.state.leadSweeper ?? 'vera', this.persistence.state.coopMode === '1P_BOT')
+      );
       this.hud.showRadioLog('ENDLESS', 'BORE-SHAFT ARENA', 'Survive escalating waves. Upgrades every 2 waves; Boss every 5.');
     } else if (sessionMode === 'TRAINING') {
       for (const v of this.vents) v.maxCooldown = 3.0;
+      this.commsOverlay.enqueue(
+        getSessionIntroBeat('TRAINING', this.persistence.state.leadSweeper ?? 'vera', this.persistence.state.coopMode === '1P_BOT')
+      );
       this.hud.showRadioLog('RANGE 00', 'DEFLECT CHAMBER', 'Practice Perfect Deflects [RMB/K], Strikes [LMB/J], and Meridian Pulse [Q/E].');
     } else {
       this.cameraRig.triggerSectorIntro();
-      this.lastPingCommsAt = -20;
-    this.narrative = createInitialNarrativeState();
-      this.pendingChoiceReply = null;
-      this.commsOverlay.clear();
-      this.commsOverlay.clearHistory();
       this.commsOverlay.enqueue(
         getPrologueBeats(
           this.persistence.state.leadSweeper ?? 'vera',
