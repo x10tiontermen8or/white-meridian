@@ -245,7 +245,12 @@ export class DossierModal {
         }).join('') +
         `</div>`;
     } else if (this.tab === 'logs') {
-      bodyHtml = `<div class="dos-list">` +
+      const logPct = Math.round((data.collectedLogs.length / Math.max(1, FIELD_LOGS.length)) * 100);
+      const logBar = `<div class="dos-log" style="margin-bottom:8px;padding:8px 10px">
+        <div class="dos-head" style="margin-bottom:4px"><strong>FIELD LOG ARCHIVE</strong><span>${data.collectedLogs.length} / ${FIELD_LOGS.length} DECRYPTED (${logPct}%)</span></div>
+        <div style="height:5px;border-radius:999px;background:rgba(15,23,42,0.1);overflow:hidden"><div style="width:${logPct}%;height:100%;background:linear-gradient(90deg,#0284c7,#38bdf8)"></div></div>
+      </div>`;
+      bodyHtml = logBar + `<div class="dos-list">` +
         FIELD_LOGS.map((l) => {
           const found = data.collectedLogs.includes(l.id);
           return `
@@ -390,7 +395,13 @@ export class DossierModal {
           })
           .join('') +
         `</div>`;
+      const medPct = Math.round((achList.length / Math.max(1, ACHIEVEMENTS.length)) * 100);
+      const medBar = `<div class="dos-log" style="margin-bottom:8px;padding:8px 10px">
+        <div class="dos-head" style="margin-bottom:4px"><strong>COMMENDATIONS</strong><span>${achList.length} / ${ACHIEVEMENTS.length} EARNED (${medPct}%)</span></div>
+        <div style="height:5px;border-radius:999px;background:rgba(15,23,42,0.1);overflow:hidden"><div style="width:${medPct}%;height:100%;background:linear-gradient(90deg,#d97706,#fbbf24)"></div></div>
+      </div>`;
       bodyHtml =
+        medBar +
         bountyHtml +
         `<div class="dos-list">` +
         ACHIEVEMENTS.map((a) => {

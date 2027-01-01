@@ -2,6 +2,12 @@
 
 All notable releases for **WHITE MERIDIAN** — zero external assets, zero CDNs, pure Vite + TypeScript + Three.js + Web Audio synthesis.
 
+## v3.2.0 — KESTREL-4 Bond Reactions, Dossier Progress Bars & Fill-Rate Tune
+- Added live `CommsBeat` reactions for `KESTREL-4` overload/recovery (`getKestrelStatusBeat`) and 2P co-op teammate revives (`getCoopReviveBeat`).
+- Added slim completion progress bars at the top of Dossier `LOGS` (`X / 10 DECRYPTED`) and `MEDALS` (`X / 15 EARNED`) tabs.
+- Tuned ground mist/snow wisp fill-rate (`wispCount: 22 → 12`, `size: 28/22 → 15/12`) for lighter alpha overdraw while preserving drifting parallax depth.
+- Added `v32_bond_reactions.test.ts` (`132/132` tests across `57` suites).
+
 ## v3.1.0 — Tactile PBR Surfaces & Ground-Level Weather Depth
 - Applied procedural concrete formwork normal & roughness maps (`wallMaps`) onto cutaway `plinthMat` foundations and `coverMat` tactical pillars/barriers so every slab catches warm directional edge relief.
 - Added dark-steel corner reinforcement brackets to military cargo pallet crates across all sectors.

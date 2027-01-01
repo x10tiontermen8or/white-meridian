@@ -18,7 +18,7 @@ export class AtmosphereSystem {
   private speeds: Float32Array | null = null;
   private wispPoints: THREE.Points | null = null;
   private wispPositions: Float32Array | null = null;
-  private wispCount = 22;
+  private wispCount = 12;
   private shaftMats: THREE.ShaderMaterial[] = [];
   private beaconMats: THREE.MeshBasicMaterial[] = [];
   private orbitingRings: THREE.Mesh[] = [];
@@ -320,10 +320,10 @@ export class AtmosphereSystem {
       new THREE.PointsMaterial({
         color: wColor,
         map: texFactory.createBokehParticleTexture(),
-        size: theme.index === 0 ? 28 : 22,
+        size: theme.index === 0 ? 15 : 12,
         sizeAttenuation: false,
         transparent: true,
-        opacity: theme.index === 4 ? 0.08 : 0.11,
+        opacity: theme.index === 4 ? 0.09 : 0.12,
         depthWrite: false,
         blending: theme.index >= 4 ? THREE.AdditiveBlending : THREE.NormalBlending,
       })

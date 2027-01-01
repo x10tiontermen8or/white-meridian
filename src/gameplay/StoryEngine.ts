@@ -1206,3 +1206,41 @@ export const SECTOR_INTERCEPT_WHISPERS: readonly string[] = [
 export function getSectorInterceptWhisper(sectorIndex: number): string {
   return SECTOR_INTERCEPT_WHISPERS[Math.max(0, Math.min(4, sectorIndex))];
 }
+
+export function getKestrelStatusBeat(
+  status: 'disabled' | 'recovered',
+  lead: 'vera' | 'kova'
+): CommsBeat {
+  if (status === 'disabled') {
+    return {
+      id: `kestrel_down_${lead}`,
+      speaker: lead,
+      mood: 'strained',
+      line:
+        lead === 'kova'
+          ? 'Kestrel’s overloaded! Stay close—its capacitor resets faster on our shoulder.'
+          : 'Kestrel took a hard spike—hold the line till its acoustic core restarts!',
+      durationSec: 3.4,
+    };
+  }
+  return {
+    id: 'kestrel_up',
+    speaker: 'kestrel',
+    mood: 'resolute',
+    line: 'Ring oscillator green. Sorry for blinking out—I am back on your six.',
+    durationSec: 3.1,
+  };
+}
+
+export function getCoopReviveBeat(reviver: 'vera' | 'kova'): CommsBeat {
+  return {
+    id: `coop_rev_${reviver}`,
+    speaker: reviver,
+    mood: 'resolute',
+    line:
+      reviver === 'vera'
+        ? 'Got you, Tomasz—seal is patched. Back on your feet!'
+        : 'Up you get, Vera. Nobody climbs off this ridge alone.',
+    durationSec: 3.2,
+  };
+}

@@ -49,10 +49,12 @@ import {
   getBossVictoryBeat,
   getChoiceAfterSector,
   getClutchBleedPurgeBeat,
+  getCoopReviveBeat,
   getDefeatLine,
   getDeflectStreakBeat,
   getEventCommsBeat,
   getFieldLogBeat,
+  getKestrelStatusBeat,
   getPrologueBeats,
   getRoomClearBeat,
   getSectorEntryBanter,
@@ -2502,6 +2504,7 @@ export class GameEngine {
     // Update KESTREL-4 Tactical Bot
     if (this.bot && this.botRig && this.players[0]) {
       const loadout = this.getActiveLoadout();
+      const prevBotDisabled = this.bot.state === 'disabled';
       updateKestrelBot(this.bot, {
         dt,
         behavior: loadout.bot,
@@ -2537,6 +2540,16 @@ export class GameEngine {
           }
         },
       });
+      const nowBotDisabled = this.bot.state === 'disabled';
+      if (!prevBotDisabled && nowBotDisabled) {
+        this.commsOverlay.enqueue(
+          getKestrelStatusBeat('disabled', this.persistence.state.leadSweeper ?? 'vera')
+        );
+      } else if (prevBotDisabled && !nowBotDisabled) {
+        this.commsOverlay.enqueue(
+          getKestrelStatusBeat('recovered', this.persistence.state.leadSweeper ?? 'vera')
+        );
+      }
       this.syncBotVisual(realDt);
     }
 
@@ -3630,6 +3643,9 @@ export class GameEngine {
           this.spawnShockwave(target.x, target.z, 2.6, 0x34d399, 0.4);
           this.spawnFloatingLabel(target.x, 2.0, target.z, 'REVIVED!', '#34d399');
           this.audio.playVentPurge();
+          const lead = this.persistence.state.leadSweeper ?? 'vera';
+          const reviver = rescuer.id === 0 ? lead : lead === 'vera' ? 'kova' : 'vera';
+          this.commsOverlay.enqueue(getCoopReviveBeat(reviver));
         }
       } else {
         target.reviveProgress = Math.max(0, target.reviveProgress - realDt * 0.15);
