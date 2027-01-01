@@ -205,13 +205,13 @@ body {
   font-size: 9.5px;
   font-weight: 800;
   letter-spacing: 0.14em;
-  color: rgba(22, 36, 54, 0.78);
-  text-shadow: 0 1px 6px rgba(255, 255, 255, 0.88);
+  color: rgba(15, 23, 42, 0.88);
+  text-shadow: 0 1px 10px rgba(255, 255, 255, 0.96), 0 0 18px rgba(255, 255, 255, 0.78);
 }
 
 .title-overlay.dark-preview .title-intercept {
-  color: rgba(251, 191, 36, 0.92);
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
+  color: rgba(251, 191, 36, 0.96);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.96), 0 0 16px rgba(0, 0, 0, 0.72);
 }
 
 .title-dock {

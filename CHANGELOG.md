@@ -2,6 +2,11 @@
 
 All notable releases for **WHITE MERIDIAN** — zero external assets, zero CDNs, pure Vite + TypeScript + Three.js + Web Audio synthesis.
 
+## v3.0.0 — Showcase Release
+- Completed full 2-batch visual QA verification across desktop (`1280×720`), mobile (`390×844`), and production `dist/` preview (`vite preview --port 4173`, confirming `?sector=4&boss=1` dev-flag gating, zero console errors, zero failed requests, zero external URLs/CDNs).
+- Strengthened `.title-intercept` contrast halo across both light alpine and dark-vault previews (improving `390×844` mobile readability) and cleaned up `Enter or /` phrasing in the `CREW` Controls Matrix.
+- Bumped package version to `3.0.0`; **Visual Scorecard: 2.8 / 3.0 Showcase tier** (`8/10` categories at `3`, `0` below `2`, `0` automatic failures).
+
 ## v2.12.0 — Feathered Surface Pool Cache & Clean Teardown
 - Replaced hard-edged per-explosion barrel spill circles with a pre-allocated 12-slot `surfacePoolSlots` pool textured with a silky radial-falloff gradient (`surfacePoolTex`), eliminating runtime material allocations during chain blasts.
 - Removed duplicate disposal calls inside `GameEngine.dispose()` (`dashGhostGeo`, `poolCircleGeo`, `bossCloneGeo`, `bossCloneMatTele/Live`, `hazardGeo`, pooled arrays, and `projMatCache`).

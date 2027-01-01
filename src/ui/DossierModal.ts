@@ -218,7 +218,7 @@ export class DossierModal {
           <div class="dos-head"><strong>CONTROLS MATRIX</strong><span>KBM · CO-OP · PAD</span></div>
           <div class="dos-meta" style="line-height:1.55">
             P1: WASD Move · Mouse Aim · LMB/J Strike · RMB/K Deflect · Space Dash · Q/E Pulse · C Ping · N Next Comms · F3 Metrics · M Mute<br/>
-            P2: Arrows Move · Enter// Strike · ./RShift Deflect · RCtrl/M Dash · Gamepad: Sticks + RT/X + LT/B + A + Start<br/>
+            P2: Arrows Move · Enter or / Strike · ./RShift Deflect · RCtrl/M Dash · Gamepad: Sticks + RT/X + LT/B + A + Start<br/>
             Title: 1–5 Preview · C Crew · S Mode · L Loadout · D Dossier · M Mute · Enter Deploy · Pause: Esc/P · Photo: H · Augments: 1–3
           </div>
         </div>
