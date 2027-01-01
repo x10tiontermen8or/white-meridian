@@ -78,7 +78,13 @@ export class DioramaPropsEnhancer {
   private gliders: Array<{ mesh: THREE.Object3D; cx: number; cz: number; radius: number; y: number; speed: number; phase: number }> = [];
   private flags: Array<{ mesh: THREE.Object3D; phase: number }> = [];
   private satellites: Array<{ mesh: THREE.Object3D; cx: number; cz: number; radius: number; y: number; speed: number; phase: number }> = [];
-  private motes: Array<{ mesh: THREE.Mesh; baseX: number; baseZ: number; minY: number; height: number; speed: number; phase: number }> = [];
+  private moteMesh: THREE.InstancedMesh | null = null;
+  private moteData: Array<{ baseX: number; baseZ: number; minY: number; height: number; speed: number; phase: number }> = [];
+  private swayLines: Array<{ mesh: THREE.Object3D; baseY: number; phase: number }> = [];
+  private tmpMat = new THREE.Matrix4();
+  private tmpQuat = new THREE.Quaternion();
+  private tmpPos = new THREE.Vector3();
+  private tmpScale = new THREE.Vector3();
   private time = 0;
 
   private tg<T extends THREE.BufferGeometry>(g: T): T {
@@ -148,22 +154,51 @@ export class DioramaPropsEnhancer {
         this.signalRings.push({ mesh: sm, phase: i * 0.5, maxScale: 9.5 });
       }
 
-      // Gently wind-swaying catenary power cable spanning north blast gate corner!
+      // Gently wind-swaying catenary power cable anchored symmetrically around courtyard midpoint!
+      const catMidX = r0.centerX - 4.2;
+      const catZ = r0.centerZ - r0.depth * 0.5 + 0.6;
       const catPts: THREE.Vector3[] = [];
       for (let i = 0; i <= 12; i++) {
         const t = i / 12;
-        const x = r0.centerX - 8.4 + t * 8.4;
+        const x = -4.2 + t * 8.4;
         const sag = -Math.sin(t * Math.PI) * 0.95;
-        const z = r0.centerZ - r0.depth * 0.5 + 0.6;
-        catPts.push(new THREE.Vector3(x, 3.1 + sag, z));
+        catPts.push(new THREE.Vector3(x, 3.1 + sag, 0));
       }
       const catGeo = this.tg(new THREE.BufferGeometry().setFromPoints(catPts));
       const catLine = new THREE.Line(
         catGeo,
         this.tm(new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.72 }))
       );
+      catLine.position.set(catMidX, 0, catZ);
       this.group.add(catLine);
-      this.flags.push({ mesh: catLine, phase: 0.2 });
+      this.swayLines.push({ mesh: catLine, baseY: 0, phase: 0.2 });
+
+      // Cozy hanging alpine festoon string-lights along Sector 1 north yard (1 instanced bulb mesh!)
+      const bulbPts: THREE.Vector3[] = [];
+      const bulbCount = 9;
+      for (let i = 0; i <= 16; i++) {
+        const t = i / 16;
+        bulbPts.push(new THREE.Vector3(-4.2 + t * 8.4, 2.85 - Math.sin(t * Math.PI) * 0.75, 0));
+      }
+      const fWire = new THREE.Line(
+        this.tg(new THREE.BufferGeometry().setFromPoints(bulbPts)),
+        this.tm(new THREE.LineBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.55 }))
+      );
+      fWire.position.set(r0.centerX + 4.4, 0, catZ);
+      const bulbGeo = this.tg(new THREE.SphereGeometry(0.085, 6, 6));
+      const bulbMat = this.tm(new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.92 }));
+      this.pulsingMats.push({ mat: bulbMat, base: 0.85, phase: 1.1 });
+      const bulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, bulbCount);
+      for (let i = 0; i < bulbCount; i++) {
+        const t = (i + 0.5) / bulbCount;
+        this.tmpPos.set(r0.centerX + 0.2 + t * 8.4, 2.77 - Math.sin(t * Math.PI) * 0.75, catZ);
+        this.tmpScale.setScalar(1);
+        this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+        bulbs.setMatrixAt(i, this.tmpMat);
+      }
+      bulbs.instanceMatrix.needsUpdate = true;
+      this.group.add(fWire, bulbs);
+      this.flags.push({ mesh: fWire, phase: -1 }); // sentinel skipped below via separate list — keep clean!
 
       // High-altitude gliding snowbird silhouettes circling lazily over Sector 1 ridge!
       const birdMat = this.tm(new THREE.MeshBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.62 }));
@@ -216,16 +251,19 @@ export class DioramaPropsEnhancer {
           this.group.add(g);
         }
       }
-      // Rising bioluminescent conservatory pollen motes
+      // Rising bioluminescent conservatory pollen motes (1 InstancedMesh draw call!)
+      const moteCount = 16;
       const moteGeo = this.tg(new THREE.SphereGeometry(0.08, 6, 6));
-      const moteMat = this.tm(new THREE.MeshBasicMaterial({ color: 0x6ee7b7, transparent: true, opacity: 0.65 }));
-      for (let i = 0; i < 16; i++) {
-        const mm = new THREE.Mesh(moteGeo, moteMat);
+      const moteMat = this.tm(new THREE.MeshBasicMaterial({ color: 0x6ee7b7, transparent: true, opacity: 0.68 }));
+      const mInst = new THREE.InstancedMesh(moteGeo, moteMat, moteCount);
+      mInst.frustumCulled = false;
+      this.moteMesh = mInst;
+      for (let i = 0; i < moteCount; i++) {
         const bx = bossRoom.centerX + ((i * 37) % 18) - 9;
         const bz = bossRoom.centerZ + ((i * 53) % 14) - 7;
-        this.group.add(mm);
-        this.motes.push({ mesh: mm, baseX: bx, baseZ: bz, minY: 0.6, height: 4.5, speed: 0.16 + (i % 4) * 0.05, phase: i * 0.37 });
+        this.moteData.push({ baseX: bx, baseZ: bz, minY: 0.6, height: 4.5, speed: 0.16 + (i % 4) * 0.05, phase: i * 0.37 });
       }
+      this.group.add(mInst);
       // Subtle north-wall frosted conservatory skylight arch ribs & glass rim frame!
       const frameMat = this.tm(new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.42, metalness: 0.25 }));
       const glassMat = this.tm(
@@ -446,16 +484,17 @@ export class DioramaPropsEnhancer {
         );
         this.group.add(new THREE.Line(conduitGeo, conduitMat));
       }
-      // Ascending molten gold embers spiraling up around the obsidian vault monolith!
-      const embGeo = this.tg(new THREE.OctahedronGeometry(0.09, 0));
-      const embMat = this.tm(new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.78 }));
-      for (let i = 0; i < 18; i++) {
-        const em = new THREE.Mesh(embGeo, embMat);
-        const ang = (i / 18) * Math.PI * 2;
+      // Ascending molten gold embers spiraling up around the obsidian vault monolith (1 InstancedMesh draw call!)
+      const embCount = 18;
+      const embGeo = this.tg(new THREE.OctahedronGeometry(0.095, 0));
+      const embMat = this.tm(new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.82 }));
+      const eInst = new THREE.InstancedMesh(embGeo, embMat, embCount);
+      eInst.frustumCulled = false;
+      this.moteMesh = eInst;
+      for (let i = 0; i < embCount; i++) {
+        const ang = (i / embCount) * Math.PI * 2;
         const rad = 11.2 + (i % 3) * 1.4;
-        this.group.add(em);
-        this.motes.push({
-          mesh: em,
+        this.moteData.push({
           baseX: bossRoom.centerX + Math.cos(ang) * rad,
           baseZ: bossRoom.centerZ + Math.sin(ang) * rad,
           minY: 0.3,
@@ -464,6 +503,22 @@ export class DioramaPropsEnhancer {
           phase: i * 0.29,
         });
       }
+      this.group.add(eInst);
+
+      // Twin slow-sweeping amber monolith searchlights cutting across the vault rim
+      const sLightPivot = new THREE.Group();
+      sLightPivot.position.set(bossRoom.centerX, 0.042, bossRoom.centerZ);
+      const beamGeo = this.tg(new THREE.CircleGeometry(12.2, 18, -0.14, 0.28));
+      beamGeo.rotateX(-Math.PI / 2);
+      const beamMat = this.tm(
+        new THREE.MeshBasicMaterial({ color: 0xf5b942, transparent: true, opacity: 0.065, depthWrite: false, blending: THREE.AdditiveBlending })
+      );
+      const beamA = new THREE.Mesh(beamGeo, beamMat);
+      const beamB = new THREE.Mesh(beamGeo, beamMat);
+      beamB.rotation.y = Math.PI;
+      sLightPivot.add(beamA, beamB);
+      this.group.add(sLightPivot);
+      this.spinners.push({ obj: sLightPivot, speed: 0.28, axis: 'y' });
       // Orbiting obsidian monolith diamond satellites around Sector 5 Signal Vault!
       const satGeo = this.tg(new THREE.OctahedronGeometry(0.46, 0));
       const satMat = this.tm(
@@ -509,8 +564,9 @@ export class DioramaPropsEnhancer {
       ...this.signalRings.map((s) => s.mesh),
       ...this.gliders.map((s) => s.mesh),
       ...this.flags.map((s) => s.mesh),
+      ...this.swayLines.map((s) => s.mesh),
       ...this.satellites.map((s) => s.mesh),
-      ...this.motes.map((s) => s.mesh),
+      ...(this.moteMesh ? [this.moteMesh] : []),
     ]);
     const excludeMaterials = new Set<THREE.Material>(this.pulsingMats.map((p) => p.mat));
     batchStaticGroup(this.group, {
@@ -552,7 +608,12 @@ export class DioramaPropsEnhancer {
       g.mesh.rotation.y = -ang;
     }
     for (const f of this.flags) {
+      if (f.phase < 0) continue;
       f.mesh.rotation.y = Math.sin(this.time * 5.2 + f.phase) * 0.28;
+    }
+    for (const sl of this.swayLines) {
+      sl.mesh.rotation.x = Math.sin(this.time * 2.1 + sl.phase) * 0.055;
+      sl.mesh.position.y = sl.baseY + Math.sin(this.time * 1.6 + sl.phase) * 0.04;
     }
     for (const sat of this.satellites) {
       const ang = this.time * sat.speed + sat.phase;
@@ -560,15 +621,21 @@ export class DioramaPropsEnhancer {
       sat.mesh.rotation.y += realDt * 1.4;
       sat.mesh.rotation.x += realDt * 0.7;
     }
-    for (const m of this.motes) {
-      const cyc = (this.time * m.speed + m.phase) % 1;
-      m.mesh.position.set(
-        m.baseX + Math.sin(this.time * 1.5 + m.phase) * 0.45,
-        m.minY + cyc * m.height,
-        m.baseZ + Math.cos(this.time * 1.2 + m.phase) * 0.45
-      );
-      const s = Math.sin(cyc * Math.PI);
-      m.mesh.scale.setScalar(Math.max(0.05, s * 1.15));
+    if (this.moteMesh && this.moteData.length > 0) {
+      for (let i = 0; i < this.moteData.length; i++) {
+        const m = this.moteData[i];
+        const cyc = (this.time * m.speed + m.phase) % 1;
+        this.tmpPos.set(
+          m.baseX + Math.sin(this.time * 1.5 + m.phase) * 0.45,
+          m.minY + cyc * m.height,
+          m.baseZ + Math.cos(this.time * 1.2 + m.phase) * 0.45
+        );
+        const s = Math.max(0.05, Math.sin(cyc * Math.PI) * 1.15);
+        this.tmpScale.setScalar(s);
+        this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+        this.moteMesh.setMatrixAt(i, this.tmpMat);
+      }
+      this.moteMesh.instanceMatrix.needsUpdate = true;
     }
   }
 
@@ -586,7 +653,9 @@ export class DioramaPropsEnhancer {
     this.signalRings.length = 0;
     this.gliders.length = 0;
     this.flags.length = 0;
+    this.swayLines.length = 0;
     this.satellites.length = 0;
-    this.motes.length = 0;
+    this.moteMesh = null;
+    this.moteData.length = 0;
   }
 }

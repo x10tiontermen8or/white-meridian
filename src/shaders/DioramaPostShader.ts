@@ -10,6 +10,7 @@ export const DioramaPostShader = {
     uImpactFrame: { value: 0 },
     uIsDark: { value: 0 },
     uFocusY: { value: 0.48 },
+    uTiltShift: { value: 1.0 },
     uMotionBlurDir: { value: { x: 0, y: 0 } },
     uMotionBlurStrength: { value: 0 },
     uLetterbox: { value: 0 },
@@ -31,6 +32,8 @@ export const DioramaPostShader = {
     uniform float uFlare;
     uniform float uImpactFrame;
     uniform float uIsDark;
+    uniform float uFocusY;
+    uniform float uTiltShift;
     uniform vec2 uMotionBlurDir;
     uniform float uMotionBlurStrength;
     uniform float uLetterbox;
@@ -75,7 +78,19 @@ export const DioramaPostShader = {
           texture2D(tDiffuse, vUv - dir).b
         );
       } else {
-        col = texture2D(tDiffuse, vUv).rgb;
+        float tiltBand = smoothstep(0.24, 0.56, abs(vUv.y - uFocusY)) * uTiltShift;
+        if (tiltBand > 0.04) {
+          // Authentic miniature tilt-shift tabletop bokeh (5-tap vertical/radial cross kernel, zero banding!)
+          float rad = tiltBand * 0.0036;
+          vec2 px = vec2(rad * (uResolution.y / max(1.0, uResolution.x)), rad);
+          col = texture2D(tDiffuse, vUv).rgb * 0.30
+              + texture2D(tDiffuse, clamp(vUv + vec2(0.0, px.y), 0.001, 0.999)).rgb * 0.20
+              + texture2D(tDiffuse, clamp(vUv - vec2(0.0, px.y), 0.001, 0.999)).rgb * 0.20
+              + texture2D(tDiffuse, clamp(vUv + vec2(px.x * 0.85, 0.0), 0.001, 0.999)).rgb * 0.15
+              + texture2D(tDiffuse, clamp(vUv - vec2(px.x * 0.85, 0.0), 0.001, 0.999)).rgb * 0.15;
+        } else {
+          col = texture2D(tDiffuse, vUv).rgb;
+        }
       }
 
       // Warm-vs-cool stylized grading (keeps bright snow pastel & rich, dark obsidian luminous!)
@@ -103,12 +118,16 @@ export const DioramaPostShader = {
       // Crisp micro-contrast
       col = (col - 0.5) * mix(1.05, 1.09, uIsDark) + 0.5;
 
-      // Clean cold edge vignette (tightens during Kinematic Static)
+      // Clean cold edge vignette (tightens during Kinematic Static + subtle glass edge shimmer)
       float vigStart = mix(0.48, 0.34, uSlowFactor * 0.65);
       float vigStrength = mix(0.18, 0.38, uIsDark) + uSlowFactor * 0.22;
       float vig = smoothstep(vigStart, 0.92, distFromCenter);
       vec3 vigColor = mix(vec3(0.10, 0.16, 0.27), vec3(0.02, 0.03, 0.06), uIsDark);
       col = mix(col, vigColor, vig * vigStrength);
+      if (uSlowFactor > 0.08) {
+        float rimBand = smoothstep(0.42, 0.72, distFromCenter) * (1.0 - smoothstep(0.72, 0.96, distFromCenter));
+        col += vec3(0.38, 0.76, 1.0) * rimBand * uSlowFactor * 0.065;
+      }
 
       // Thermal-Static Bleed gentle edge pulse
       if (uBleedIntensity > 0.001) {

@@ -91,6 +91,7 @@ export class PostPipeline {
       this.dioramaPass.uniforms.uFlare.value = u.flare;
       this.dioramaPass.uniforms.uImpactFrame.value = u.impactFrame;
       this.dioramaPass.uniforms.uIsDark.value = u.isDark ? 1.0 : 0.0;
+      this.dioramaPass.uniforms.uTiltShift.value = this.quality === 'high' ? 1.0 : this.quality === 'balanced' ? 0.55 : 0.0;
       (this.dioramaPass.uniforms.uMotionBlurDir.value as { x: number; y: number }).x = u.motionBlurX;
       (this.dioramaPass.uniforms.uMotionBlurDir.value as { x: number; y: number }).y = u.motionBlurY;
       this.dioramaPass.uniforms.uMotionBlurStrength.value = u.motionBlurStrength;
