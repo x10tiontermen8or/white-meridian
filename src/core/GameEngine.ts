@@ -382,7 +382,8 @@ export class GameEngine {
   private projectiles: ProjectileEntity[] = [];
   private projMeshes = new Map<string, THREE.Mesh>();
   private projShockMeshes = new Map<string, THREE.Mesh>();
-  private projLines = new Map<string, THREE.Line>();
+  private projLinePool: Array<{ line: THREE.Line; mat: THREE.LineBasicMaterial; active: boolean }> = [];
+  private projLines = new Map<string, { line: THREE.Line; mat: THREE.LineBasicMaterial; active: boolean }>();
   private hazards: HazardRingEntity[] = [];
   private hazardMeshes = new Map<string, { mesh: THREE.Mesh; mat: THREE.ShaderMaterial }>();
   private mortarShells = new Map<string, THREE.Mesh>();
@@ -696,6 +697,7 @@ export class GameEngine {
     this.enemyHpOverlay = new EnemyHpOverlay(this.uiLayer);
     this.commsOverlay = new CommsOverlay(this.uiLayer, (freqHz, corrupted, speaker) => {
       this.audio.playRadioChirp(freqHz, corrupted, speaker);
+      this.persistence.archiveCommsBeats(this.commsOverlay.getHistory());
     });
 
     // Pre-allocate zero-alloc pools for shockwaves (18), floor decals (36), and dash ghosts (10)
@@ -719,6 +721,18 @@ export class GameEngine {
       mesh.visible = false;
       this.poolGroup.add(mesh);
       this.dashGhosts.push({ mesh, mat, life: 0, active: false });
+    }
+    for (let i = 0; i < 64; i++) {
+      const geo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(),
+        new THREE.Vector3(1, 0, 0),
+      ]);
+      const mat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 });
+      const line = new THREE.Line(geo, mat);
+      line.position.y = 0.76;
+      line.visible = false;
+      this.poolGroup.add(line);
+      this.projLinePool.push({ line, mat, active: false });
     }
 
     window.addEventListener('resize', this.handleResize);
@@ -872,6 +886,21 @@ export class GameEngine {
     this.ghostMesh.geometry.dispose();
     (this.ghostMesh.material as THREE.Material).dispose();
     this.dashGhostGeo.dispose();
+    this.poolCircleGeo.dispose();
+    this.bossCloneGeo.dispose();
+    for (const pl of this.projLinePool) {
+      pl.line.geometry.dispose();
+      pl.mat.dispose();
+    }
+    this.projLinePool.length = 0;
+    for (const sw of this.shockwaves) sw.mat.dispose();
+    this.shockwaves.length = 0;
+    for (const dc of this.decals) dc.mat.dispose();
+    this.decals.length = 0;
+    for (const dg of this.dashGhosts) dg.mat.dispose();
+    this.dashGhosts.length = 0;
+    for (const [, pm] of this.projMatCache) pm.dispose();
+    this.projMatCache.clear();
     this.clearDynamicScene();
     this.atmosphere.clear();
     this.envFactory.dispose();
@@ -934,6 +963,13 @@ export class GameEngine {
   }
 
   private openDossier(): void {
+    const mergedTxs = new Map<string, CommsBeat>();
+    for (const b of this.persistence.state.radioArchive ?? []) mergedTxs.set(b.id, b);
+    for (const b of this.commsOverlay.getHistory()) mergedTxs.set(b.id, b);
+    const activeChoices =
+      this.narrative.choicesMade.length > 0
+        ? this.narrative.choicesMade
+        : this.persistence.state.lastChoices ?? [];
     this.dossierModal.show({
       stats: this.persistence.state.career,
       collectedLogs: this.persistence.state.collectedLogs,
@@ -946,8 +982,9 @@ export class GameEngine {
       endlessBestWave: this.persistence.state.endlessBestWave ?? 0,
       runHistory: this.persistence.state.runHistory ?? [],
       endingsSeen: this.persistence.state.endingsSeen ?? [],
-      transcripts: this.commsOverlay.getHistory(),
+      transcripts: Array.from(mergedTxs.values()),
       arcSummary: getStoryArcSummary(this.narrative),
+      choicesMade: activeChoices,
       bestBond: this.persistence.state.bestBond ?? 0,
       bestResolve: this.persistence.state.bestResolve ?? 0,
       maxDrift: this.persistence.state.maxDrift ?? 0,
@@ -1209,8 +1246,9 @@ export class GameEngine {
     this.projShockMeshes.clear();
     this.projMeshes.clear();
     for (const [, ln] of this.projLines) {
-      ln.geometry.dispose();
-      (ln.material as THREE.Material).dispose();
+      ln.active = false;
+      ln.line.visible = false;
+      ln.mat.opacity = 0;
     }
     this.projLines.clear();
     for (const [, hm] of this.hazardMeshes) {
@@ -3877,6 +3915,7 @@ export class GameEngine {
     if (!opt) return;
     applyNarrativeDelta(this.narrative, opt.resolveDelta, opt.bondDelta, opt.driftDelta);
     this.narrative.choicesMade.push(opt.id);
+    this.persistence.recordRunChoices(this.narrative.choicesMade);
     this.pendingChoiceReply = opt.reply;
     const p0 = this.players[0];
     if (p0) {
@@ -4016,6 +4055,8 @@ export class GameEngine {
       this.narrative.signalDrift,
       endingDef?.id
     );
+    this.persistence.recordRunChoices(this.narrative.choicesMade);
+    this.persistence.archiveCommsBeats(this.commsOverlay.getHistory());
     const defeatBeat = victory ? undefined : getDefeatLine(this.sectorIndex, this.narrative);
     this.commsOverlay.clear();
     this.hud.showEndModal(
@@ -4288,20 +4329,14 @@ export class GameEngine {
       opts.kind === 'rail' ? 0.16 : opts.kind === 'wave' ? 0.22 : 0.11
     );
 
-    // Trajectory hairline visible during Kinematic Static slow-time!
-    const lineGeo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(),
-      new THREE.Vector3(1, 0, 0),
-    ]);
-    const lineMat = new THREE.LineBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0,
-    });
-    const line = new THREE.Line(lineGeo, lineMat);
-    line.position.y = 0.76;
-    this.fxGroup.add(line);
-    this.projLines.set(id, line);
+    // Acquire zero-alloc trajectory hairline from pre-allocated pool!
+    const slot = this.projLinePool.find((p) => !p.active);
+    if (slot) {
+      slot.active = true;
+      slot.mat.opacity = 0;
+      slot.line.visible = true;
+      this.projLines.set(id, slot);
+    }
   }
 
   private attachShockConeIfRail(proj: ProjectileEntity): void {
@@ -4330,11 +4365,11 @@ export class GameEngine {
       this.projGroup.remove(mesh);
       this.projMeshes.delete(proj.id);
     }
-    const line = this.projLines.get(proj.id);
-    if (line) {
-      this.fxGroup.remove(line);
-      line.geometry.dispose();
-      (line.material as THREE.Material).dispose();
+    const slot = this.projLines.get(proj.id);
+    if (slot) {
+      slot.active = false;
+      slot.line.visible = false;
+      slot.mat.opacity = 0;
       this.projLines.delete(proj.id);
     }
   }
@@ -4524,21 +4559,20 @@ export class GameEngine {
       }
       this.projTrails.pushSample(proj.id, proj.x, proj.z);
 
-      const line = this.projLines.get(proj.id);
-      if (line) {
+      const slot = this.projLines.get(proj.id);
+      if (slot) {
         const speed = Math.hypot(proj.vx, proj.vz) || 1;
         const stretch = 4.2 + slowHairline * 5.2;
         const dx = (proj.vx / speed) * stretch;
         const dz = (proj.vz / speed) * stretch;
-        const pos = line.geometry.attributes.position as THREE.BufferAttribute;
+        const pos = slot.line.geometry.attributes.position as THREE.BufferAttribute;
         pos.setXYZ(0, proj.x, 0, proj.z);
         pos.setXYZ(1, proj.x + dx, 0, proj.z + dz);
         pos.needsUpdate = true;
-        const lMat = line.material as THREE.LineBasicMaterial;
-        lMat.color.setHex(
+        slot.mat.color.setHex(
           proj.kind === 'rail' ? 0xfb7185 : proj.kind === 'heavy' || proj.kind === 'spore' ? 0xfbbf24 : 0xe2e8f0
         );
-        lMat.opacity =
+        slot.mat.opacity =
           proj.owner === 'enemy' || proj.owner === 'boss' ? slowHairline : 0;
       }
 

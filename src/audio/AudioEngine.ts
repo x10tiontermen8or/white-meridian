@@ -34,6 +34,8 @@ export class AudioEngine {
   private sfxVol = 0.9;
   private heartbeatTimer = 0;
   private slowClockTimer = 0;
+  private commsDuckTimer = 0;
+  private windPhase = 0;
   private pendingTheme: SectorTheme | null = null;
   private currentSectorIndex = 0;
 
@@ -129,7 +131,7 @@ export class AudioEngine {
       this.musicFilter.Q.value = 1.15;
 
       this.musicGain = this.ctx.createGain();
-      this.musicGain.gain.value = 0.5;
+      this.musicGain.gain.value = 0.28 * this.musicVol;
       this.musicFilter.connect(this.musicGain);
       this.musicGain.connect(this.compressor);
       this.musicGain.connect(this.reverbSend);
@@ -256,9 +258,41 @@ export class AudioEngine {
         : 1600;
     this.musicFilter.frequency.setTargetAtTime(targetCutoff, this.ctx.currentTime, 0.05);
 
+    this.commsDuckTimer = Math.max(0, this.commsDuckTimer - realDt);
+    this.windPhase += realDt;
+
+    if (this.musicGain && !this.muted) {
+      const duckFactor = this.commsDuckTimer > 0 ? 0.5 : 1.0;
+      const pauseFactor = this.paused ? 0.55 : 1.0;
+      this.musicGain.gain.setTargetAtTime(
+        0.28 * this.musicVol * duckFactor * pauseFactor,
+        this.ctx.currentTime,
+        this.commsDuckTimer > 0 ? 0.08 : 0.35
+      );
+    }
+
     if (this.ambienceGain) {
-      const windVol = isPlaying ? 0.032 + (1 - worldTimeScale) * 0.025 : 0.024;
-      this.ambienceGain.gain.setTargetAtTime(windVol, this.ctx.currentTime, 0.12);
+      const gust =
+        0.78 + 0.22 * Math.sin(this.windPhase * 0.41) + 0.14 * Math.sin(this.windPhase * 0.97);
+      const windVol = (isPlaying ? 0.032 + (1 - worldTimeScale) * 0.024 : 0.022) * gust;
+      this.ambienceGain.gain.setTargetAtTime(windVol, this.ctx.currentTime, 0.14);
+      if (this.ambienceFilter) {
+        const baseBand =
+          this.currentSectorIndex === 0
+            ? 820
+            : this.currentSectorIndex === 1
+              ? 440
+              : this.currentSectorIndex === 2
+                ? 310
+                : this.currentSectorIndex === 3
+                  ? 195
+                  : 145;
+        this.ambienceFilter.frequency.setTargetAtTime(
+          baseBand * (0.86 + 0.24 * gust),
+          this.ctx.currentTime,
+          0.18
+        );
+      }
     }
 
     if (this.droneGain && this.droneFilter) {
@@ -1043,11 +1077,16 @@ export class AudioEngine {
     osc.stop(now + 0.16);
   }
 
+  duckMusic(durationSec = 2.6): void {
+    this.commsDuckTimer = Math.max(this.commsDuckTimer, durationSec);
+  }
+
   playRadioChirp(
     freqHz: number,
     corrupted = false,
     speaker?: 'vera' | 'kova' | 'kestrel' | 'volkov'
   ): void {
+    this.duckMusic(speaker === 'volkov' || corrupted ? 3.1 : 2.5);
     if (!this.ctx || !this.sfxGain || this.muted) return;
     const now = this.ctx.currentTime;
     // Crisp 32ms radio squelch gate click so every incoming transmission feels tactile!

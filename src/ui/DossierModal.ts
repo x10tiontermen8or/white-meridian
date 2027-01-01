@@ -14,7 +14,14 @@ import { SYNERGY_EVOLUTIONS, UPGRADE_POOL } from '../gameplay/Upgrades';
 import type { RunHistoryEntry } from '../gameplay/Persistence';
 import type { RunMode } from '../core/types';
 import { UI_ICONS } from './SvgIcons';
-import { ENDINGS, getBondMemoryLine, SPEAKER_META, type CommsBeat } from '../gameplay/StoryEngine';
+import {
+  ENDINGS,
+  getBondMemoryLine,
+  getChoiceLoreNote,
+  getKestrelBondStage,
+  SPEAKER_META,
+  type CommsBeat,
+} from '../gameplay/StoryEngine';
 import { renderCharacterPortraitSvg } from './CharacterPortraits';
 
 export interface DossierCallbacks {
@@ -73,6 +80,7 @@ export class DossierModal {
     endingsSeen?: readonly string[];
     transcripts?: readonly CommsBeat[];
     arcSummary?: { label: string; accent: string; summary: string };
+    choicesMade?: readonly string[];
     bestBond?: number;
     bestResolve?: number;
     maxDrift?: number;
@@ -101,6 +109,7 @@ export class DossierModal {
     endingsSeen?: readonly string[];
     transcripts?: readonly CommsBeat[];
     arcSummary?: { label: string; accent: string; summary: string };
+    choicesMade?: readonly string[];
     bestBond?: number;
     bestResolve?: number;
     maxDrift?: number;
@@ -139,6 +148,17 @@ export class DossierModal {
       const bBond = data.bestBond ?? 0;
       const bRes = data.bestResolve ?? 0;
       const mDrift = data.maxDrift ?? 0;
+      const kStage = getKestrelBondStage(bBond);
+      const choiceList = data.choicesMade ?? [];
+      const choicesHtml =
+        choiceList.length > 0
+          ? `<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:5px">${choiceList
+              .map(
+                (cid) =>
+                  `<span class="end-chip seen" style="border-color:#475569;color:#1e293b;font-size:9px">${getChoiceLoreNote(cid)}</span>`
+              )
+              .join('')}</div>`
+          : '';
       const endingsHtml = Object.values(ENDINGS)
         .map((ed) => {
           const got = seenEnds.includes(ed.id);
@@ -146,13 +166,14 @@ export class DossierModal {
         })
         .join('');
       const arcBox = `
-        <div class="dos-log" style="margin-top:10px;display:flex;gap:10px;align-items:center">
+        <div class="dos-log" style="margin-top:10px;display:flex;gap:10px;align-items:flex-start">
           <div style="width:42px;height:42px;flex-shrink:0">${renderCharacterPortraitSvg('kestrel', mDrift >= 60 ? 'corrupted' : bBond >= 50 ? 'resolute' : 'calm')}</div>
           <div style="flex:1">
-            <div class="dos-head"><strong>CHARACTER ARCS & ENDINGS</strong><span>${seenEnds.length}/3 DISCOVERED</span></div>
+            <div class="dos-head"><strong>KESTREL-4 · ${kStage.code} <span style="color:${kStage.accent}">${kStage.label}</span></strong><span>${seenEnds.length}/3 ENDINGS</span></div>
             <div class="dos-meta" style="margin-bottom:4px">PEAK RESOLVE ${bRes} · KESTREL BOND ${bBond} · MAX DRIFT ${mDrift}</div>
-            <p class="dos-p" style="margin:0 0 6px">${getBondMemoryLine(bBond, data.stats.victories)}</p>
+            <p class="dos-p" style="margin:0 0 6px">${kStage.note} ${getBondMemoryLine(bBond, data.stats.victories)}</p>
             <div class="ending-chips">${endingsHtml}</div>
+            ${choicesHtml}
           </div>
         </div>
       `;

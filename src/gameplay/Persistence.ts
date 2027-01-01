@@ -11,6 +11,7 @@ import { DEFAULT_UNLOCKS } from './Unlocks';
 import { computeMasteryRank, type CareerStats, type SuitSkinId } from './CharacterLore';
 import type { DailyBounty } from './Bounties';
 import { sanitizeAscension, sanitizeMutators, type AscensionTier } from './CustomRun';
+import type { CommsBeat } from './StoryEngine';
 
 export interface LeaderboardEntry {
   score: number;
@@ -65,6 +66,8 @@ export interface PersistedData {
   bestBond?: number;
   bestResolve?: number;
   maxDrift?: number;
+  radioArchive?: CommsBeat[];
+  lastChoices?: string[];
 }
 
 export interface StorageLike {
@@ -301,6 +304,21 @@ export class Persistence {
         bestBond: typeof parsed.bestBond === 'number' && Number.isFinite(parsed.bestBond) ? Math.max(0, Math.min(100, Math.round(parsed.bestBond))) : 0,
         bestResolve: typeof parsed.bestResolve === 'number' && Number.isFinite(parsed.bestResolve) ? Math.max(0, Math.min(100, Math.round(parsed.bestResolve))) : 0,
         maxDrift: typeof parsed.maxDrift === 'number' && Number.isFinite(parsed.maxDrift) ? Math.max(0, Math.min(100, Math.round(parsed.maxDrift))) : 0,
+        radioArchive: Array.isArray(parsed.radioArchive)
+          ? parsed.radioArchive
+              .filter(
+                (b): b is CommsBeat =>
+                  typeof b === 'object' &&
+                  b !== null &&
+                  typeof b.id === 'string' &&
+                  typeof b.line === 'string' &&
+                  (b.speaker === 'vera' || b.speaker === 'kova' || b.speaker === 'kestrel' || b.speaker === 'volkov')
+              )
+              .slice(-48)
+          : [],
+        lastChoices: Array.isArray(parsed.lastChoices)
+          ? Array.from(new Set(parsed.lastChoices.filter((x): x is string => typeof x === 'string'))).slice(-8)
+          : [],
       };
     } catch {
       return fallback;
@@ -574,6 +592,28 @@ export class Persistence {
     }
     if (changed) this.save();
     return isNewEnding;
+  }
+
+  archiveCommsBeats(beats: readonly CommsBeat[]): number {
+    if (beats.length === 0) return 0;
+    const arch = (this.data.radioArchive ??= []);
+    let added = 0;
+    for (const b of beats) {
+      if (!arch.some((x) => x.id === b.id)) {
+        arch.push({ id: b.id, speaker: b.speaker, mood: b.mood, line: b.line });
+        added++;
+      }
+    }
+    if (arch.length > 48) {
+      arch.splice(0, arch.length - 48);
+    }
+    if (added > 0) this.save();
+    return added;
+  }
+
+  recordRunChoices(choices: readonly string[]): void {
+    this.data.lastChoices = Array.from(new Set(choices)).slice(-8);
+    this.save();
   }
 
   exportSaveJson(): string {

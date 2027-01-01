@@ -782,3 +782,57 @@ export function getStoryArcSummary(state: NarrativeState): {
     summary: 'Ridge 04 watches every choice you log between sectors.',
   };
 }
+
+export function getKestrelBondStage(bond: number): {
+  code: string;
+  label: string;
+  accent: string;
+  note: string;
+} {
+  const b = Math.max(0, Math.min(100, Math.round(bond)));
+  if (b >= 80) {
+    return {
+      code: 'STAGE 04',
+      label: 'DEVOTED',
+      accent: '#047857',
+      note: 'Protective wing-lock enabled in memory. Refuses to abandon the ridge.',
+    };
+  }
+  if (b >= 55) {
+    return {
+      code: 'STAGE 03',
+      label: 'SYNCED',
+      accent: '#0369a1',
+      note: 'Shares predictive telemetry before the lead even raises the Vane.',
+    };
+  }
+  if (b >= 25) {
+    return {
+      code: 'STAGE 02',
+      label: 'CURIOUS',
+      accent: '#b45309',
+      note: 'Replays crew laughs and whistling between combat sectors.',
+    };
+  }
+  return {
+    code: 'STAGE 01',
+    label: 'DIAGNOSTIC',
+    accent: '#475569',
+    note: 'Factory tactical subroutine active. Emotional cache unindexed.',
+  };
+}
+
+const CHOICE_LORE_NOTES: Record<string, string> = {
+  c1_blackbox: 'Indexed the 2019 blackbox laughter into KESTREL-4.',
+  c1_capacitor: 'Siphoned Volkov’s capacitor into the Vane pack.',
+  c2_purge: 'Burned the spore relay to quiet the conservatory choir.',
+  c2_archive: 'Let KESTREL-4 preserve the crew’s B-Dorian whistle.',
+  c3_forgive: 'Cleared Kova’s chalked fault line on the spillway.',
+  c3_listen: 'Opened Volkov’s private ridge broadcast band.',
+  c4_promise: 'Logged a vow to silence The First Broadcast below.',
+  c4_vessel: 'Offered the sweeper suit as a live carrier vessel.',
+};
+
+export function getChoiceLoreNote(choiceId: string): string {
+  return CHOICE_LORE_NOTES[choiceId] ?? choiceId.toUpperCase();
+}
