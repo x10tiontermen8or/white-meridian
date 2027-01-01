@@ -277,6 +277,7 @@ export class GameEngine {
   private signalSurge = createSignalSurgeState();
   private parryGlintCooldown = 0;
   private botPingTimer = 0;
+  private lastPingCommsAt = -20;
   private practicalLights: THREE.PointLight[] = [];
   private ghostMesh: THREE.Mesh;
   private dashGhosts: PooledGhost[] = [];
@@ -1017,7 +1018,8 @@ export class GameEngine {
         buildItems,
         getActiveSynergies(this.upgradeStacks),
         { ...this.persistence.state.settings },
-        getNearSynergies(this.upgradeStacks)
+        getNearSynergies(this.upgradeStacks),
+        this.narrative
       );
       this.touchControls.setVisible(false);
     } else if (this.sm.state === 'PAUSED') {
@@ -1162,7 +1164,8 @@ export class GameEngine {
       this.hud.showRadioLog('RANGE 00', 'DEFLECT CHAMBER', 'Practice Perfect Deflects [RMB/K], Strikes [LMB/J], and Meridian Pulse [Q/E].');
     } else {
       this.cameraRig.triggerSectorIntro();
-      this.narrative = createInitialNarrativeState();
+      this.lastPingCommsAt = -20;
+    this.narrative = createInitialNarrativeState();
       this.pendingChoiceReply = null;
       this.commsOverlay.clear();
       this.commsOverlay.clearHistory();
@@ -2287,8 +2290,8 @@ export class GameEngine {
         if (this.bot && this.bot.state !== 'disabled') {
           this.spawnFloatingLabel(this.bot.x, 1.9, this.bot.z, 'COVERING!', '#38bdf8');
         }
-        if (this.elapsedSeconds - this.botPingTimer > 12) {
-          this.botPingTimer = this.elapsedSeconds;
+        if (this.elapsedSeconds - this.lastPingCommsAt > 12) {
+          this.lastPingCommsAt = this.elapsedSeconds;
           this.commsOverlay.enqueue(getTacticalPingBeat('vent', this.bot !== null, this.persistence.state.leadSweeper ?? 'vera'));
         }
       } else if (farSniper) {
@@ -2298,8 +2301,8 @@ export class GameEngine {
         if (this.bot && this.bot.state !== 'disabled') {
           this.spawnFloatingLabel(this.bot.x, 1.9, this.bot.z, 'PAINTED!', '#38bdf8');
         }
-        if (this.elapsedSeconds - this.botPingTimer > 12) {
-          this.botPingTimer = this.elapsedSeconds;
+        if (this.elapsedSeconds - this.lastPingCommsAt > 12) {
+          this.lastPingCommsAt = this.elapsedSeconds;
           this.commsOverlay.enqueue(getTacticalPingBeat('sniper', this.bot !== null, this.persistence.state.leadSweeper ?? 'vera'));
         }
       } else {
@@ -2308,8 +2311,8 @@ export class GameEngine {
         if (this.bot && this.bot.state !== 'disabled') {
           this.spawnFloatingLabel(this.bot.x, 1.9, this.bot.z, 'ON IT!', '#38bdf8');
         }
-        if (this.elapsedSeconds - this.botPingTimer > 12) {
-          this.botPingTimer = this.elapsedSeconds;
+        if (this.elapsedSeconds - this.lastPingCommsAt > 12) {
+          this.lastPingCommsAt = this.elapsedSeconds;
           const pingCtx =
             this.boss?.active && !this.boss.defeated && this.currentRoomIndex === this.layout.bossArenaIndex
               ? 'boss'

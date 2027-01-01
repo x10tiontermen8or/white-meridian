@@ -11,6 +11,8 @@ import { copyChallengeLink, copyEmojiShareGrid, exportRunCardPng } from './RunCa
 import { buildContextualRunTip } from '../gameplay/RunTips';
 import {
   getChoiceLoreNote,
+  getKestrelBondStage,
+  getStoryArcSummary,
   SPEAKER_META,
   type CommsBeat,
   type EndingDef,
@@ -400,12 +402,30 @@ export class HudController {
     buildItems: Array<{ label: string; stacks: number; accent: string }> = [],
     synergies: Array<{ name: string; accent: string }> = [],
     settings: AccessibilitySettings = { shakeScale: 1, reducedMotion: false, colorblindMode: false },
-    nearSynergies: Array<{ name: string; missingLabel: string; accent: string }> = []
+    nearSynergies: Array<{ name: string; missingLabel: string; accent: string }> = [],
+    narrative?: NarrativeState
   ): void {
     this.clearModalKeyHandler();
     this.modalState = 'PAUSED';
     this.modalLayer.classList.remove('hidden');
     this.seedPauseLabel.textContent = seedCode;
+    const arcStrip = narrative
+      ? (() => {
+          const arc = getStoryArcSummary(narrative);
+          const ks = getKestrelBondStage(narrative.bond);
+          return `<div class="pause-build" style="flex-direction:column;align-items:stretch;gap:6px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.06);border:1px solid rgba(15,23,42,0.08)">
+            <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:9px;font-weight:800;letter-spacing:0.1em">
+              <span style="color:${arc.accent}">${arc.label}</span>
+              <span style="color:${ks.accent}">KESTREL · ${ks.label}</span>
+            </div>
+            <div class="arc-meters compact" style="margin:0;justify-content:space-between">
+              <span><i>RESOLVE</i><b style="width:${narrative.resolve}%;background:#38bdf8"></b><em>${narrative.resolve}</em></span>
+              <span><i>BOND</i><b style="width:${narrative.bond}%;background:#34d399"></b><em>${narrative.bond}</em></span>
+              <span><i>DRIFT</i><b style="width:${narrative.signalDrift}%;background:#f59e0b"></b><em>${narrative.signalDrift}</em></span>
+            </div>
+          </div>`;
+        })()
+      : '';
     const buildHtml =
       buildItems.length > 0 || synergies.length > 0 || nearSynergies.length > 0
         ? `<div class="pause-build">
@@ -418,6 +438,7 @@ export class HudController {
       <div class="modal-card compact ui-interactive">
         <div class="modal-eyebrow">${runMode === 'PURE_SKILL' ? 'PURE SKILL' : 'STANDARD'} · SEED ${seedCode}</div>
         <h2 class="modal-title">PAUSED</h2>
+        ${arcStrip}
         ${buildHtml}
         <div class="vol-sliders">
           <label><span>MUSIC</span><input type="range" id="vol-music" min="0" max="100" value="${Math.round(musicVol * 100)}" /></label>
@@ -433,7 +454,7 @@ export class HudController {
           <button type="button" class="pill-btn ${settings.showFps ? 'selected' : ''}" id="opt-fps">FPS</button>
           <button type="button" class="pill-btn" id="opt-photo">PHOTO [H]</button>
         </div>
-        <div class="pause-keys">WASD Move · LMB/J Strike · RMB/K Deflect · Space Dash · Q/E Pulse · F3 Dev Stats · H Photo</div>
+        <div class="pause-keys">WASD Move · LMB/J Strike · RMB/K Deflect · Space Dash · Q/E Pulse · C Ping · N Comms · M Mute · F3 Stats · H Photo</div>
         <div class="modal-actions">
           <button type="button" class="primary-btn" id="btn-resume">RESUME</button>
           <button type="button" class="ghost-btn" id="btn-dos-p">DOSSIER</button>
