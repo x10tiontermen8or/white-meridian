@@ -169,24 +169,25 @@ export class AtmosphereSystem {
         new THREE.MeshBasicMaterial({ color: 0xcffafe, transparent: true, opacity: 0.22, side: THREE.DoubleSide })
       );
       for (const side of [-1, 1]) {
-        const xPos = centerX + side * 17.4;
-        const plinth = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.1, 0.5, 68)), footMat);
-        plinth.position.set(xPos, 0.25, centerZ - 36);
+        // Grounded flush along the Conservatory planter terrace edge (no floating side beam!)
+        const xPos = centerX + side * 14.9;
+        const plinth = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.15, 0.55, 66)), footMat);
+        plinth.position.set(xPos, 0.25, centerZ - 34);
         this.group.add(plinth);
-        const beam = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.32, 0.28, 68)), trussMat);
-        beam.position.set(xPos, 5.4, centerZ - 36);
+        const beam = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.36, 0.3, 66)), trussMat);
+        beam.position.set(xPos, 4.9, centerZ - 34);
         this.group.add(beam);
-        const strip = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(1.8, 66)), eaveMat);
+        const strip = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(1.6, 64)), eaveMat);
         strip.rotation.x = -Math.PI / 2;
         strip.rotation.y = side * 0.35;
-        strip.position.set(xPos - side * 0.7, 5.65, centerZ - 36);
+        strip.position.set(xPos - side * 0.55, 5.12, centerZ - 34);
         this.group.add(strip);
-        for (let i = 0; i < 4; i++) {
-          const zPos = centerZ - i * 20 - 8;
-          const post = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.42, 5.4, 0.42)), trussMat);
-          post.position.set(xPos, 2.7, zPos);
-          const cap = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.74, 0.35, 0.74)), footMat);
-          cap.position.set(xPos, 0.18, zPos);
+        for (let i = 0; i < 5; i++) {
+          const zPos = centerZ - i * 16 - 4;
+          const post = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.46, 4.9, 0.46)), trussMat);
+          post.position.set(xPos, 2.45, zPos);
+          const cap = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.84, 0.38, 0.84)), footMat);
+          cap.position.set(xPos, 0.19, zPos);
           this.group.add(post, cap);
         }
       }

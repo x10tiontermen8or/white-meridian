@@ -173,32 +173,32 @@ export class DioramaPropsEnhancer {
       this.group.add(catLine);
       this.swayLines.push({ mesh: catLine, baseY: 0, phase: 0.2 });
 
-      // Cozy hanging alpine festoon string-lights along Sector 1 north yard (1 instanced bulb mesh!)
+      // Cozy hanging alpine festoon string-lights anchored strictly east of Sector 1 blast door!
       const bulbPts: THREE.Vector3[] = [];
       const bulbCount = 9;
       for (let i = 0; i <= 16; i++) {
         const t = i / 16;
-        bulbPts.push(new THREE.Vector3(-4.2 + t * 8.4, 2.85 - Math.sin(t * Math.PI) * 0.75, 0));
+        bulbPts.push(new THREE.Vector3(-4.0 + t * 8.0, 2.85 - Math.sin(t * Math.PI) * 0.72, 0));
       }
       const fWire = new THREE.Line(
         this.tg(new THREE.BufferGeometry().setFromPoints(bulbPts)),
         this.tm(new THREE.LineBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.55 }))
       );
-      fWire.position.set(r0.centerX + 4.4, 0, catZ);
+      fWire.position.set(r0.centerX + 5.7, 0, catZ);
       const bulbGeo = this.tg(new THREE.SphereGeometry(0.085, 6, 6));
       const bulbMat = this.tm(new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.92 }));
       this.pulsingMats.push({ mat: bulbMat, base: 0.85, phase: 1.1 });
       const bulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, bulbCount);
       for (let i = 0; i < bulbCount; i++) {
         const t = (i + 0.5) / bulbCount;
-        this.tmpPos.set(r0.centerX + 0.2 + t * 8.4, 2.77 - Math.sin(t * Math.PI) * 0.75, catZ);
+        this.tmpPos.set(r0.centerX + 1.7 + t * 8.0, 2.77 - Math.sin(t * Math.PI) * 0.72, catZ);
         this.tmpScale.setScalar(1);
         this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
         bulbs.setMatrixAt(i, this.tmpMat);
       }
       bulbs.instanceMatrix.needsUpdate = true;
       this.group.add(fWire, bulbs);
-      this.flags.push({ mesh: fWire, phase: -1 }); // sentinel skipped below via separate list — keep clean!
+      this.flags.push({ mesh: fWire, phase: -1 });
 
       // High-altitude gliding snowbird silhouettes circling lazily over Sector 1 ridge!
       const birdMat = this.tm(new THREE.MeshBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.62 }));

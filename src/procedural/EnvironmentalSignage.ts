@@ -29,6 +29,19 @@ function makeStencilTexture(text: string, subText: string, ink: string, accent: 
   return tex;
 }
 
+const SECTOR_STENCIL_LABELS: readonly [string, string, string][] = [
+  ['ALPINE // ENTRY', 'SNOWCAT // YARD', 'PAD // APPROACH'],
+  ['HYDRO // ENTRY', 'SPORE // WING', 'GLASS // LOCK'],
+  ['DAM // ENTRY', 'SPILLWAY // RING', 'SLUICE // GATE'],
+  ['BORE // 280M', 'STEAM // DECK', 'SHAFT // RIM'],
+  ['VAULT // 04', 'SIGNAL // NAVE', 'BROADCAST // LOCK'],
+];
+
+export function getSectorFloorLabel(sectorIndex: number, roomIndex: number): string {
+  const row = SECTOR_STENCIL_LABELS[Math.max(0, Math.min(4, sectorIndex))];
+  return row[Math.max(0, Math.min(2, roomIndex))];
+}
+
 /**
  * Adds Cold-War architectural stenciled floor numbers, warning markings & gently swaying cables.
  */
@@ -48,7 +61,7 @@ export class EnvironmentalSignage {
     for (const room of rooms) {
       if (room.kind === 'boss') continue;
       const code = `0${room.index + 1}`;
-      const sub = room.index === 0 ? 'MERIDIAN // ENTRY' : room.index === 1 ? 'SIGNAL // WING' : 'AIRLOCK // NORTH';
+      const sub = getSectorFloorLabel(theme.index, room.index);
       const tex = makeStencilTexture(code, sub, ink, accent);
       this.textures.push(tex);
       const geo = new THREE.PlaneGeometry(5.6, 2.1);

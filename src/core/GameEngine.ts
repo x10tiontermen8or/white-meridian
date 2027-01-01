@@ -279,6 +279,7 @@ export class GameEngine {
   private parryGlintCooldown = 0;
   private botPingTimer = 0;
   private lastPingCommsAt = -20;
+  private floorSonar = { active: false, x: 0, z: 0, progress: 0, color: 0x38bdf8 };
   private practicalLights: THREE.PointLight[] = [];
   private ghostMesh: THREE.Mesh;
   private dashGhosts: PooledGhost[] = [];
@@ -1847,15 +1848,38 @@ export class GameEngine {
     this.cameraRig.update(realDt);
     this.updateSunTarget();
 
-    // Animate room GLSL shaders (molten lava sea, swirling vent cores, 3D floor motion-tracker sonar sweep!)
+    // Animate room GLSL shaders (molten lava sea, swirling vent cores, reactive 3D floor sonar sweep!)
     const uTimeVal = this.sm.state === 'TITLE' ? this.titleTime : this.elapsedSeconds;
+    if (this.floorSonar.active) {
+      this.floorSonar.progress += realDt * 1.45;
+      if (this.floorSonar.progress >= 1.0) {
+        this.floorSonar.active = false;
+        this.floorSonar.progress = 0;
+      }
+    }
     const pTrack = this.players[0];
     const trackerCycle = this.sm.state === 'PLAYING' ? (this.elapsedSeconds * 0.42) % 1.0 : -1;
-    const trackerPulse = trackerCycle >= 0 && trackerCycle < 0.72 ? trackerCycle / 0.72 : -1;
+    const trackerPulse = this.floorSonar.active
+      ? this.floorSonar.progress
+      : trackerCycle >= 0 && trackerCycle < 0.72
+        ? trackerCycle / 0.72
+        : -1;
     for (const sm of this.roomShaderMats) {
       sm.uniforms.uTime.value = uTimeVal;
       if (sm.uniforms.uTrackerPulse && sm.uniforms.uTrackerPos && pTrack) {
-        (sm.uniforms.uTrackerPos.value as THREE.Vector2).set(pTrack.x, pTrack.z);
+        if (this.floorSonar.active) {
+          (sm.uniforms.uTrackerPos.value as THREE.Vector2).set(this.floorSonar.x, this.floorSonar.z);
+          if (sm.uniforms.uTrackerColor) {
+            (sm.uniforms.uTrackerColor.value as THREE.Color).setHex(this.floorSonar.color);
+          }
+        } else {
+          (sm.uniforms.uTrackerPos.value as THREE.Vector2).set(pTrack.x, pTrack.z);
+          if (sm.uniforms.uTrackerColor) {
+            (sm.uniforms.uTrackerColor.value as THREE.Color).setHex(
+              this.theme.index >= 3 ? 0x38bdf8 : 0x0284c7
+            );
+          }
+        }
         sm.uniforms.uTrackerPulse.value = trackerPulse;
       }
     }
@@ -2287,6 +2311,7 @@ export class GameEngine {
       const p0 = this.players[0];
       this.animStates[0].emoteTimer = 0.65;
       this.audio.playEmotePing();
+      this.triggerFloorSonar(p0.x, p0.z, p0.bleedStacks > 0 ? 0x34d399 : 0x38bdf8);
       const readyVent =
         p0.bleedStacks > 0
           ? this.vents.find((v) => v.roomIndex === this.currentRoomIndex && v.cooldown <= 0)
@@ -3404,6 +3429,7 @@ export class GameEngine {
     this.flareWash = 0.8;
     this.cameraRig.addZoomPunch(1.1);
     this.shake(0.65);
+    this.triggerFloorSonar(p.x, p.z, 0xfef08a);
     this.spawnShockwave(p.x, p.z, 12.2, 0x38bdf8, 0.55);
     this.spawnShockwave(p.x, p.z, 8.2, 0xfef08a, 0.42);
     this.spawnParticles(p.x, 0.9, p.z, 0x38bdf8, 22, 'spark');
@@ -3633,6 +3659,9 @@ export class GameEngine {
       this.boss.stateTimer = 2.0;
       this.boss.staggerTimer = 1.6;
       mult = 2.2;
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.045);
+      this.impactFramePulse = Math.max(this.impactFramePulse, 0.65);
+      this.cameraRig.addZoomPunch(0.45);
       this.spawnFloatingLabel(this.boss.x, 2.7, this.boss.z, 'REGEN BROKEN!', '#34d399');
       this.spawnShockwave(this.boss.x, this.boss.z, 4.2, 0x34d399, 0.45);
     }
@@ -3651,6 +3680,10 @@ export class GameEngine {
           this.boss.shieldBrokenTimer = 4.6;
           this.boss.staggerTimer = 1.4;
           mult = 2.0;
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.055);
+          this.impactFramePulse = Math.max(this.impactFramePulse, 0.8);
+          this.cameraRig.addZoomPunch(0.5);
+          this.spawnParticles(this.boss.x, 1.2, this.boss.z, 0xfbbf24, 18, 'shard');
           this.spawnFloatingLabel(this.boss.x, 2.8, this.boss.z, 'ARMOR SHATTERED!', '#ffb347');
         } else {
           mult *= 0.45;
@@ -4747,11 +4780,25 @@ export class GameEngine {
     }
   }
 
-  private detonateBarrel(b: BarrelEntity): void {
+  private triggerFloorSonar(x: number, z: number, color: number): void {
+    this.floorSonar.active = true;
+    this.floorSonar.x = x;
+    this.floorSonar.z = z;
+    this.floorSonar.progress = 0.02;
+    this.floorSonar.color = color;
+  }
+
+  private detonateBarrel(b: BarrelEntity, isChain = false): void {
     if (b.exploded) return;
     b.exploded = true;
     const mesh = this.barrelMeshes.get(b.id);
     if (mesh) mesh.visible = false;
+    if (isChain) {
+      this.addScore(120);
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.036);
+      this.cameraRig.addZoomPunch(0.45);
+      this.spawnFloatingLabel(b.x, 2.55, b.z, 'CHAIN BLAST!', '#fbbf24');
+    }
 
     const radius = 3.8;
     const color = b.kind === 'cryo' ? 0x38bdf8 : 0xf97316;
@@ -4830,7 +4877,7 @@ export class GameEngine {
       if (pb.timer <= 0) {
         if (bMesh) bMesh.scale.setScalar(1);
         this.pendingBarrelBlasts.splice(i, 1);
-        if (!pb.barrel.exploded) this.detonateBarrel(pb.barrel);
+        if (!pb.barrel.exploded) this.detonateBarrel(pb.barrel, true);
       }
     }
     for (let i = this.crateRecoils.length - 1; i >= 0; i--) {
