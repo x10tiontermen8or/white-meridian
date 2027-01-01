@@ -44,6 +44,7 @@ import {
   applyNarrativeDelta,
   createInitialNarrativeState,
   getBossIntroBeat,
+  getBossLastStandBeat,
   getBossMidBeat,
   getBossVictoryBeat,
   getChoiceAfterSector,
@@ -54,6 +55,7 @@ import {
   getRoomClearBeat,
   getSectorEntryBanter,
   getStoryArcSummary,
+  getTacticalPingBeat,
   resolveEnding,
   type CommsBeat,
   type NarrativeState,
@@ -2285,6 +2287,10 @@ export class GameEngine {
         if (this.bot && this.bot.state !== 'disabled') {
           this.spawnFloatingLabel(this.bot.x, 1.9, this.bot.z, 'COVERING!', '#38bdf8');
         }
+        if (this.elapsedSeconds - this.botPingTimer > 12) {
+          this.botPingTimer = this.elapsedSeconds;
+          this.commsOverlay.enqueue(getTacticalPingBeat('vent', this.bot !== null, this.persistence.state.leadSweeper ?? 'vera'));
+        }
       } else if (farSniper) {
         farSniper.paintedTimer = Math.max(farSniper.paintedTimer, 4.0);
         this.spawnShockwave(farSniper.x, farSniper.z, 3.0, 0xf43f5e, 0.5);
@@ -2292,11 +2298,25 @@ export class GameEngine {
         if (this.bot && this.bot.state !== 'disabled') {
           this.spawnFloatingLabel(this.bot.x, 1.9, this.bot.z, 'PAINTED!', '#38bdf8');
         }
+        if (this.elapsedSeconds - this.botPingTimer > 12) {
+          this.botPingTimer = this.elapsedSeconds;
+          this.commsOverlay.enqueue(getTacticalPingBeat('sniper', this.bot !== null, this.persistence.state.leadSweeper ?? 'vera'));
+        }
       } else {
         this.spawnShockwave(p0.x, p0.z, 3.8, 0x38bdf8, 0.42);
         this.spawnFloatingLabel(p0.x, 2.15, p0.z, pickCharacterBark('emote_push'), '#38bdf8');
         if (this.bot && this.bot.state !== 'disabled') {
           this.spawnFloatingLabel(this.bot.x, 1.9, this.bot.z, 'ON IT!', '#38bdf8');
+        }
+        if (this.elapsedSeconds - this.botPingTimer > 12) {
+          this.botPingTimer = this.elapsedSeconds;
+          const pingCtx =
+            this.boss?.active && !this.boss.defeated && this.currentRoomIndex === this.layout.bossArenaIndex
+              ? 'boss'
+              : this.enemies.some((e) => e.roomIndex === this.currentRoomIndex && e.hp > 0)
+                ? 'contact'
+                : 'clear';
+          this.commsOverlay.enqueue(getTacticalPingBeat(pingCtx, this.bot !== null, this.persistence.state.leadSweeper ?? 'vera'));
         }
       }
     }
@@ -2604,6 +2624,12 @@ export class GameEngine {
       if (this.boss.hp <= this.boss.maxHp * 0.52 && !this.narrative.beatsSeen.includes(`boss_mid_${this.boss.id}`)) {
         this.narrative.beatsSeen.push(`boss_mid_${this.boss.id}`);
         this.commsOverlay.enqueue(getBossMidBeat(this.boss.id, this.narrative));
+      }
+      if (this.boss.hp > 0 && this.boss.hp <= this.boss.maxHp * 0.24 && !this.narrative.beatsSeen.includes(`boss_ls_${this.boss.id}`)) {
+        this.narrative.beatsSeen.push(`boss_ls_${this.boss.id}`);
+        this.commsOverlay.enqueue(getBossLastStandBeat(this.boss.id, this.narrative));
+        this.cameraRig.addZoomPunch(0.42);
+        this.audio.setBossPhaseTempo(3);
       }
       if (this.boss.phase !== this.lastBossPhase) {
         this.lastBossPhase = this.boss.phase;

@@ -750,6 +750,119 @@ export function getBossVictoryBeat(bossId: BossId, state: NarrativeState): Comms
   }
 }
 
+/**
+ * Dramatic final-stand radio beat triggered once per boss below 24% HP.
+ */
+export function getBossLastStandBeat(bossId: BossId, state: NarrativeState): CommsBeat {
+  const promiseMade = state.choicesMade.includes('c4_promise');
+  const vesselMade = state.choicesMade.includes('c4_vessel');
+  switch (bossId) {
+    case 'relay_walker':
+      return {
+        id: 'ls_relay',
+        speaker: 'kestrel',
+        mood: 'alert',
+        line: 'Leg servos sparking red! One more clean parry breaks the dish array!',
+      };
+    case 'mimic_host':
+      return {
+        id: 'ls_mimic',
+        speaker: 'vera',
+        mood: 'strained',
+        line: 'Its choir is cracking—don’t give it room to bloom again!',
+      };
+    case 'gatekeeper_twins':
+      return {
+        id: 'ls_twins',
+        speaker: 'kova',
+        mood: 'resolute',
+        line: 'Core plating wide open! Finish the interlock right now!',
+      };
+    case 'cryo_leviathan':
+      return {
+        id: 'ls_cryo',
+        speaker: 'kestrel',
+        mood: 'alert',
+        line: 'Thermal core destabilizing! Watch the rim tiles and strike through!',
+      };
+    case 'director_volkov':
+      return {
+        id: 'ls_volkov',
+        speaker: 'volkov',
+        mood: vesselMade ? 'corrupted' : 'strained',
+        line: promiseMade
+          ? 'So you mean to keep that vow? Then end the song—if you can bear the quiet.'
+          : vesselMade
+            ? 'Almost tuned! Let the last chord finish inside your armor!'
+            : 'No! Seven winters in the dark—I will not go back to silence alone!',
+      };
+  }
+}
+
+/**
+ * Context-aware KESTREL-4 / partner spoken reply on tactical ping ([C] / [V]).
+ */
+export function getTacticalPingBeat(
+  ctx: 'vent' | 'sniper' | 'boss' | 'clear' | 'contact',
+  hasBot: boolean,
+  lead: 'vera' | 'kova'
+): CommsBeat {
+  const speaker: SpeakerId = hasBot ? 'kestrel' : lead === 'vera' ? 'kova' : 'vera';
+  if (ctx === 'vent') {
+    return {
+      id: `ping_vent_${speaker}`,
+      speaker,
+      mood: 'alert',
+      line: hasBot
+        ? 'Green vent marked on floor. Purge your phase-seal before the drain spikes!'
+        : 'Thermal vent’s live! Get over there and burn off that bleed!',
+      durationSec: 3.1,
+    };
+  }
+  if (ctx === 'sniper') {
+    return {
+      id: `ping_sniper_${speaker}`,
+      speaker,
+      mood: 'alert',
+      line: hasBot
+        ? 'Laser post painted. Wait for the glint and turn that rail back on them.'
+        : 'Sniper locked. Catch the beam with the Vane!',
+      durationSec: 3.1,
+    };
+  }
+  if (ctx === 'boss') {
+    return {
+      id: `ping_boss_${speaker}`,
+      speaker,
+      mood: 'resolute',
+      line: hasBot
+        ? 'Tracking primary target harmonic. Watch for the ring expansion before parrying.'
+        : 'Eyes on the big one. Don’t blink when the beat drops.',
+      durationSec: 3.1,
+    };
+  }
+  if (ctx === 'clear') {
+    return {
+      id: `ping_clear_${speaker}`,
+      speaker,
+      mood: 'calm',
+      line: hasBot
+        ? 'Sector quiet. Open blast gate is pulsing ahead when you’re ready.'
+        : 'All quiet. Let’s move before the ridge shifts again.',
+      durationSec: 3.0,
+    };
+  }
+  return {
+    id: `ping_contact_${speaker}`,
+    speaker,
+    mood: 'alert',
+    line: hasBot
+      ? 'Covering your flank. Keep moving to stay ahead of the bleed clock.'
+      : 'Right behind you. Break their line!',
+    durationSec: 2.9,
+  };
+}
+
 export function getStoryArcSummary(state: NarrativeState): {
   label: string;
   accent: string;
