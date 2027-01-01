@@ -72,6 +72,7 @@ export class DossierModal {
     runHistory?: readonly RunHistoryEntry[];
     endingsSeen?: readonly string[];
     transcripts?: readonly CommsBeat[];
+    arcSummary?: { label: string; accent: string; summary: string };
     bestBond?: number;
     bestResolve?: number;
     maxDrift?: number;
@@ -99,6 +100,7 @@ export class DossierModal {
     runHistory?: readonly RunHistoryEntry[];
     endingsSeen?: readonly string[];
     transcripts?: readonly CommsBeat[];
+    arcSummary?: { label: string; accent: string; summary: string };
     bestBond?: number;
     bestResolve?: number;
     maxDrift?: number;
@@ -219,8 +221,15 @@ export class DossierModal {
         `</div>`;
     } else if (this.tab === 'radio') {
       const txs = data.transcripts ?? [];
+      const arcBanner = data.arcSummary
+        ? `<div class="dos-log" style="border-left:3px solid ${data.arcSummary.accent};margin-bottom:10px">
+            <div class="dos-head"><strong style="color:${data.arcSummary.accent}">SIGNAL TRAJECTORY · ${data.arcSummary.label}</strong><span>LIVE ARC</span></div>
+            <p class="dos-p" style="margin:0">${data.arcSummary.summary}</p>
+          </div>`
+        : '';
       bodyHtml =
-        txs.length === 0
+        arcBanner +
+        (txs.length === 0
           ? `<div class="dos-card"><p class="dos-p">No radio transmissions logged yet this run. Deploy to intercept Ridge 04 comms.</p></div>`
           : `<div class="dos-list">${txs
               .slice()
@@ -235,7 +244,7 @@ export class DossierModal {
                   </div>
                 </div>`;
               })
-              .join('')}</div>`;
+              .join('')}</div>`);
     } else if (this.tab === 'synergy') {
       const nameOf = (id: string) => UPGRADE_POOL.find((u) => u.id === id)?.name ?? id.toUpperCase();
       bodyHtml = `<div class="dos-head" style="margin-bottom:8px;opacity:0.75"><strong>${UPGRADE_POOL.length} AUGMENTS · ${SYNERGY_EVOLUTIONS.length} EVOLUTIONS</strong><span>CODEX</span></div><div class="dos-list">` +

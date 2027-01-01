@@ -2170,8 +2170,10 @@ body {
   letter-spacing: 0.08em;
   color: #34d399;
   padding: 4px 8px;
+  margin-right: 4px;
+  white-space: nowrap;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.72);
+  background: rgba(15, 23, 42, 0.78);
   border: 1px solid rgba(52, 211, 153, 0.35);
 }
 

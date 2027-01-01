@@ -2297,25 +2297,39 @@ export class MeshFactory {
 
   buildLoreTerminalMesh(color = 0x38bdf8): { group: THREE.Group; beacon: THREE.Mesh } {
     const group = new THREE.Group();
-    group.add(this.createContactShadow(0.65, 0.45));
+    group.add(this.createContactShadow(0.72, 0.52));
+    const darkTrim = this.m(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.6 }));
+    const plinth = new THREE.Mesh(this.g(makeChamferedBoxGeometry(0.92, 0.16, 0.72, 0.03, 0.06)), darkTrim);
+    plinth.receiveShadow = true;
     const base = new THREE.Mesh(
-      this.g(makeChamferedBoxGeometry(0.75, 0.72, 0.56, 0.06, 0.08)),
-      this.m(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.5 }))
+      this.g(makeChamferedBoxGeometry(0.74, 0.72, 0.54, 0.05, 0.08)),
+      this.m(new THREE.MeshStandardMaterial({ color: 0x3b4859, roughness: 0.52, metalness: 0.45 }))
     );
+    base.position.y = 0.14;
     base.castShadow = true;
-    group.add(base);
+    // Dual Cold-War magnetic reel-tape spools mounted on top of the archive housing!
+    const reelGeo = this.g(new THREE.CylinderGeometry(0.14, 0.14, 0.07, 12));
+    reelGeo.rotateX(Math.PI / 2);
+    const reelL = new THREE.Mesh(reelGeo, darkTrim);
+    reelL.position.set(-0.18, 0.88, 0.12);
+    const reelR = new THREE.Mesh(reelGeo, darkTrim);
+    reelR.position.set(0.18, 0.88, 0.12);
     const screen = new THREE.Mesh(
       this.g(new THREE.BoxGeometry(0.5, 0.28, 0.08)),
       this.m(new THREE.MeshBasicMaterial({ color }))
     );
-    screen.position.set(0, 0.52, 0.28);
-    group.add(screen);
+    screen.position.set(0, 0.58, 0.26);
     const beacon = new THREE.Mesh(
       this.g(new THREE.OctahedronGeometry(0.22, 0)),
       this.m(new THREE.MeshBasicMaterial({ color: 0xfef08a }))
     );
-    beacon.position.y = 1.32;
-    group.add(beacon);
+    beacon.position.y = 1.42;
+    group.add(plinth, base, reelL, reelR, screen, beacon);
+    batchStaticGroup(group, {
+      excludeObjects: new Set<THREE.Object3D>([beacon]),
+      outGeos: this.geometries,
+      outMats: this.materials,
+    });
     return { group, beacon };
   }
 
@@ -2329,17 +2343,29 @@ export class MeshFactory {
 
   buildEmpConsoleMesh(): { group: THREE.Group; orb: THREE.Mesh; orbMat: THREE.MeshBasicMaterial } {
     const group = new THREE.Group();
-    group.add(this.createContactShadow(0.72, 0.5));
+    group.add(this.createContactShadow(0.78, 0.54));
+    const bodyMat = this.m(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.65 }));
+    const accentMat = this.m(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.48, metalness: 0.55 }));
     const base = new THREE.Mesh(
       this.g(makeChamferedBoxGeometry(0.84, 0.88, 0.72, 0.06, 0.09)),
-      this.m(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.65 }))
+      bodyMat
     );
     base.castShadow = true;
-    group.add(base);
+    // Dual flanking cylindrical discharge capacitors!
+    const capGeo = this.g(new THREE.CylinderGeometry(0.11, 0.13, 0.76, 10));
+    const capL = new THREE.Mesh(capGeo, accentMat);
+    capL.position.set(-0.48, 0.42, 0);
+    const capR = new THREE.Mesh(capGeo, accentMat);
+    capR.position.set(0.48, 0.42, 0);
     const orbMat = this.m(new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
     const orb = new THREE.Mesh(this.g(new THREE.SphereGeometry(0.24, 12, 12)), orbMat);
-    orb.position.y = 1.32;
-    group.add(orb);
+    orb.position.y = 1.34;
+    group.add(base, capL, capR, orb);
+    batchStaticGroup(group, {
+      excludeObjects: new Set<THREE.Object3D>([orb]),
+      outGeos: this.geometries,
+      outMats: this.materials,
+    });
     return { group, orb, orbMat };
   }
 

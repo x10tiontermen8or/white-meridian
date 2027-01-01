@@ -700,3 +700,85 @@ export function getBondMemoryLine(bond: number, victories: number): string {
   }
   return 'Recover tapes and stand beside your crew to deepen their field bond.';
 }
+
+/**
+ * Emotional aftermath beat fired during the ease-out kill-cam when each boss goes offline.
+ */
+export function getBossVictoryBeat(bossId: BossId, state: NarrativeState): CommsBeat {
+  const highDrift = state.signalDrift >= 50;
+  const highBond = state.bond >= 60;
+  switch (bossId) {
+    case 'relay_walker':
+      return {
+        id: 'vic_relay',
+        speaker: 'kestrel',
+        mood: highBond ? 'resolute' : 'calm',
+        line: 'Dish servo stopped. The stairwell under the helipad is warm—down we go.',
+      };
+    case 'mimic_host':
+      return {
+        id: 'vic_mimic',
+        speaker: 'vera',
+        mood: highDrift ? 'strained' : 'resolute',
+        line: highDrift
+          ? 'It stopped breathing in B-Dorian. Why can I still hear it in my teeth?'
+          : 'Conservatory clear. Whoever sang down here is quiet now.',
+      };
+    case 'gatekeeper_twins':
+      return {
+        id: 'vic_twins',
+        speaker: 'kova',
+        mood: 'resolute',
+        line: 'Spillway locks released. My hands aren’t shaking anymore.',
+      };
+    case 'cryo_leviathan':
+      return {
+        id: 'vic_cryo',
+        speaker: 'kestrel',
+        mood: highBond ? 'resolute' : 'alert',
+        line: 'Bore-shaft stabilized. One floor left—Volkov’s broadcast fills the vault below.',
+      };
+    case 'director_volkov':
+      return {
+        id: 'vic_volkov',
+        speaker: highDrift ? 'volkov' : 'vera',
+        mood: highDrift ? 'corrupted' : 'calm',
+        line: highDrift
+          ? 'Keep the note warm for me, sweeper. I only ever wanted someone to listen.'
+          : 'Carrier flatlined. Listen to that… just clean snow and wind.',
+      };
+  }
+}
+
+export function getStoryArcSummary(state: NarrativeState): {
+  label: string;
+  accent: string;
+  summary: string;
+} {
+  if (state.signalDrift >= 65 && state.signalDrift > state.resolve) {
+    return {
+      label: 'RESONANT // DRIFT',
+      accent: '#b45309',
+      summary: 'The carrier is tuning to your pulse. Heading toward The Second Broadcast.',
+    };
+  }
+  if (state.bond >= 75) {
+    return {
+      label: 'HARMONIC // BOND',
+      accent: '#047857',
+      summary: 'Your crew and KESTREL-4 move as one voice. Heading toward Two Voices.',
+    };
+  }
+  if (state.resolve >= 55) {
+    return {
+      label: 'UNBROKEN // RESOLVE',
+      accent: '#0369a1',
+      summary: 'Clear mind, steady bevel. Heading toward White Silence.',
+    };
+  }
+  return {
+    label: 'STATIC // UNDECIDED',
+    accent: '#475569',
+    summary: 'Ridge 04 watches every choice you log between sectors.',
+  };
+}

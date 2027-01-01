@@ -45,11 +45,13 @@ import {
   createInitialNarrativeState,
   getBossIntroBeat,
   getBossMidBeat,
+  getBossVictoryBeat,
   getChoiceAfterSector,
   getDefeatLine,
   getEventCommsBeat,
   getPrologueBeats,
   getSectorEntryBanter,
+  getStoryArcSummary,
   resolveEnding,
   type CommsBeat,
   type NarrativeState,
@@ -276,6 +278,8 @@ export class GameEngine {
   private dashGhosts: PooledGhost[] = [];
   private dashGhostCursor = 0;
   private dashGhostGeo = new THREE.CapsuleGeometry(0.28, 0.72, 4, 8);
+  private poolCircleGeo = new THREE.CircleGeometry(1, 24);
+  private bossCloneGeo = new THREE.BoxGeometry(0.95, 1.85, 0.95);
   private poolGroup = new THREE.Group();
   private decalCursor = 0;
   private projMatCache = new Map<number, THREE.MeshBasicMaterial>();
@@ -442,6 +446,7 @@ export class GameEngine {
 
     this.decalGeo.rotateX(-Math.PI / 2);
     this.shockGeo.rotateX(-Math.PI / 2);
+    this.poolCircleGeo.rotateX(-Math.PI / 2);
     this.projShockGeo.rotateZ(-Math.PI / 2);
     this.projShockGeo.translate(-1.1, 0, 0);
 
@@ -890,6 +895,8 @@ export class GameEngine {
     this.decalGeo.dispose();
     this.shockGeo.dispose();
     this.dashGhostGeo.dispose();
+    this.poolCircleGeo.dispose();
+    this.bossCloneGeo.dispose();
     for (const sw of this.shockwaves) sw.mat.dispose();
     for (const d of this.decals) d.mat.dispose();
     for (const g of this.dashGhosts) g.mat.dispose();
@@ -940,6 +947,7 @@ export class GameEngine {
       runHistory: this.persistence.state.runHistory ?? [],
       endingsSeen: this.persistence.state.endingsSeen ?? [],
       transcripts: this.commsOverlay.getHistory(),
+      arcSummary: getStoryArcSummary(this.narrative),
       bestBond: this.persistence.state.bestBond ?? 0,
       bestResolve: this.persistence.state.bestResolve ?? 0,
       maxDrift: this.persistence.state.maxDrift ?? 0,
@@ -1217,10 +1225,14 @@ export class GameEngine {
     this.mortarShells.clear();
     for (const sp of this.surfacePools) {
       this.fxGroup.remove(sp.mesh);
-      sp.mesh.geometry.dispose();
       (sp.mesh.material as THREE.Material).dispose();
     }
     this.surfacePools.length = 0;
+    this.killCamTimer = 0;
+    this.pendingAfterKillCam = null;
+    this.impactFramePulse = 0;
+    this.flareWash = 0;
+    this.aberrationPulse = 0;
     this.crateRecoils.length = 0;
     this.pendingBarrelBlasts.length = 0;
     for (const pl of this.practicalLights) {
@@ -1228,15 +1240,9 @@ export class GameEngine {
     }
     this.practicalLights.length = 0;
     for (const [, m] of this.bossCloneMeshes) {
-      m.geometry.dispose();
       (m.material as THREE.Material).dispose();
     }
     this.bossCloneMeshes.clear();
-    for (const dg of this.dashGhosts) {
-      this.fxGroup.remove(dg.mesh);
-      (dg.mesh.material as THREE.Material).dispose();
-    }
-    this.dashGhosts.length = 0;
     this.loreMeshes.clear();
     this.loreTerminals.length = 0;
     this.pickupMeshes.clear();
@@ -3597,13 +3603,13 @@ export class GameEngine {
       this.spawnFloatingLabel(this.boss.x, 3.0, this.boss.z, 'FAST CLEAR +300', '#34d399');
     }
     this.hud.showRadioLog(dos.code, `${dos.name} OFFLINE`, dos.defeatLog);
+    this.commsOverlay.enqueue(getBossVictoryBeat(this.boss.id, this.narrative));
     this.boss.defeated = true;
     this.boss.active = false;
     this.audio.playBossDefeatDrop();
     this.boss.clones.length = 0;
     for (const [, cm] of this.bossCloneMeshes) {
       this.fxGroup.remove(cm);
-      cm.geometry.dispose();
       (cm.material as THREE.Material).dispose();
     }
     this.bossCloneMeshes.clear();
@@ -4675,15 +4681,14 @@ export class GameEngine {
     if (b.kind !== 'cryo') this.snowTrails.stampScorch(b.x, b.z, 18);
     // Persistent interactive cryo-frost or fuel-burn pool rewarding positional combat!
     const poolKind = b.kind === 'cryo' ? 'frost' : 'burn';
-    const poolGeo = new THREE.CircleGeometry(radius * 0.72, 24);
-    poolGeo.rotateX(-Math.PI / 2);
     const poolMat = new THREE.MeshBasicMaterial({
       color: poolKind === 'frost' ? 0x38bdf8 : 0xf97316,
       transparent: true,
       opacity: 0.28,
       depthWrite: false,
     });
-    const poolMesh = new THREE.Mesh(poolGeo, poolMat);
+    const poolMesh = new THREE.Mesh(this.poolCircleGeo, poolMat);
+    poolMesh.scale.setScalar(radius * 0.72);
     poolMesh.position.set(b.x, 0.055, b.z);
     this.fxGroup.add(poolMesh);
     this.surfacePools.push({ x: b.x, z: b.z, radius: radius * 0.72, kind: poolKind, life: 4.5, mesh: poolMesh });
@@ -4758,7 +4763,6 @@ export class GameEngine {
       sp.life -= dt;
       if (sp.life <= 0) {
         this.fxGroup.remove(sp.mesh);
-        sp.mesh.geometry.dispose();
         (sp.mesh.material as THREE.Material).dispose();
         this.surfacePools.splice(i, 1);
         continue;
@@ -5203,7 +5207,6 @@ export class GameEngine {
     for (const [id, mesh] of this.bossCloneMeshes) {
       if (!activeIds.has(id)) {
         this.fxGroup.remove(mesh);
-        mesh.geometry.dispose();
         (mesh.material as THREE.Material).dispose();
         this.bossCloneMeshes.delete(id);
       }
@@ -5211,14 +5214,13 @@ export class GameEngine {
     for (const c of this.boss.clones) {
       let mesh = this.bossCloneMeshes.get(c.id);
       if (!mesh) {
-        const geo = new THREE.BoxGeometry(0.95, 1.85, 0.95);
         const mat = new THREE.MeshBasicMaterial({
           color: 0xf43f5e,
           transparent: true,
           opacity: 0.45,
           wireframe: false,
         });
-        mesh = new THREE.Mesh(geo, mat);
+        mesh = new THREE.Mesh(this.bossCloneGeo, mat);
         this.fxGroup.add(mesh);
         this.bossCloneMeshes.set(c.id, mesh);
       }
