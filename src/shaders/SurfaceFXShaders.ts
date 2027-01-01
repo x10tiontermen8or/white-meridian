@@ -297,6 +297,7 @@ export function createAimReticleMaterial(): THREE.ShaderMaterial {
       uTime: { value: 0 },
       uActive: { value: 0 },
       uGuard: { value: 0 },
+      uStatic: { value: 0 },
       uStyle: { value: 0 }, // 0=ring, 1=cross, 2=dot
       uColor: { value: new THREE.Color(0x2563eb) },
     },
@@ -311,14 +312,16 @@ export function createAimReticleMaterial(): THREE.ShaderMaterial {
       uniform float uTime;
       uniform float uActive;
       uniform float uGuard;
+      uniform float uStatic;
       uniform float uStyle;
       uniform vec3 uColor;
       varying vec2 vUv;
 
       void main() {
-        vec2 p = vUv * 2.0 - 1.0;
+        vec2 p = (vUv * 2.0 - 1.0) / max(0.68, 1.0 - uStatic * 0.24);
         float r = length(p);
-        vec3 col = mix(uColor, vec3(1.0, 0.88, 0.32), uGuard);
+        vec3 col = mix(uColor, vec3(0.84, 0.95, 1.0), uStatic * 0.65);
+        col = mix(col, vec3(1.0, 0.88, 0.32), uGuard);
         float shape = 0.0;
         if (uStyle > 1.5) {
           // DOT preset

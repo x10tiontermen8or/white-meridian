@@ -56,6 +56,7 @@ export interface SweeperAnimInput {
   victory: boolean;
   squash: number;
   baseVisorColor: number;
+  worldTimeScale?: number;
 }
 
 /**
@@ -255,7 +256,9 @@ export function updateSweeperAnimation(
     rig.armR.rotation.z = lerp(rig.armR.rotation.z, -0.08 + breath * 1.2, smoothMed);
     rig.vanePivot.position.set(0.14, 0.68 + breath * 0.5, 0.28);
     rig.vanePivot.rotation.set(0, -0.35 + Math.sin(time * 1.8) * 0.05, 0.04 * (inp.nearCover ? -1 : 1));
-    rig.vaneBevelMat.emissiveIntensity = 0.62 + Math.sin(time * 3.0) * 0.1;
+    const staticFactor = inp.worldTimeScale !== undefined ? clamp((0.35 - inp.worldTimeScale) / 0.3, 0, 1) : 0;
+    rig.vaneBevelMat.emissiveIntensity =
+      0.62 + Math.sin(time * 3.0) * 0.1 + staticFactor * (0.48 + Math.sin(time * 9.0) * 0.24);
   }
 
   if (rig.headlampMat) {

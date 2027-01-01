@@ -314,7 +314,7 @@ export class GameEngine {
   private fpsEma = 60;
   private fpsUiTimer = 0;
   private devMetricsVisible = false;
-  private tetherLines = new Map<string, THREE.Line>();
+  private tetherLinePool: Array<{ line: THREE.Line; mat: THREE.LineBasicMaterial; active: boolean }> = [];
   private elitesSlain = 0;
   private empOverrides = 0;
   private peakCombo = 1;
@@ -747,6 +747,17 @@ export class GameEngine {
       this.poolGroup.add(line);
       this.projLinePool.push({ line, mat, active: false });
     }
+    for (let i = 0; i < 8; i++) {
+      const geo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(),
+        new THREE.Vector3(),
+      ]);
+      const mat = new THREE.LineBasicMaterial({ color: 0x2dd4bf, transparent: true, opacity: 0.78 });
+      const line = new THREE.Line(geo, mat);
+      line.visible = false;
+      this.poolGroup.add(line);
+      this.tetherLinePool.push({ line, mat, active: false });
+    }
 
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleMuteHotkey);
@@ -909,6 +920,11 @@ export class GameEngine {
       pl.mat.dispose();
     }
     this.projLinePool.length = 0;
+    for (const tl of this.tetherLinePool) {
+      tl.line.geometry.dispose();
+      tl.mat.dispose();
+    }
+    this.tetherLinePool.length = 0;
     for (const sw of this.shockwaves) sw.mat.dispose();
     this.shockwaves.length = 0;
     for (const dc of this.decals) dc.mat.dispose();
@@ -1325,12 +1341,10 @@ export class GameEngine {
       this.shrineVisual = null;
     }
     this.signalShrine = null;
-    for (const [, ln] of this.tetherLines) {
-      this.fxGroup.remove(ln);
-      ln.geometry.dispose();
-      (ln.material as THREE.Material).dispose();
+    for (const tl of this.tetherLinePool) {
+      tl.line.visible = false;
+      tl.active = false;
     }
-    this.tetherLines.clear();
     for (const [, m] of this.fallingTileMeshes) {
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
@@ -2255,6 +2269,8 @@ export class GameEngine {
       const rStyle = this.persistence.state.settings.reticleStyle;
       this.aimReticleMat.uniforms.uStyle.value = rStyle === 'dot' ? 2 : rStyle === 'cross' ? 1 : 0;
       this.aimReticleMat.uniforms.uGuard.value = this.players[0].guarding ? 1 : 0;
+      this.aimReticleMat.uniforms.uStatic.value =
+        this.worldTimeScale < 0.35 ? clamp((0.35 - this.worldTimeScale) / 0.3, 0, 1) : 0;
     } else {
       this.aimReticle.visible = false;
     }
@@ -2279,6 +2295,29 @@ export class GameEngine {
 
     this.atmosphere.update(dt, realDt, this.cameraRig.focus.x, this.cameraRig.focus.z);
     this.dioramaProps.update(realDt, this.boss?.active ? 0.55 + this.boss.phase * 0.25 : 0.35);
+    // Live gameplay ambient chimney smoke (S01 cabins) & thermal vent embers (S04/S05)
+    if (this.theme.index === 0 && Math.random() < dt * 2.2) {
+      const rm = this.layout.rooms[this.currentRoomIndex];
+      if (rm) {
+        for (const obs of rm.obstacles) {
+          if (obs.kind === 'cabin' && Math.random() < 0.45) {
+            this.spawnParticles(obs.x - obs.w * 0.25, obs.h + 0.95, obs.z - obs.d * 0.15, 0xf8fafc, 1, 'smoke');
+          }
+        }
+      }
+    } else if (this.theme.index >= 3 && Math.random() < dt * 3.0) {
+      const v = this.vents.find((vv) => vv.roomIndex === this.currentRoomIndex && vv.cooldown <= 0);
+      if (v) {
+        this.spawnParticles(
+          v.x + (Math.random() - 0.5) * 1.1,
+          0.18,
+          v.z + (Math.random() - 0.5) * 1.1,
+          this.theme.index === 4 ? 0xfb923c : 0x38bdf8,
+          1,
+          'spark'
+        );
+      }
+    }
     this.footprints.update(dt);
     this.slashFx.update(realDt);
     this.chainBolts.update(realDt);
@@ -5072,6 +5111,7 @@ export class GameEngine {
       victory: this.sm.state === 'VICTORY',
       squash: p.squash,
       baseVisorColor: rig.baseVisorColor,
+      worldTimeScale: this.sm.state === 'PLAYING' ? this.worldTimeScale : 1.0,
     });
 
     // Verlet scarf + snow/thermal footprints + footsteps
@@ -5154,12 +5194,24 @@ export class GameEngine {
   private syncBotVisual(realDt: number): void {
     if (!this.bot || !this.botRig) return;
     this.botRig.root.position.set(this.bot.x, 0, this.bot.z);
-    this.botRig.cube.position.y = 1.45 + Math.sin(this.bot.hoverPhase) * 0.16;
+    const disabled = this.bot.state === 'disabled';
+    const painting = this.bot.state === 'paint';
+    this.botRig.cube.position.y =
+      (disabled ? 0.85 : 1.45) + Math.sin(this.bot.hoverPhase) * (disabled ? 0.05 : 0.16);
     this.botRig.cube.rotation.y = -this.bot.aimAngle;
-    this.botRig.cube.rotation.z = clamp(this.bot.vx * -0.032, -0.25, 0.25);
-    this.botRig.cube.rotation.x = clamp(this.bot.vz * 0.032, -0.25, 0.25);
+    this.botRig.cube.rotation.z = disabled
+      ? Math.sin(this.elapsedSeconds * 18) * 0.28 + 0.32
+      : clamp(this.bot.vx * -0.032, -0.25, 0.25);
+    this.botRig.cube.rotation.x = disabled
+      ? Math.cos(this.elapsedSeconds * 14) * 0.14
+      : clamp(this.bot.vz * 0.032 + (painting ? -0.14 : 0), -0.28, 0.28);
+    if (disabled && this.sm.state === 'PLAYING' && Math.random() < realDt * 6.5) {
+      this.spawnParticles(this.bot.x, 0.92, this.bot.z, 0xfbbf24, 1, 'spark');
+    }
     if (this.botRig.thrusterRing) {
-      this.botRig.thrusterRing.scale.setScalar(0.9 + Math.sin(this.elapsedSeconds * 14) * 0.12);
+      this.botRig.thrusterRing.scale.setScalar(
+        disabled ? 0.45 : (painting ? 1.15 : 0.9) + Math.sin(this.elapsedSeconds * 14) * 0.12
+      );
     }
     const botColor =
       this.bot.state === 'disabled'
@@ -5311,11 +5363,22 @@ export class GameEngine {
         this.boss.state === 'telegraph' ? 2.4 : lit ? 1.5 : 0.78;
     }
 
+    const bossLowHp = !this.boss.defeated && this.boss.hp / Math.max(1, this.boss.maxHp) < 0.3;
+    const lowPulse = bossLowHp ? 0.24 + Math.abs(Math.sin(this.elapsedSeconds * 9.5)) * 0.28 : 0;
     this.bossRig.primaryMat.emissive.setHex(
-      this.boss.flashTimer > 0 ? 0xffffff : this.boss.state === 'regen' ? 0x34d399 : 0x000000
+      this.boss.flashTimer > 0
+        ? 0xffffff
+        : this.boss.state === 'regen'
+          ? 0x34d399
+          : bossLowHp
+            ? 0x991b1b
+            : 0x000000
     );
     this.bossRig.primaryMat.emissiveIntensity =
-      this.boss.flashTimer > 0 ? 0.9 : this.boss.state === 'regen' ? 0.5 : 0;
+      this.boss.flashTimer > 0 ? 0.9 : this.boss.state === 'regen' ? 0.5 : lowPulse;
+    if (bossLowHp && !(this.boss.id === 'director_volkov' && this.boss.blackoutActive)) {
+      this.bossRig.coreMat.emissiveIntensity = 1.45 + Math.sin(this.elapsedSeconds * 11.5) * 0.55;
+    }
 
     this.bossRig.telegraphMat.uniforms.uTime.value = this.elapsedSeconds;
     if (this.boss.state === 'telegraph') {
@@ -5579,39 +5642,29 @@ export class GameEngine {
   }
 
   private updateBeaconTethers(): void {
-    const activeIds = new Set<string>();
+    let cursor = 0;
     const roomEnemies = this.enemies.filter((e) => e.roomIndex === this.currentRoomIndex && e.hp > 0);
     for (const b of roomEnemies) {
       if (b.archetype !== 'shield_beacon') continue;
+      if (cursor >= this.tetherLinePool.length) break;
       const patient = roomEnemies.find(
         (ally) => ally.id !== b.id && ally.hp < ally.maxHp && Math.hypot(ally.x - b.x, ally.z - b.z) <= 8.5
       );
       if (!patient) continue;
-      activeIds.add(b.id);
-      let ln = this.tetherLines.get(b.id);
-      if (!ln) {
-        const geo = new THREE.BufferGeometry().setFromPoints([
-          new THREE.Vector3(),
-          new THREE.Vector3(),
-        ]);
-        const mat = new THREE.LineBasicMaterial({ color: 0x2dd4bf, transparent: true, opacity: 0.78 });
-        ln = new THREE.Line(geo, mat);
-        this.fxGroup.add(ln);
-        this.tetherLines.set(b.id, ln);
-      }
-      const pos = ln.geometry.attributes.position as THREE.BufferAttribute;
+      const slot = this.tetherLinePool[cursor++];
+      slot.active = true;
+      slot.line.visible = true;
+      const pos = slot.line.geometry.attributes.position as THREE.BufferAttribute;
       pos.setXYZ(0, b.x, 0.9, b.z);
       pos.setXYZ(1, patient.x, 0.75, patient.z);
       pos.needsUpdate = true;
-      (ln.material as THREE.LineBasicMaterial).opacity =
-        0.52 + 0.34 * Math.sin(this.elapsedSeconds * 18 + b.x);
+      slot.mat.opacity = 0.52 + 0.34 * Math.sin(this.elapsedSeconds * 18 + b.x);
     }
-    for (const [id, ln] of this.tetherLines) {
-      if (!activeIds.has(id)) {
-        this.fxGroup.remove(ln);
-        ln.geometry.dispose();
-        (ln.material as THREE.Material).dispose();
-        this.tetherLines.delete(id);
+    for (let i = cursor; i < this.tetherLinePool.length; i++) {
+      const slot = this.tetherLinePool[i];
+      if (slot.active || slot.line.visible) {
+        slot.active = false;
+        slot.line.visible = false;
       }
     }
   }

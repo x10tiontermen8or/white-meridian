@@ -13,7 +13,13 @@ import { getDailyBounties } from '../gameplay/Bounties';
 import { SYNERGY_EVOLUTIONS, UPGRADE_POOL } from '../gameplay/Upgrades';
 import type { RunHistoryEntry } from '../gameplay/Persistence';
 import type { RunMode } from '../core/types';
-import { UI_ICONS } from './SvgIcons';
+import {
+  getBossThreatTier,
+  getEnemyThreatTier,
+  renderBossSilhouetteSvg,
+  renderEnemySilhouetteSvg,
+  UI_ICONS,
+} from './SvgIcons';
 import {
   countTranscriptsBySpeaker,
   ENDINGS,
@@ -358,14 +364,18 @@ export class DossierModal {
             `</div>`);
     } else if (this.tab === 'intel') {
       bodyHtml = `<div class="dos-list">` +
-        ENEMY_BESTIARY.map(
-          (e) => `
-          <div class="dos-log">
-            <div class="dos-head"><strong>${e.code} · ${e.name}</strong><span>${e.threat}</span></div>
-            <p class="dos-p">${e.counter}</p>
+        ENEMY_BESTIARY.map((e) => {
+          const badge = getEnemyThreatTier(e.code);
+          return `
+          <div class="dos-log" style="border-left:3px solid ${badge.accent};display:flex;gap:10px;align-items:center">
+            <div style="width:38px;height:38px;border-radius:8px;background:rgba(15,23,42,0.06);display:grid;place-items:center;flex-shrink:0">${renderEnemySilhouetteSvg(e.code, badge.accent)}</div>
+            <div style="flex:1">
+              <div class="dos-head" style="align-items:center"><strong>${e.code} · ${e.name}</strong><span style="display:flex;gap:6px;align-items:center"><span>${e.threat}</span><em style="font-style:normal;padding:1px 6px;border-radius:4px;background:${badge.accent};color:#f8fafc;font-size:8.5px;font-weight:800;letter-spacing:0.06em">${badge.tier}</em></span></div>
+              <p class="dos-p" style="margin:0">${e.counter}</p>
+            </div>
           </div>
-        `
-        ).join('') +
+        `;
+        }).join('') +
         `</div>`;
     } else if (this.tab === 'medals') {
       const daily = getDailyBounties();
@@ -395,15 +405,19 @@ export class DossierModal {
         `</div>`;
     } else {
       bodyHtml = `<div class="dos-list">` +
-        BOSS_DOSSIERS.map(
-          (b) => `
-          <div class="dos-log">
-            <div class="dos-head"><strong>${b.code} · ${b.name}</strong><span>${b.sectorLabel}</span></div>
-            <p class="dos-p">${b.tip}</p>
-            <div class="dos-meta">${b.defeatLog}</div>
+        BOSS_DOSSIERS.map((b) => {
+          const badge = getBossThreatTier(b.id);
+          return `
+          <div class="dos-log" style="border-left:3px solid ${badge.accent};display:flex;gap:11px;align-items:center">
+            <div style="width:44px;height:44px;border-radius:9px;background:rgba(15,23,42,0.07);display:grid;place-items:center;flex-shrink:0">${renderBossSilhouetteSvg(b.id, badge.accent)}</div>
+            <div style="flex:1">
+              <div class="dos-head" style="align-items:center"><strong>${b.code} · ${b.name}</strong><span style="display:flex;gap:6px;align-items:center"><span>${b.sectorLabel}</span><em style="font-style:normal;padding:1px 6px;border-radius:4px;background:${badge.accent};color:#f8fafc;font-size:8.5px;font-weight:800;letter-spacing:0.06em">${badge.tier}</em></span></div>
+              <p class="dos-p">${b.tip}</p>
+              <div class="dos-meta">${b.defeatLog}</div>
+            </div>
           </div>
-        `
-        ).join('') +
+        `;
+        }).join('') +
         `</div>`;
     }
 

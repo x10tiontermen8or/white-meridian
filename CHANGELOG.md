@@ -2,6 +2,12 @@
 
 All notable releases for **WHITE MERIDIAN** — zero external assets, zero CDNs, pure Vite + TypeScript + Three.js + Web Audio synthesis.
 
+## v2.9.0 — Tactical Encyclopedia, Zero-Alloc Tethers & Slow-Time Juice
+- Replaced per-frame `shield_beacon` tether `BufferGeometry`/`LineBasicMaterial` allocations with pre-allocated `tetherLinePool` (8 slots in `poolGroup`), eliminating the last runtime line alloc/dispose path.
+- Upgraded Dossier `INTEL` and `TARGETS` tabs with unique inline SVG silhouettes for all 8 enemies and 5 bosses plus color-coded `LOW`/`MED`/`HIGH`/`APEX` threat badges.
+- Added Kinematic Static Resonance Vane bevel shimmer and ground aim-reticle corner contraction (`uStatic` uniform in `SurfaceFXShaders`), active-gameplay S01 chimney smoke and S04/S05 geothermal vent embers, boss low-HP (`< 30%`) pulsing core aura, and enhanced `KESTREL-4` disabled sparks/wobble & paint pitch tilt.
+- Added unit tests (`v29_dossier_tethers.test.ts`): `128/128` tests across `55` suites.
+
 ## v2.8.0 — Alpine Variation & Zero-Alloc Clones
 - Added two-tone alpine spruce foliage variation, snow-dusted boulders beside Sector 1 groves, and glowing amber crown rune slits on exterior monolith pylons.
 - Replaced per-clone `MeshBasicMaterial` allocations in Sector 5 Volkov with shared `bossCloneMatTele` / `bossCloneMatLive`.
