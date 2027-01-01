@@ -290,6 +290,8 @@ export class GameEngine {
   private dashGhostGeo = new THREE.CapsuleGeometry(0.28, 0.72, 4, 8);
   private poolCircleGeo = new THREE.CircleGeometry(1, 24);
   private bossCloneGeo = new THREE.BoxGeometry(0.95, 1.85, 0.95);
+  private bossCloneMatTele = new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.35 });
+  private bossCloneMatLive = new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.85 });
   private hazardGeo = new THREE.PlaneGeometry(2.05, 2.05).rotateX(-Math.PI / 2);
   private poolGroup = new THREE.Group();
   private decalCursor = 0;
@@ -899,6 +901,8 @@ export class GameEngine {
     this.dashGhostGeo.dispose();
     this.poolCircleGeo.dispose();
     this.bossCloneGeo.dispose();
+    this.bossCloneMatTele.dispose();
+    this.bossCloneMatLive.dispose();
     this.hazardGeo.dispose();
     for (const pl of this.projLinePool) {
       pl.line.geometry.dispose();
@@ -938,6 +942,8 @@ export class GameEngine {
     this.dashGhostGeo.dispose();
     this.poolCircleGeo.dispose();
     this.bossCloneGeo.dispose();
+    this.bossCloneMatTele.dispose();
+    this.bossCloneMatLive.dispose();
     this.hazardGeo.dispose();
     for (const sw of this.shockwaves) sw.mat.dispose();
     for (const d of this.decals) d.mat.dispose();
@@ -1300,7 +1306,7 @@ export class GameEngine {
     }
     this.practicalLights.length = 0;
     for (const [, m] of this.bossCloneMeshes) {
-      (m.material as THREE.Material).dispose();
+      this.fxGroup.remove(m);
     }
     this.bossCloneMeshes.clear();
     this.loreMeshes.clear();
@@ -5358,31 +5364,24 @@ export class GameEngine {
       }
     }
 
-    // Echoing doppelgänger clones (Sector 5 Volkov)
+    // Echoing doppelgänger clones (Sector 5 Volkov — zero-alloc shared materials!)
     const activeIds = new Set(this.boss.clones.map((c) => c.id));
     for (const [id, mesh] of this.bossCloneMeshes) {
       if (!activeIds.has(id)) {
         this.fxGroup.remove(mesh);
-        (mesh.material as THREE.Material).dispose();
         this.bossCloneMeshes.delete(id);
       }
     }
     for (const c of this.boss.clones) {
       let mesh = this.bossCloneMeshes.get(c.id);
       if (!mesh) {
-        const mat = new THREE.MeshBasicMaterial({
-          color: 0xf43f5e,
-          transparent: true,
-          opacity: 0.45,
-          wireframe: false,
-        });
-        mesh = new THREE.Mesh(this.bossCloneGeo, mat);
+        mesh = new THREE.Mesh(this.bossCloneGeo, this.bossCloneMatTele);
         this.fxGroup.add(mesh);
         this.bossCloneMeshes.set(c.id, mesh);
       }
       mesh.position.set(c.x, 0.92, c.z);
       mesh.rotation.y = -c.angle;
-      (mesh.material as THREE.MeshBasicMaterial).opacity = c.telegraphTimer > 0 ? 0.35 : 0.85;
+      mesh.material = c.telegraphTimer > 0 ? this.bossCloneMatTele : this.bossCloneMatLive;
     }
   }
 

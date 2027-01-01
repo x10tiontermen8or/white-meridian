@@ -1,0 +1,50 @@
+# Changelog
+
+All notable releases for **WHITE MERIDIAN** — zero external assets, zero CDNs, pure Vite + TypeScript + Three.js + Web Audio synthesis.
+
+## v2.8.0 — Alpine Variation & Zero-Alloc Clones
+- Added two-tone alpine spruce foliage variation, snow-dusted boulders beside Sector 1 groves, and glowing amber crown rune slits on exterior monolith pylons.
+- Replaced per-clone `MeshBasicMaterial` allocations in Sector 5 Volkov with shared `bossCloneMatTele` / `bossCloneMatLive`.
+
+## v2.7.0 — Phase-Break Sonar & Dead-Band Intercepts
+- Added bare-mono `MHz` radio intercept whispers per previewed sector beneath the Title wordmark (`1–5`).
+- Wired boss phase-break floor sonar pulses, camera zoom punch, elite kill smoke plumes, and micro-punch.
+
+## v2.6.0 — Synergy Voices & Radiant Finisher
+- Added unique spoken radio callouts for all 8 Synergy Evolutions, clutch high-bleed deflect purges (`>= 2` stacks), and `3×` / `5×` / `8×` deflect streak escalations.
+- Upgraded `WeaponSlashFX` 3-hit finisher crescent with shimmering dual-bevel acoustic echo rings.
+
+## v2.5.0 — Sculpted Bosses & Cozy Glows
+- Sculpted `Conservatory Mimic-Host` (embedded glass shards, flared collar petals, root anchor pads), brutalist `Dam Gatekeeper Twins` (`AEGIS UNIT` pauldrons, visor slit, shield brace, rear emerald turbine reactors + hooded sniper), and `Cryo-Shaft Leviathan` (cyan cryo-slit vents + bore-drill teeth).
+- Upgraded Sector 1 cabin window spills and snowcat headlight beams to silky radial-falloff feathered amber glow textures.
+
+## v2.4.0 — Feathered Lamp Pools & S03 Polish
+- Replaced hard streetlamp circles with `TextureFactory.createWarmGlowPoolTexture()` exponential radial glows.
+- Switched Sector 3 (`Listening Silo Ring`) to white-ink HUD and dark-glass Title preview with stronger dark-theme shadows.
+- Rebuilt Conservatory exterior `spore_cluster` props as faceted low-poly mushroom caps on moss pads.
+
+## v2.3.0 — Ambient Foley & Harmony
+- Added 5-sector environmental foley beds (alpine ice-crack ping, conservatory glass droplet, silo steel groan, bore-shaft steam sigh, vault harmonic fifth).
+- Added boss Phase 2/3 & `S`/`S+` combo fifth counter-harmony and rimshot backbeats in `ChiptuneSequencer`.
+- Added `ROLL` random seed generator, `SCORE TREND` sparkline in `HISTORY`, and unlocked Ending epilogue cards inside `CREW`.
+
+## v2.2.0 — Floor Sonar & Tactical Polish
+- Wired reactive GLSL floor sonar waves (`GroundWashShader`) to `[C]` Ping, `Meridian Pulse` (`Q`/`E`), and boss phase breaks.
+- Added unique Cold-War architectural floor stencils per sector (`ALPINE`, `HYDRO`, `DAM`, `BORE`, `VAULT`), aligned Sector 1 festoon bulbs east of the blast door, grounded Sector 2 trusses flush on terrace pads, and added `CHAIN BLAST!` & armor-shatter hitstop/zoom juice.
+
+## v2.1.0 — Tilt-Shift Optics & Instanced Props
+- Enabled 5-tap miniature tilt-shift depth-of-field (`uFocusY` / `uTiltShift`) and subtle Kinematic Static glass rim shimmer in `DioramaPostShader`.
+- Converted Sector 2 pollen motes and Sector 5 embers into `InstancedMesh` pools (**S1: `186 DC`**, **S5 Boss: `308 → 265 DC`**).
+- Added hanging warm alpine festoon string lights on Sector 1, twin monolith searchlights on Sector 5, and fixed Sector 1 power cable sway pivot.
+
+## v2.0.0 — The Complete Signal
+- Added bespoke spoken intros for `BOSS RUSH`, `ENDLESS`, and `RANGE 00`, hoisted cross-mode narrative/comms resets into `startNewRun()`, added per-speaker counts on `RADIO` filter chips, and bumped package version to `2.0.0`.
+
+## v1.9.0 — Pause Arc & Prod Verified
+- Added live narrative arc & `KESTREL-4` bond strip in `PAUSED`, updated Pause hotkey legend, fixed `botPingTimer` / `lastPingCommsAt` collision blocking `[C]` ping comms replies, and re-verified production `dist/` dev-flag gating.
+
+## v1.4.0 – v1.8.0 — Echo Archive to Last Signal
+- Instanced shell casings & rubble pools (`DestructibleSystem`), zero-alloc `projLinePool`, shared `hazardGeo`, zero-alloc particle `colorHex`, fixed shared crate material corruption, radio-comms music ducking, breathing wind-gust filter envelopes, cross-run persisted `RADIO` archive with speaker filters, evolving `KESTREL-4` Stage `01–04` bond card, portrait-illustrated Sector Clear directive cards, end-of-run `DECISIONS` strip, all-10 Field Log voice reactions, room-clear banter, 5 boss last-stand callouts & shutdown epilogues, and responsive `390×844` mobile stingers.
+
+## v1.0.0 – v1.3.0 — Cutaway Dioramas to The Quiet Signal
+- Complete handcrafted cutaway dioramas across all 5 sectors, 7-tap Gaussian dash motion blur, `StaticBatcher` rig/world batching, optical impact frames, `ChainBoltFX`, GitHub Pages CI, headless 5-sector `bot_playtest.ts`, Thermal Overload vents, Resonance Echo finisher bolts, choice-reactive S2–S5 banter & distinct speaker voices.

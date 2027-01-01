@@ -1288,8 +1288,15 @@ export class MeshFactory {
       const trunkMat = this.m(new THREE.MeshStandardMaterial({ color: 0x4f392a, roughness: 0.94 }));
       const leafMat = this.m(
         new THREE.MeshStandardMaterial({
-          color: theme.index === 0 ? 0x3c5a52 : 0x324d47,
+          color: theme.index === 0 ? 0x345249 : 0x324d47,
           roughness: 0.9,
+          flatShading: true,
+        })
+      );
+      const leafMatAlt = this.m(
+        new THREE.MeshStandardMaterial({
+          color: theme.index === 0 ? 0x46695e : 0x3e5e56,
+          roughness: 0.88,
           flatShading: true,
         })
       );
@@ -1299,7 +1306,7 @@ export class MeshFactory {
         [-0.95, 0.65, 0.74, -0.07],
         [0.85, -0.58, 0.66, 0.06],
       ];
-      for (const [ox, oz, sc, lean] of offsets) {
+      offsets.forEach(([ox, oz, sc, lean], idx) => {
         const tree = new THREE.Group();
         tree.position.set(ox, 0, oz);
         tree.scale.setScalar(sc);
@@ -1307,9 +1314,10 @@ export class MeshFactory {
         const trunk = new THREE.Mesh(this.g(new THREE.CylinderGeometry(0.11, 0.2, 0.95, 6)), trunkMat);
         trunk.position.y = 0.48;
         tree.add(trunk);
+        const foliageMat = idx === 1 ? leafMatAlt : leafMat;
         for (let i = 0; i < 4; i++) {
           const rad = 1.12 - i * 0.22;
-          const cone = new THREE.Mesh(this.g(new THREE.ConeGeometry(rad, 1.25 - i * 0.14, 6)), leafMat);
+          const cone = new THREE.Mesh(this.g(new THREE.ConeGeometry(rad, 1.25 - i * 0.14, 6)), foliageMat);
           cone.position.y = 1.18 + i * 0.58;
           cone.rotation.y = i * 0.55;
           cone.castShadow = i < 2;
@@ -1322,13 +1330,18 @@ export class MeshFactory {
           }
         }
         g.add(tree);
-      }
-      // Grounded alpine slate boulder beside the spruce cluster
+      });
+      // Grounded alpine slate boulder (+ snow dusting in Sector 1) beside the spruce cluster
       const rockMat = this.m(new THREE.MeshStandardMaterial({ color: 0x5c6876, roughness: 0.92, flatShading: true }));
       const rock = new THREE.Mesh(this.g(new THREE.DodecahedronGeometry(0.55, 0)), rockMat);
       rock.position.set(0.95, 0.26, 0.85);
       rock.scale.set(1.2, 0.65, 0.95);
       g.add(rock);
+      if (theme.index === 0) {
+        const rCap = new THREE.Mesh(this.g(new THREE.CylinderGeometry(0.38, 0.48, 0.1, 6)), snowMat);
+        rCap.position.set(0.95, 0.56, 0.85);
+        g.add(rCap);
+      }
     } else if (prop.kind === 'radar_dish') {
       const baseGeo = this.g(new THREE.CylinderGeometry(0.6, 0.8, 1.1, 10));
       const baseMat = this.m(new THREE.MeshStandardMaterial({ color: theme.wallColor, roughness: 0.7 }));
@@ -1438,7 +1451,12 @@ export class MeshFactory {
       p.castShadow = true;
       const crownCap = new THREE.Mesh(this.g(new THREE.BoxGeometry(1.16, 0.24, 1.16)), pMat);
       crownCap.position.y = 4.0;
-      g.add(p, crownCap);
+      const crownRune = new THREE.Mesh(
+        this.g(new THREE.BoxGeometry(1.2, 0.08, 0.28)),
+        this.m(new THREE.MeshBasicMaterial({ color: 0xf5b942 }))
+      );
+      crownRune.position.y = 4.0;
+      g.add(p, crownCap, crownRune);
       const glowGeo = this.g(new THREE.BoxGeometry(0.18, 2.2, 1.0));
       const glowMat = this.m(new THREE.MeshBasicMaterial({ color: theme.propAccent }));
       const gl = new THREE.Mesh(glowGeo, glowMat);
