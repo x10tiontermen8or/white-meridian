@@ -19,6 +19,7 @@ const SLASH_VERT = /* glsl */ `
 const SLASH_FRAG = /* glsl */ `
   uniform float uProgress;
   uniform float uSwingDir;
+  uniform float uFinisher;
   uniform vec3 uColorCore;
   uniform vec3 uColorEdge;
   varying vec2 vUv;
@@ -27,10 +28,11 @@ const SLASH_FRAG = /* glsl */ `
     vec2 p = vUv * 2.0 - 1.0;
     float r = length(p);
     float ring = smoothstep(0.30, 0.50, r) * (1.0 - smoothstep(0.86, 1.0, r));
-    if (ring < 0.01) discard;
+    float echoRing = uFinisher * smoothstep(0.58, 0.64, r) * (1.0 - smoothstep(0.68, 0.74, r)) * 0.55;
+    if (ring + echoRing < 0.01) discard;
 
     float ang = atan(p.y, p.x);
-    float arcHalf = 1.24;
+    float arcHalf = mix(1.24, 1.48, uFinisher);
     float normA = (ang / arcHalf) * 0.5 + 0.5;
     if (normA < 0.0 || normA > 1.0) discard;
 
@@ -39,15 +41,16 @@ const SLASH_FRAG = /* glsl */ `
     float sweep = uSwingDir > 0.0 ? normA : (1.0 - normA);
     float head = easedProg * 1.28;
     float trail = max(0.0, head - sweep);
-    float mask = smoothstep(0.0, 0.06, head - sweep) * exp(-trail * 2.65);
+    float mask = smoothstep(0.0, 0.06, head - sweep) * exp(-trail * mix(2.65, 2.05, uFinisher));
     float fade = 1.0 - smoothstep(0.58, 1.0, uProgress);
     float lead = exp(-trail * 16.0) * smoothstep(0.0, 0.04, head - sweep);
+    float shimmer = 0.92 + 0.08 * sin(r * 42.0 - uProgress * 22.0);
 
     vec3 col = mix(uColorEdge, uColorCore, exp(-trail * 4.4));
-    col = mix(col, vec3(1.0, 0.99, 0.92), lead * 0.9);
-    float alpha = ring * mask * fade * 0.96;
+    col = mix(col, vec3(1.0, 0.99, 0.92), lead * (0.9 + uFinisher * 0.25)) * shimmer;
+    float alpha = (ring + echoRing) * mask * fade * 0.96;
     if (alpha < 0.01) discard;
-    gl_FragColor = vec4(col * 1.55, alpha);
+    gl_FragColor = vec4(col * mix(1.55, 1.85, uFinisher), alpha);
   }
 `;
 
@@ -74,6 +77,7 @@ export class WeaponSlashFX {
         uniforms: {
           uProgress: { value: 0 },
           uSwingDir: { value: 1 },
+          uFinisher: { value: 0 },
           uColorCore: { value: new THREE.Color(0x1d4ed8) },
           uColorEdge: { value: new THREE.Color(0x1e3a8a) },
         },
@@ -108,6 +112,7 @@ export class WeaponSlashFX {
     const u = slot.mat.uniforms;
     u.uProgress.value = 0.05;
     u.uSwingDir.value = swingDir >= 0 ? 1.0 : -1.0;
+    u.uFinisher.value = isFinisher ? 1.0 : 0.0;
     (u.uColorCore.value as THREE.Color).setHex(core);
     (u.uColorEdge.value as THREE.Color).setHex(edge);
 

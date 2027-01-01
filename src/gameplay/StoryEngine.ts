@@ -1140,3 +1140,57 @@ export function countTranscriptsBySpeaker(
   }
   return counts;
 }
+
+export function getSynergyEvolutionBeat(
+  synergyId: string,
+  lead: 'vera' | 'kova',
+  hasBot: boolean
+): CommsBeat | null {
+  const side: SpeakerId = hasBot ? 'kestrel' : lead === 'vera' ? 'kova' : 'vera';
+  const map: Record<string, { speaker: SpeakerId; mood: MoodId; line: string }> = {
+    resonant_wake: { speaker: 'kestrel', mood: 'resolute', line: 'Resonant Wake online. Every dash now leaves a live stasis trap.' },
+    prism_volley: { speaker: lead, mood: 'resolute', line: 'Prism Volley engaged—one clean parry splits their shot into three!' },
+    absolute_zero: { speaker: 'kestrel', mood: 'calm', line: 'Absolute Zero tuned. Thermal vents will flash-freeze surrounding hostiles.' },
+    sonic_lance: { speaker: 'kova', mood: 'resolute', line: 'Sonic Lance singing. Every swing throws an edge clear across the room.' },
+    iron_front: { speaker: 'kova', mood: 'resolute', line: 'Iron Front locked. Deflects refill your breath and crack front lines.' },
+    nova_step: { speaker: lead, mood: 'alert', line: 'Nova Step hot! Mind the blast—your dash lights the floor amber.' },
+    juggernaut: { speaker: 'kova', mood: 'resolute', line: 'Juggernaut armed. Shove them into concrete and watch the shock ring.' },
+    chrono_blade: { speaker: side, mood: 'corrupted', line: 'Chrono Blade synced. You can slice straight through live fire now.' },
+  };
+  const found = map[synergyId];
+  if (!found) return null;
+  return { id: `syn_${synergyId}`, speaker: found.speaker, mood: found.mood, line: found.line, durationSec: 4.1 };
+}
+
+export function getClutchBleedPurgeBeat(
+  lead: 'vera' | 'kova',
+  hasBot: boolean,
+  bleedBefore: number
+): CommsBeat | null {
+  if (bleedBefore < 2) return null;
+  return {
+    id: `clutch_purge_${hasBot ? 'bot' : lead}`,
+    speaker: hasBot ? 'kestrel' : lead,
+    mood: 'resolute',
+    line: hasBot
+      ? 'Phase-seal snapped shut! High bleed purged cleanly on that parry.'
+      : 'Seal held! Thought the cold had me—keep pushing!',
+    durationSec: 3.3,
+  };
+}
+
+export function getDeflectStreakBeat(
+  chain: number,
+  lead: 'vera' | 'kova',
+  hasBot: boolean
+): CommsBeat | null {
+  if (chain !== 3 && chain !== 5 && chain !== 8) return null;
+  const side: SpeakerId = hasBot ? 'kestrel' : lead === 'vera' ? 'kova' : 'vera';
+  if (chain === 3) {
+    return { id: 'streak_3', speaker: side, mood: 'resolute', line: 'Three in a row—Resonance Overclock climbing!', durationSec: 2.9 };
+  }
+  if (chain === 5) {
+    return { id: 'streak_5', speaker: lead, mood: 'resolute', line: 'Five straight deflections. I can hear the whole ridge humming.', durationSec: 3.1 };
+  }
+  return { id: 'streak_8', speaker: 'volkov', mood: 'corrupted', line: 'Eight?! Impossible… no tuning slab survives that pitch!', durationSec: 3.6 };
+}

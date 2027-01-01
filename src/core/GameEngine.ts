@@ -48,7 +48,9 @@ import {
   getBossMidBeat,
   getBossVictoryBeat,
   getChoiceAfterSector,
+  getClutchBleedPurgeBeat,
   getDefeatLine,
+  getDeflectStreakBeat,
   getEventCommsBeat,
   getFieldLogBeat,
   getPrologueBeats,
@@ -56,6 +58,7 @@ import {
   getSectorEntryBanter,
   getSessionIntroBeat,
   getStoryArcSummary,
+  getSynergyEvolutionBeat,
   getTacticalPingBeat,
   resolveEnding,
   type CommsBeat,
@@ -3265,9 +3268,21 @@ export class GameEngine {
           p.stamina = p.maxStamina;
           this.emitShockwaveAttack(p, 4.2, 22, 0x818cf8);
         }
+        const bleedBefore = p.bleedStacks;
         const purged = applyPerfectDeflectRecovery(p, this.mods.perfectHealBonus);
         this.totalPerfectDeflects++;
         this.totalBleedPurged += purged;
+        const lead = this.persistence.state.leadSweeper ?? 'vera';
+        const clutch = getClutchBleedPurgeBeat(lead, this.bot !== null, bleedBefore);
+        if (clutch && !this.narrative.beatsSeen.includes(clutch.id)) {
+          this.narrative.beatsSeen.push(clutch.id);
+          this.commsOverlay.enqueue(clutch);
+        }
+        const streakBeat = getDeflectStreakBeat(p.deflectChain, lead, this.bot !== null);
+        if (streakBeat && !this.narrative.beatsSeen.includes(streakBeat.id)) {
+          this.narrative.beatsSeen.push(streakBeat.id);
+          this.commsOverlay.enqueue(streakBeat);
+        }
         p.resonanceCharge = Math.min(
           100,
           p.resonanceCharge + Math.round((this.activeMutators.has('speed_creep') ? 46 : 28) * this.mods.pulseChargeMult)
@@ -3854,6 +3869,8 @@ export class GameEngine {
       if (unlockedNow.length > 0) {
         const syn = unlockedNow[0];
         this.hud.showRadioLog('SYNERGY', syn.name, syn.tagline);
+        const sb = getSynergyEvolutionBeat(syn.id, this.persistence.state.leadSweeper ?? 'vera', this.bot !== null);
+        if (sb) this.commsOverlay.enqueue(sb);
       }
       return;
     }
@@ -3862,6 +3879,8 @@ export class GameEngine {
     if (unlockedNow.length > 0) {
       const syn = unlockedNow[0];
       this.hud.showRadioLog('SYNERGY', syn.name, syn.tagline);
+      const sb = getSynergyEvolutionBeat(syn.id, this.persistence.state.leadSweeper ?? 'vera', this.bot !== null);
+      if (sb) this.commsOverlay.enqueue(sb);
     }
   }
 
